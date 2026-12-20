@@ -113,13 +113,16 @@ RIDES = [
 ]
 
 
-def record_ride(rom, number, place):
-    out = TRACES / "ride{}".format(number)
+def record_ride(rom, number, place, enemies=False):
+    """A run from a platform's place; with enemies, for the way they appear."""
+    out = TRACES / "{}{}".format("walk" if enemies else "ride", number)
     out.mkdir(parents=True, exist_ok=True)
     (out / "settings.lua").write_text(
-        WARP.format(*place) + "TRACE_NO_ENEMIES = true\nTRACE_FIRST = 1500\n"
-        "TRACE_SEED = {}\nTRACE_SEED_FROM = 1640\n".format(100 + number))
-    command = [sys.executable, str(EMU / "run_mesen.py"), rom, "--frames", "3000",
+        WARP.format(*place) + "TRACE_NO_ENEMIES = {}\nTRACE_FIRST = 1500\n"
+        "TRACE_SEED = {}\nTRACE_SEED_FROM = 1640\n".format(
+            "false" if enemies else "true", (200 if enemies else 100) + number))
+    command = [sys.executable, str(EMU / "run_mesen.py"), rom,
+               "--frames", "5000" if enemies else "3000",
                "--out", str(out)]
     for item in START_GAME:
         command += ["--input", item]
@@ -164,6 +167,7 @@ def main():
                             [(n, *ladder) for n, ladder in enumerate(LADDERS, 1)])
         results += pool.map(lambda item: record_dive(args.rom, *item), enumerate(DIVES, 1))
         results += pool.map(lambda item: record_ride(args.rom, *item), enumerate(RIDES, 1))
+        results += pool.map(lambda item: record_ride(args.rom, *item, True), enumerate(RIDES, 1))
     sys.exit(0 if all(results) else 1)
 
 

@@ -22,6 +22,9 @@ AssetPack sample_pack() {
     theme.blocks.resize(1);
     pack.themes = {theme};
     area.platforms = {PlatformSpawn{.x = 700, .y = 96, .type = kFirstPlatformType}};
+    area.dwellers = {EnemySpawn{.x = 800, .y = 88, .type = 1, .slot = 3, .parameter = 9}};
+    area.intruders = {EnemySpawn{}};
+    pack.enemy_animations = {0, 7};
     pack.areas = {area};
     pack.interiors.screen.assign(kStaticScreenBytes, 1);
     pack.interiors.blocks.resize(1);

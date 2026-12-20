@@ -1,6 +1,7 @@
 // Replays traces of the original (tools/emu/probes/player_trace.lua) on the game's player
 // movement and moving platforms and requires camera, position, state, speed in the air, sprite and
-// facing of the player, and type, position and sprite of each platform, to match exactly.
+// facing of the player, and type, position and sprite of each platform, to match exactly. Enemies
+// do not act yet: only their appearance is compared, one frame at a time.
 //
 //   gd_replay ASSET_PACK TRACE.csv...
 //
@@ -145,6 +146,84 @@ std::string slot_field(std::size_t slot, const char *name) {
     return "s" + std::to_string(slot) + name;
 }
 
+gd::game::Clock clock_of(const Row &row) {
+    return {static_cast<std::uint8_t>(row.at("clock")),
+            static_cast<std::uint8_t>(row.at("random"))};
+}
+
+// The enemy slots and the reading of their lists, as they were at the end of a frame.
+void load_enemies(Objects &objects, const Row &row) {
+    for (std::size_t i = gd::game::kFirstDwellerSlot; i < gd::game::kSlots; ++i) {
+        const auto at = [&](const char *name) {
+            return static_cast<int>(row.at("e" + std::to_string(i) + name));
+        };
+        const long x = at("x");
+        const int type = at("type") & 0x7F;
+        objects.slots[i] =
+            Object{.type = static_cast<ObjectType>(type),
+                   .x = object_column(x, at("flags")) * 256 + static_cast<int>(x & 0xFF),
+                   .y = at("y"),
+                   .delay = static_cast<std::int8_t>(at("delay"))};
+    }
+    objects.scrolled = static_cast<std::int8_t>(row.at("scrolled"));
+    objects.cursor = static_cast<int>(row.at("cursor") & 0x7F);
+    objects.rightwards = (row.at("cursor") & 0x80) != 0;
+    objects.checked_camera = static_cast<int>(row.at("checked"));
+}
+
+struct Appearances {
+    std::size_t seen = 0;
+    std::size_t wrong = 0;
+};
+
+// Replays one frame of the enemy slots from the original's state and compares which slots fill up.
+void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Area &area,
+                         const Row &previous, const Row &row, const char *path,
+                         Appearances &result) {
+    Objects objects;
+    objects.camera = static_cast<int>(previous.at("camera")) / gd::game::kSubpixels;
+    load_enemies(objects, previous);
+    const Objects before = objects;
+    gd::game::step_objects(objects, pack, area,
+                           {static_cast<int>(row.at("camera")), static_cast<int>(row.at("x")),
+                            static_cast<int>(row.at("y"))},
+                           clock_of(row));
+    for (std::size_t i = gd::game::kFirstDwellerSlot; i < gd::game::kSlots; ++i) {
+        if (before.slots[i].type != ObjectType::None) {
+            continue;
+        }
+        const long theirs = row.at("e" + std::to_string(i) + "type") & 0x7F;
+        const long ours = static_cast<long>(objects.slots[i].type);
+        // Enemies' behaviour creates others, which are not in the lists for that slot.
+        const bool dweller = i < gd::game::kFirstIntruderSlot;
+        const auto &list = dweller ? area.dwellers : area.intruders;
+        const std::size_t first =
+            dweller ? gd::game::kFirstDwellerSlot : gd::game::kFirstIntruderSlot;
+        const bool listed = std::any_of(list.begin(), list.end(), [&](const auto &spawn) {
+            return spawn.type == theirs && first + spawn.slot == i;
+        });
+        if (ours == 0 && (theirs == 0 || !listed)) {
+            continue;
+        }
+        ++result.seen;
+        const int column = object_column(row.at("e" + std::to_string(i) + "x"),
+                                         row.at("e" + std::to_string(i) + "flags"));
+        const long their_row = row.at("e" + std::to_string(i) + "y");
+        // This one moves itself elsewhere as soon as it appears.
+        constexpr long kRelocating = 7;
+        if (theirs != ours || (theirs != kRelocating && ((objects.slots[i].x >> 8) != column ||
+                                                         objects.slots[i].y != their_row))) {
+            if (++result.wrong <= 3) {
+                std::fprintf(stderr,
+                             "%s: enemy differs at frame %ld slot %zu: ours type %ld column %d "
+                             "row %d, original type %ld column %d row %ld\n",
+                             path, row.at("frame"), i, ours, objects.slots[i].x >> 8,
+                             objects.slots[i].y, theirs, column, their_row);
+            }
+        }
+    }
+}
+
 Objects objects_of(const Row &row) {
     Objects objects;
     objects.camera = static_cast<int>(row.at("camera")) / gd::game::kSubpixels;
@@ -225,10 +304,24 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
     std::optional<Player> player;
     Objects objects;
     std::size_t rides = 0;
+    Appearances appearances;
     const gd::assets::Area *area = nullptr;
     std::size_t compared = 0;
     std::size_t crossings = 0;
     bool loading = false; // The original is loading the area the player climbed into.
+    // Enemies are compared on every frame of play, whatever happens to the player.
+    for (std::size_t i = 1; i < rows.size(); ++i) {
+        const Row &row = rows[i];
+        const Row &previous = rows[i - 1];
+        const bool playing = row.at("mode") == kPlayingMode && previous.at("mode") == kPlayingMode;
+        if (playing && row.at("frame") == previous.at("frame") + 1 && row.at("placed") == 0 &&
+            previous.at("placed") == 0 && row.at("layer") == previous.at("layer") &&
+            row.at("area") == previous.at("area")) {
+            if (const auto *here = find_area(pack, row.at("layer"), row.at("area"))) {
+                compare_appearances(pack, *here, previous, row, path, appearances);
+            }
+        }
+    }
     for (std::size_t i = 1; i < rows.size(); ++i) {
         const Row &row = rows[i];
         const Row &previous = rows[i - 1];
@@ -303,7 +396,8 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         }
         static_cast<void>(gd::game::step_player(
             *player, pack, *area, objects, input_of(row.at("held")), input_of(row.at("pressed"))));
-        gd::game::step_objects(objects, pack, *area, player->camera);
+        gd::game::step_objects(objects, pack, *area, {player->camera, player->x, player->y},
+                               clock_of(row));
         if (const std::string difference = compare_objects(objects, row); !difference.empty()) {
             std::fprintf(stderr, "%s: platforms differ at frame %ld (area %ld:%ld)\n  %s\n", path,
                          row.at("frame"), row.at("layer"), row.at("area"), difference.c_str());
@@ -338,9 +432,10 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         }
         ++compared;
     }
-    std::printf("%s: %zu of %zu frames match, %zu on a platform, %zu area changes\n", path,
-                compared, rows.size(), rides, crossings);
-    return {true, compared};
+    std::printf("%s: %zu of %zu frames match, %zu on a platform, %zu area changes, "
+                "%zu of %zu enemies appear wrongly\n",
+                path, compared, rows.size(), rides, crossings, appearances.wrong, appearances.seen);
+    return {appearances.wrong == 0, compared};
 }
 
 } // namespace

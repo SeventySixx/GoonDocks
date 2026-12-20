@@ -26,7 +26,7 @@
 //         u8 area, u16 x, u8 y, u8 room.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 7;
+inline constexpr std::uint32_t kFormatVersion = 8;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -104,6 +104,20 @@ struct PlatformSpawn {
     friend bool operator==(const PlatformSpawn &, const PlatformSpawn &) = default;
 };
 
+inline constexpr std::uint8_t kLastEnemyType = 0x37;
+inline constexpr std::uint8_t kEnemySlots = 4; // Per list.
+
+// A record of one of an area's two enemy lists.
+struct EnemySpawn {
+    std::uint16_t x = 0;   // World column.
+    std::uint8_t y = 0;    // Screen row.
+    std::uint8_t type = 0; // 0 in the records that only pad a list.
+    std::uint8_t slot = 0; // Which of the list's slots it takes.
+    std::uint8_t parameter = 0;
+
+    friend bool operator==(const EnemySpawn &, const EnemySpawn &) = default;
+};
+
 // A horizontal strip of screens.
 struct Area {
     std::uint8_t layer = 0;
@@ -111,6 +125,8 @@ struct Area {
     std::uint8_t first_screen = 0; // Position of the first screen in the world.
     std::vector<Screen> screens;
     std::vector<PlatformSpawn> platforms{}; // In order of column.
+    std::vector<EnemySpawn> dwellers{};     // Enemies that come back while their place is in view,
+    std::vector<EnemySpawn> intruders{};    // and those that enter as the screen scrolls.
 
     friend bool operator==(const Area &, const Area &) = default;
 };
@@ -210,6 +226,8 @@ struct AssetPack {
     std::vector<Theme> themes;
     std::vector<Area> areas;
     std::vector<Sprite> sprites;
+    // The animation each enemy type starts with, by type.
+    std::vector<std::uint8_t> enemy_animations;
     std::vector<Animation> animations;
     Interiors interiors;
 

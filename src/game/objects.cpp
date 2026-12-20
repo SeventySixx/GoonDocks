@@ -5,6 +5,9 @@
 #include "game/collision.hpp"
 #include "game/player.hpp"
 
+#include <algorithm>
+#include <cstdlib>
+
 namespace gd::game {
 namespace {
 
@@ -27,6 +30,15 @@ constexpr int kWallRows = -4;     // relative to its position.
 constexpr int kTurnFrames = 0x10; // A shuttle stops this long before going back.
 constexpr int kRunFrames = 0x40;  // A timed platform moves this long
 constexpr int kRestFrames = 0x20; // and rests this long.
+
+// Dwellers are looked for every this many frames, this far right of the camera's column,
+constexpr int kDwellerPeriod = 0x20;
+constexpr int kDwellerReach = 0x20 * 8;
+constexpr int kPersonalSpace = 0x18; // and never appear this close to the player.
+constexpr int kRetryDelay = 2;
+// Intruders are looked for once the camera has gone this far one way.
+constexpr int kScrollStep = 0x18;
+constexpr int kListColumn = 8; // Enemy lists place things in steps of this width.
 
 [[nodiscard]] int column_of(const Object &object) {
     return object.x >> 8;
@@ -125,6 +137,20 @@ void timed(Object &object) {
     }
 }
 
+// Checks of the list before an enemy that left can come back.
+[[nodiscard]] int return_delay(Clock clock) {
+    return 5 + std::min((clock.random >> 2) & 3, 1);
+}
+
+// Empties a slot, keeping what the original keeps.
+void free_slot(Object &object, int delay) {
+    object.type = ObjectType::None;
+    object.entry = 0;
+    object.ridden = false;
+    object.y = kBottomRow + 8;
+    object.delay = delay;
+}
+
 // Follows the camera, which moved `shift` pixels to the left, and drops what went too far.
 void scroll(Object &object, int shift) {
     bool gone = object.y < kTopRow || object.y >= kBottomRow;
@@ -140,8 +166,8 @@ void scroll(Object &object, int shift) {
     }
 }
 
-void update(Object &object, const assets::AssetPack &pack, const assets::Area &area, int camera,
-            int shift) {
+void update(Object &object, std::size_t slot, const assets::AssetPack &pack,
+            const assets::Area &area, int camera, int shift, Clock clock) {
     if (object.cooldown > 0) {
         --object.cooldown;
     }
@@ -156,14 +182,19 @@ void update(Object &object, const assets::AssetPack &pack, const assets::Area &a
         timed(object);
         break;
     case ObjectType::Removed:
-        object.type = ObjectType::None;
-        object.entry = 0;
-        object.ridden = false;
+        free_slot(object, return_delay(clock));
         return;
     case ObjectType::None:
         return;
+    default: // The enemies, which do not act yet.
+        break;
     }
+    const bool burster = object.type == ObjectType::Burster && slot == kFirstDwellerSlot;
     scroll(object, shift);
+    if (burster && object.type == ObjectType::Removed) {
+        free_slot(object, 4 + (clock.random & 7));
+        return;
+    }
     advance_animation(object.animation, pack);
 }
 
@@ -217,11 +248,146 @@ void follow_camera(Objects &objects, const assets::Area &area, int camera_column
     }
 }
 
+// Puts an enemy in its slot. Its column on screen may be outside it.
+void place_enemy(Object &object, const assets::AssetPack &pack, const assets::EnemySpawn &spawn,
+                 int column, int camera) {
+    // The fraction of the camera carries over, as in the original.
+    const int fraction = -camera & 0xFF;
+    const int delay = 0;
+    object = {.type = static_cast<ObjectType>(spawn.type),
+              .x = (column - (fraction != 0 ? 1 : 0)) * kSubpixels + fraction,
+              .y = spawn.y,
+              .delay = delay};
+    if (spawn.type < pack.enemy_animations.size()) {
+        start_animation(object.animation,
+                        static_cast<AnimationId>(pack.enemy_animations[spawn.type]));
+    }
+}
+
+void look_for_dwellers(Objects &objects, const assets::AssetPack &pack, const assets::Area &area,
+                       Viewer viewer) {
+    const int camera = viewer.camera / kSubpixels;
+    const int base = camera / kListColumn * kListColumn;
+    // The lists are not quite in order: everything after the first record right of the camera
+    // is looked at, up to one out of reach.
+    const auto first = std::find_if(area.dwellers.begin(), area.dwellers.end(),
+                                    [base](const auto &spawn) { return spawn.x > base; });
+    for (auto spawn = first; spawn != area.dwellers.end() && spawn->x <= base + kDwellerReach;
+         ++spawn) {
+        Object &object = objects.slots[kFirstDwellerSlot + spawn->slot];
+        if (object.type != ObjectType::None) {
+            continue;
+        }
+        if (--object.delay < 0) {
+            const int column = ((spawn->x & 0xFF) - (camera & 0xFF)) & 0xFF;
+            place_enemy(object, pack, *spawn, column, viewer.camera);
+        }
+        // The original also checks a slot still waiting, where its last enemy was.
+        if (std::abs(viewer.x / kSubpixels - (column_of(object) & 0xFF)) < kPersonalSpace &&
+            std::abs(viewer.y / kSubpixels - object.y) < kPersonalSpace) {
+            free_slot(object, kRetryDelay);
+        }
+    }
+}
+
+// The list column of a camera position, as the original computes it.
+[[nodiscard]] int list_column(int camera) {
+    return camera / kListColumn & 0xFF;
+}
+
+[[nodiscard]] int column_at(const assets::Area &area, int index) {
+    const auto i = static_cast<std::size_t>(index);
+    // Past the end, the original reads the list's terminator.
+    return i < area.intruders.size() ? area.intruders[i].x / kListColumn : 0xFF;
+}
+
+// Turns the cursor round when the camera changes direction.
+void turn_cursor(Objects &objects, const assets::Area &area, bool rightwards) {
+    if (objects.rightwards == rightwards) {
+        return;
+    }
+    const int at = list_column(objects.checked_camera);
+    const bool aligned = objects.checked_camera % kListColumn == 0;
+    int index = objects.cursor;
+    if (rightwards) {
+        const int target = at + 0x26 > 0xFF ? 0xFE : at + 0x26;
+        while (column_at(area, index) < target && index < 0x3F) {
+            ++index;
+        }
+        if (column_at(area, index) == target && target != 0xFF && !aligned) {
+            ++index;
+        }
+    } else {
+        const int target = std::max(at - 6, at >= 6 ? 0 : 1);
+        while (index >= 0 && column_at(area, index) > target) {
+            --index;
+        }
+        if (index < 0) {
+            return;
+        }
+        if (column_at(area, index) == target && target != 0 && !aligned) {
+            --index;
+        }
+    }
+    objects.cursor = index;
+    objects.rightwards = rightwards;
+}
+
+void look_for_intruders(Objects &objects, const assets::AssetPack &pack, const assets::Area &area,
+                        int camera_position, int shift) {
+    const int camera = camera_position / kSubpixels;
+    objects.scrolled += shift;
+    if (objects.scrolled > -kScrollStep && objects.scrolled < kScrollStep) {
+        return;
+    }
+    objects.scrolled = objects.scrolled > 0 ? kScrollStep : -kScrollStep;
+    turn_cursor(objects, area, objects.scrolled < 0);
+    objects.checked_camera = camera;
+    const int index = objects.cursor;
+    const int column = column_at(area, index);
+    if (index < 0 || column == (objects.rightwards ? 0xFF : 0)) {
+        return;
+    }
+    if (objects.rightwards) {
+        const int reach = list_column(camera) + 0x20;
+        if (reach > 0xFF || reach < column) {
+            return;
+        }
+        ++objects.cursor;
+    } else {
+        if (list_column(camera) >= column) {
+            return;
+        }
+        --objects.cursor;
+    }
+    if (static_cast<std::size_t>(index) >= area.intruders.size()) {
+        return;
+    }
+    const assets::EnemySpawn &spawn = area.intruders[static_cast<std::size_t>(index)];
+    Object &object = objects.slots[kFirstIntruderSlot + spawn.slot];
+    if (object.type == ObjectType::None) {
+        place_enemy(object, pack, spawn, spawn.x - camera, camera_position);
+        object.hidden = object.x < 0 || column_of(object) >= kScreenWidth;
+    }
+}
+
 } // namespace
 
-Objects load_objects(const assets::Area &area, int camera) {
+Objects load_objects(const assets::Area &area, int camera, Clock clock) {
     Objects objects;
     objects.camera = camera / kSubpixels;
+    for (Object &object : objects.slots) {
+        object.delay = return_delay(clock);
+        object.y = kBottomRow + 8;
+    }
+    // Where to start reading the intruders: just left of the screen.
+    objects.scrolled = 0x41;
+    objects.checked_camera = std::max(objects.camera - kScrollStep, 0);
+    const int start = std::max(list_column(objects.checked_camera) - 3, 0);
+    while (column_at(area, objects.cursor) < start) {
+        ++objects.cursor;
+    }
+    objects.cursor = std::max(objects.cursor - 1, 0);
     const int count = static_cast<int>(area.platforms.size());
     const auto before = [&](int index, int column) {
         return index < count && area.platforms[static_cast<std::size_t>(index)].x < column;
@@ -237,14 +403,19 @@ Objects load_objects(const assets::Area &area, int camera) {
 }
 
 void step_objects(Objects &objects, const assets::AssetPack &pack, const assets::Area &area,
-                  int camera) {
+                  Viewer viewer, Clock clock) {
+    const int camera = viewer.camera;
     const int column = camera / kSubpixels;
     follow_camera(objects, area, column);
     // Like the original, what has just appeared is scrolled with the rest, though it was placed
     // by the camera of this frame.
     const int shift = objects.camera - column;
-    for (Object &object : objects.slots) {
-        update(object, pack, area, camera, shift);
+    if (clock.frame % kDwellerPeriod == 0) {
+        look_for_dwellers(objects, pack, area, viewer);
+    }
+    look_for_intruders(objects, pack, area, camera, shift);
+    for (std::size_t slot = 0; slot < objects.slots.size(); ++slot) {
+        update(objects.slots[slot], slot, pack, area, camera, shift, clock);
     }
     objects.camera = column;
 }

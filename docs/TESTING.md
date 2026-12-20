@@ -84,7 +84,9 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   through a gap and back.
   Ride runs drop the player onto a platform of each kind in several areas, with the enemies
   removed (`TRACE_NO_ENEMIES`), then play at random. The replay compares the platforms' slots too.
-- Last run (2026-12-20): 61463 frames compared, dive and ride runs included, no difference.
+  Walk runs start at the same places with the enemies left in. On every frame of play, the replay
+  also runs our spawning from the original's slots and compares the enemies that appear.
+- Last run (2026-12-20): 82076 frames compared, no difference; 147 enemy appearances, all equal.
 
 ## First-person rooms and links between areas
 - `python tools/analysis/compare_interiors.py ROM build/local/tests/gd_render_interior.exe

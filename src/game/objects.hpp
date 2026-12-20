@@ -8,19 +8,22 @@
 #include <cstdint>
 
 // The things that move in an area, in fixed slots updated in order, as in the original
-// (decision 18). Only the moving platforms so far.
+// (decision 18). The platforms move; the enemies only appear and leave so far.
 namespace gd::game {
 
 inline constexpr std::size_t kSlots = 16; // Slot 0 stands for the player and stays empty.
 inline constexpr std::size_t kFirstPlatformSlot = 5;
 inline constexpr std::size_t kPlatformSlots = 3;
+inline constexpr std::size_t kFirstDwellerSlot = 8;
+inline constexpr std::size_t kFirstIntruderSlot = 12;
 
-// The original's numbers.
+// The original's numbers. Those below Bobbing are enemies.
 enum class ObjectType : std::uint8_t {
     None = 0,
     Bobbing = 0x38, // A platform swinging up and down.
     Shuttle = 0x39, // Goes to and fro between walls or the edges of the screen.
     Timed = 0x3A,   // Goes to and fro for a fixed time, with pauses.
+    Burster = 0x15, // An enemy with its own delay before coming back.
     Removed = 0x41, // Frees its slot on the next update.
 };
 
@@ -40,6 +43,7 @@ struct Object {
     int cooldown = 0;  // Frames during which it cannot be landed on.
     bool ridden = false;
     bool hidden = false; // At the edge of the screen or beyond: cannot be stood on.
+    int delay = 0;       // Checks of the list left before an enemy comes back to this slot.
     AnimationState animation{};
 
     friend bool operator==(const Object &, const Object &) = default;
@@ -50,15 +54,32 @@ struct Objects {
     int first = 0;  // Records of the area's list around the camera: from `first`
     int last = 0;   // up to, not including, `last`.
     int camera = 0; // World column of the screen's left edge at the last update, whole pixels.
+    // Where the list of intruders is being read.
+    int scrolled = 0;        // How far the camera has gone, up to a limit either way.
+    int cursor = 0;          // Next record,
+    bool rightwards = false; // and the way it is being read.
+    int checked_camera = 0;  // Camera column when last read.
 
     friend bool operator==(const Objects &, const Objects &) = default;
 };
 
-// The objects of an area just loaded, with the camera (8.8) where it is.
-[[nodiscard]] Objects load_objects(const assets::Area &area, int camera);
+// The original's frame counter and random number, which some behaviours use. The random number
+// comes from the idle time of its processor, so ours cannot be the same.
+struct Clock {
+    std::uint8_t frame = 0;
+    std::uint8_t random = 0;
+};
 
-// Advances one frame, after the player, with the camera (8.8) where the player left it.
+// The objects of an area just loaded, with the camera (8.8) where it is.
+[[nodiscard]] Objects load_objects(const assets::Area &area, int camera, Clock clock = {});
+
+// Advances one frame, after the player: camera is 8.8, the player's position on screen too.
+struct Viewer {
+    int camera = 0;
+    int x = 0;
+    int y = 0;
+};
 void step_objects(Objects &objects, const assets::AssetPack &pack, const assets::Area &area,
-                  int camera);
+                  Viewer viewer, Clock clock = {});
 
 } // namespace gd::game

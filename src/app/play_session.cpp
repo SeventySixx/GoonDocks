@@ -80,6 +80,8 @@ bool PlaySession::select(int layer, int area, int screen) {
 
 void PlaySession::step(InputFrame input) {
     const InputFrame pressed = input.without(previous_);
+    ++clock_.frame;
+    clock_.random = static_cast<std::uint8_t>(clock_.random + clock_.frame + 1);
     previous_ = input;
     if (pressed.held(Button::Start)) {
         respawn();
@@ -108,9 +110,10 @@ void PlaySession::step(InputFrame input) {
         game::step_player(player_, pack_, pack_.areas[area_], objects_, input, pressed);
     if (const auto next = game::cross_area(pack_, area_, exit, player_)) {
         area_ = *next;
-        objects_ = game::load_objects(pack_.areas[area_], player_.camera);
+        objects_ = game::load_objects(pack_.areas[area_], player_.camera, clock_);
     } else {
-        game::step_objects(objects_, pack_, pack_.areas[area_], player_.camera);
+        game::step_objects(objects_, pack_, pack_.areas[area_],
+                           {player_.camera, player_.x, player_.y}, clock_);
     }
     // A dive goes past the edges of the screen.
     const bool diving = player_.state >= game::PlayerState::Diving;
@@ -168,9 +171,10 @@ void PlaySession::respawn() {
 // The first step picks the standing sprite, so that there is one to draw at once.
 void PlaySession::settle() {
     // Standing still, the player cannot leave the area.
-    objects_ = game::load_objects(pack_.areas[area_], player_.camera);
+    objects_ = game::load_objects(pack_.areas[area_], player_.camera, clock_);
     static_cast<void>(game::step_player(player_, pack_, pack_.areas[area_], objects_, {}, {}));
-    game::step_objects(objects_, pack_, pack_.areas[area_], player_.camera);
+    game::step_objects(objects_, pack_, pack_.areas[area_], {player_.camera, player_.x, player_.y},
+                       clock_);
 }
 
 IndexedImage PlaySession::image() const {

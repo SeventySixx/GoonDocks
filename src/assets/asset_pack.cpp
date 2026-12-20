@@ -112,6 +112,17 @@ Bytes write_themes(const std::vector<Theme> &themes) {
     return out;
 }
 
+void write_enemies(Bytes &out, const std::vector<EnemySpawn> &enemies) {
+    put(out, static_cast<std::uint32_t>(enemies.size()), 1);
+    for (const EnemySpawn &enemy : enemies) {
+        put(out, enemy.x, 2);
+        put(out, enemy.y, 1);
+        put(out, enemy.type, 1);
+        put(out, enemy.slot, 1);
+        put(out, enemy.parameter, 1);
+    }
+}
+
 Bytes write_areas(const std::vector<Area> &areas) {
     Bytes out;
     put(out, static_cast<std::uint32_t>(areas.size()), 2);
@@ -130,11 +141,14 @@ Bytes write_areas(const std::vector<Area> &areas) {
             put(out, platform.y, 1);
             put(out, platform.type, 1);
         }
+        write_enemies(out, area.dwellers);
+        write_enemies(out, area.intruders);
     }
     return out;
 }
 
-Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animation> &animations) {
+Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animation> &animations,
+                    const std::vector<std::uint8_t> &enemy_animations) {
     Bytes out;
     put(out, static_cast<std::uint32_t>(sprites.size()), 2);
     for (const Sprite &sprite : sprites) {
@@ -155,6 +169,8 @@ Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animat
         put(out, static_cast<std::uint32_t>(animation.sprites.size()), 1);
         out.insert(out.end(), animation.sprites.begin(), animation.sprites.end());
     }
+    put(out, static_cast<std::uint32_t>(enemy_animations.size()), 1);
+    out.insert(out.end(), enemy_animations.begin(), enemy_animations.end());
     return out;
 }
 
@@ -205,7 +221,8 @@ Bytes write_interiors(const Interiors &interiors) {
     return out;
 }
 
-bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Animation> &animations) {
+bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Animation> &animations,
+                  std::vector<std::uint8_t> &enemy_animations) {
     const int sprite_count = reader.u16();
     for (int i = 0; i < sprite_count && reader.ok(); ++i) {
         Sprite sprite;
@@ -237,6 +254,9 @@ bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Anima
         }
         animations.push_back(std::move(animation));
     }
+    const int types = reader.u8();
+    const auto kinds = reader.bytes(static_cast<std::size_t>(types));
+    enemy_animations.assign(kinds.begin(), kinds.end());
     return reader.finished();
 }
 
@@ -264,6 +284,23 @@ bool read_themes(Reader reader, std::vector<Theme> &themes) {
     return reader.finished();
 }
 
+bool read_enemies(Reader &reader, std::vector<EnemySpawn> &enemies) {
+    const int count = reader.u8();
+    for (int i = 0; i < count && reader.ok(); ++i) {
+        EnemySpawn enemy;
+        enemy.x = reader.u16();
+        enemy.y = reader.u8();
+        enemy.type = reader.u8();
+        enemy.slot = reader.u8();
+        enemy.parameter = reader.u8();
+        if (enemy.type > kLastEnemyType || enemy.slot >= kEnemySlots) {
+            return false;
+        }
+        enemies.push_back(enemy);
+    }
+    return true;
+}
+
 bool read_areas(Reader reader, std::vector<Area> &areas) {
     const int count = reader.u16();
     for (int i = 0; i < count && reader.ok(); ++i) {
@@ -288,6 +325,9 @@ bool read_areas(Reader reader, std::vector<Area> &areas) {
                 return false;
             }
             area.platforms.push_back(platform);
+        }
+        if (!read_enemies(reader, area.dwellers) || !read_enemies(reader, area.intruders)) {
+            return false;
         }
         if (area.layer >= kLayers || area.screens.empty()) {
             return false;
@@ -491,7 +531,7 @@ std::vector<std::uint8_t> serialize(const AssetPack &pack) {
         {kPaletteTag, write_palettes(pack.palettes)},
         {kThemeTag, write_themes(pack.themes)},
         {kAreaTag, write_areas(pack.areas)},
-        {kSpriteTag, write_sprites(pack.sprites, pack.animations)},
+        {kSpriteTag, write_sprites(pack.sprites, pack.animations, pack.enemy_animations)},
         {kRoomTag, write_interiors(pack.interiors)},
     }};
     Bytes out;
@@ -549,7 +589,7 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
         } else if (name == kAreaTag && !has_areas) {
             has_areas = read_areas(body, pack.areas);
         } else if (name == kSpriteTag && !has_sprites) {
-            has_sprites = read_sprites(body, pack.sprites, pack.animations);
+            has_sprites = read_sprites(body, pack.sprites, pack.animations, pack.enemy_animations);
         } else if (name == kRoomTag && !has_interiors) {
             has_interiors = read_interiors(body, pack.interiors);
         }

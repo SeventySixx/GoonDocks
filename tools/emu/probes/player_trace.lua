@@ -10,7 +10,12 @@ do
     for slot = 5, 7 do
         for _, name in ipairs(fields) do out:write(",s" .. slot .. name) end
     end
-    out:write("\n")
+    for slot = 8, 15 do
+        for _, name in ipairs({ "type", "flags", "x", "y", "delay" }) do
+            out:write(",e" .. slot .. name)
+        end
+    end
+    out:write(",scrolled,cursor,checked,clock,random\n")
     local count = 0
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
 
@@ -67,7 +72,14 @@ do
                 out:write("," .. value)
             end
         end
-        out:write("\n")
+        for i = 8, 15 do
+            for _, value in ipairs({ r(0x3C6 + i), r(0x300 + i), r(0x35A + i) * 256 + r(0x36C + i),
+                                     r(0x336 + i), r(0x49E + i) }) do
+                out:write("," .. value)
+            end
+        end
+        out:write(string.format(",%d,%d,%d,%d,%d\n", r(0x60), r(0x61), r(0x63) * 256 + r(0x62),
+                                r(0x02), r(0x0F)))
         -- Enemies are not implemented yet: a run can do without them.
         if TRACE_NO_ENEMIES then
             for i = 8, 11 do emu.write(0x3C6 + i, 0, emu.memType.nesDebug) end

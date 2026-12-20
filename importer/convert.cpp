@@ -17,6 +17,13 @@ constexpr std::uint16_t kThemePaletteTable = 0xF520;
 constexpr std::uint16_t kAreaTable = 0xF5B8;
 constexpr std::uint16_t kAreaListsEnd = 0xF658;
 constexpr std::uint8_t kListEnd = 0xFF;
+constexpr int kEnemyBank = 0;
+constexpr std::uint16_t kDwellerTable = 0x87EB;
+constexpr std::uint16_t kIntruderTable = 0x8843;
+constexpr std::uint16_t kEnemyLayerOffsets = 0x889B; // Into both tables.
+constexpr int kEnemyColumnWidth = 8;
+// Per type, a list of the animations of its states.
+constexpr std::uint16_t kEnemyAnimationTable = 0x872B;
 constexpr int kPlatformColumnWidth = 16;
 constexpr std::uint16_t kRangeTable = 0xF564;
 constexpr std::uint16_t kThemeListTable = 0xF1DB;
@@ -265,11 +272,43 @@ std::optional<assets::Sprite> convert_sprite(std::span<const std::uint8_t> data,
 }
 
 // The animation table holds "last pose number, first sprite, duration".
-bool convert_animations(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+// Reads a byte of a switchable bank by CPU address; clears ok when out of range.
+std::uint8_t bank_byte(const Prg &prg, int bank, std::size_t address, bool &ok) {
+    const auto value = prg.byte(prg_offset(bank, 0) + address - 0x8000);
+    ok = ok && value.has_value();
+    return value.value_or(0);
+}
+
+std::uint16_t bank_word(const Prg &prg, int bank, std::size_t address, bool &ok) {
+    const std::uint8_t low = bank_byte(prg, bank, address, ok);
+    return static_cast<std::uint16_t>(low | bank_byte(prg, bank, address + 1, ok) << 8);
+}
+
+// The animation the first state of each enemy type shows.
+bool read_enemy_animations(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
     const Prg prg(data);
     bool ok = true;
+    pack.enemy_animations.assign(1, 0); // Type 0 is nothing.
+    for (int type = 1; type <= assets::kLastEnemyType; ++type) {
+        const std::uint16_t list = bank_word(
+            prg, kEnemyBank, kEnemyAnimationTable + 2 * static_cast<std::size_t>(type), ok);
+        pack.enemy_animations.push_back(bank_byte(prg, kEnemyBank, list, ok));
+    }
+    return ok;
+}
+
+bool convert_animations(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+    const Prg prg(data);
+    bool ok = read_enemy_animations(data, pack);
     const std::uint16_t table = fixed_word(prg, kAnimationTablePointer, ok);
-    for (const std::uint8_t id : kAnimations) {
+    std::vector<std::uint8_t> ids(kAnimations.begin(), kAnimations.end());
+    for (std::size_t type = 1; type < pack.enemy_animations.size(); ++type) {
+        const std::uint8_t id = pack.enemy_animations[type];
+        if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+            ids.push_back(id);
+        }
+    }
+    for (const std::uint8_t id : ids) {
         const std::size_t entry = table + std::size_t{id} * 3;
         const int last = fixed_byte(prg, entry, ok);
         const int first = fixed_byte(prg, entry + 1, ok);
@@ -309,18 +348,6 @@ bool convert_lone_sprites(std::span<const std::uint8_t> data, assets::AssetPack 
         }
     }
     return true;
-}
-
-// Reads a byte of a switchable bank by CPU address; clears ok when out of range.
-std::uint8_t bank_byte(const Prg &prg, int bank, std::size_t address, bool &ok) {
-    const auto value = prg.byte(prg_offset(bank, 0) + address - 0x8000);
-    ok = ok && value.has_value();
-    return value.value_or(0);
-}
-
-std::uint16_t bank_word(const Prg &prg, int bank, std::size_t address, bool &ok) {
-    const std::uint8_t low = bank_byte(prg, bank, address, ok);
-    return static_cast<std::uint16_t>(low | bank_byte(prg, bank, address + 1, ok) << 8);
 }
 
 // Four strips of tiles, each compressed with runs, together a screen and its attributes.
@@ -503,6 +530,33 @@ bool convert_platforms(const Prg &prg, std::uint16_t at, assets::Area &area) {
     }
 }
 
+// Records "column / 8, row, type, slot and parameter", ended by $FF, in the enemy bank.
+bool convert_enemies(const Prg &prg, std::uint16_t table, int layer, int index,
+                     std::vector<assets::EnemySpawn> &out) {
+    bool ok = true;
+    const std::size_t layers = kEnemyLayerOffsets;
+    const int offset =
+        bank_byte(prg, kEnemyBank, layers + static_cast<std::size_t>(layer), ok) + 2 * index;
+    std::uint16_t at = bank_word(prg, kEnemyBank, table + static_cast<std::size_t>(offset), ok);
+    for (;; at = static_cast<std::uint16_t>(at + 4)) {
+        const std::uint8_t column = bank_byte(prg, kEnemyBank, at, ok);
+        if (!ok || column == kListEnd) {
+            return ok;
+        }
+        assets::EnemySpawn enemy;
+        enemy.x = static_cast<std::uint16_t>(column * kEnemyColumnWidth);
+        enemy.y = bank_byte(prg, kEnemyBank, at + 1U, ok);
+        enemy.type = bank_byte(prg, kEnemyBank, at + 2U, ok);
+        const std::uint8_t last = bank_byte(prg, kEnemyBank, at + 3U, ok);
+        enemy.slot = static_cast<std::uint8_t>(last >> 6);
+        enemy.parameter = static_cast<std::uint8_t>(last & 0x3F);
+        if (enemy.type > assets::kLastEnemyType) {
+            return false;
+        }
+        out.push_back(enemy);
+    }
+}
+
 bool convert_areas(std::span<const std::uint8_t> data, std::vector<assets::Area> &out) {
     const Prg prg(data);
     bool ok = true;
@@ -544,6 +598,10 @@ bool convert_areas(std::span<const std::uint8_t> data, std::vector<assets::Area>
                 area.screens.push_back(screen);
             }
             if (!convert_platforms(prg, fixed_word(prg, first + 4 * i + 2, ok), area)) {
+                return false;
+            }
+            if (!convert_enemies(prg, kDwellerTable, layer, index, area.dwellers) ||
+                !convert_enemies(prg, kIntruderTable, layer, index, area.intruders)) {
                 return false;
             }
             out.push_back(std::move(area));
