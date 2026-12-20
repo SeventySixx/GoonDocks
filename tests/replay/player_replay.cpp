@@ -205,6 +205,7 @@ void load_enemies(Objects &objects, const Row &row) {
                    .aux = at("aux"),
                    .shot = at("shot"),
                    .phase = at("phase"),
+                   .mark = at("mark"),
                    .stun = stunned ? at("yfrac") : 0,
                    .delay = static_cast<std::int8_t>(at("delay")),
                    .animation = {.id = static_cast<gd::game::AnimationId>(at("anim")),

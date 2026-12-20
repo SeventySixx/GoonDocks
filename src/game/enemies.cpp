@@ -70,6 +70,17 @@ constexpr int kSwooperHigh = 0x50; // or high.
 constexpr int kSwooperGravity = 0x38;
 constexpr int kHoverLimitSwooper = 3;
 constexpr int kSwooperRush = 0x56;
+constexpr int kBruteWaitMin = 0x30; // Type 35 waits, below this long, a little more:
+constexpr int kBruteWaitAdd = 0x20;
+constexpr int kBruteRush = 0x28;     // rushes this long,
+constexpr int kBruteFar = 0x40;      // goes for a player further than this
+constexpr int kBruteNear = 0x28;     // and keeps away from one nearer than this.
+constexpr int kBruteEdgeFar = 0x38;  // At an edge it looks at a player further than this,
+constexpr int kBruteEdgeNear = 0x30; // and turns from one nearer than this.
+constexpr int kBruteJump = 0x300;    // A jump at a wall.
+constexpr int kBruteSame = 5;        // Back where it jumped, within this.
+constexpr int kBruteBack = 0x30;
+constexpr int kBruteCooldown = 0x40;
 constexpr int kHomeWait = 0x20;    // Types 15 and 30 stand this long,
 constexpr int kHomeWaitMin = 0x10; // at least this long after the first time,
 constexpr int kHomeRange = 6;      // and walk back to within this many steps of home.
@@ -943,6 +954,161 @@ void swooper(Object &enemy, const Surroundings &world) {
     }
 }
 
+// 98E1 after A594 and A5A3: it looks where it goes, turns, and looks at the player again.
+void turn_and_face(Object &enemy, const Surroundings &world) {
+    face_movement(enemy);
+    turn_round(enemy, world);
+    face_player(enemy, world);
+}
+
+// A7BE...: after a pause it goes at the player, or from him.
+void brute_choose(Object &enemy, const Surroundings &world) {
+    go_towards_player(enemy, world);
+    int wait = world.clock.random & 0x7F;
+    if (wait < kBruteWaitMin) {
+        wait += kBruteWaitAdd;
+    }
+    enemy.state = 2;
+    enemy.timer = wait;
+    enemy.mark = 0;
+}
+
+// A68C: it keeps a distance from the player.
+void brute_keep_distance(Object &enemy, const Surroundings &world) {
+    if (outside(enemy)) {
+        go_towards_player(enemy, world);
+        face_player(enemy, world);
+        return;
+    }
+    if (enemy.mark != 0) {
+        enemy.mark = (enemy.mark - 1) & 0xFF;
+        return;
+    }
+    const int offset = player_column(world) - byte_column(enemy);
+    const bool player_is_left = offset < 0;
+    const int distance = std::abs(offset);
+    if (distance >= kBruteFar) {
+        go(enemy, world, !player_is_left);
+    } else if (distance >= kBruteNear) {
+        return;
+    } else {
+        go(enemy, world, player_is_left);
+    }
+    face_player(enemy, world);
+}
+
+// A65E: it walks about; at a wall it jumps, at an edge it falls or turns.
+void brute_walk(Object &enemy, const Surroundings &world) {
+    const int before = enemy.x;
+    move_x(enemy);
+    if (((world.slot ^ static_cast<std::size_t>(world.clock.frame)) & 1) == 0) {
+        return;
+    }
+    face_movement(enemy);
+    const Probe probe = look_ahead(enemy, world);
+    face_player(enemy, world);
+    if (probe.wall) {
+        enemy.mark = ((world.camera & 0xFF) + byte_column(enemy)) & 0xFF;
+        enemy.x = before;
+        enemy.state = 4;
+        enemy.gravity = kWalkerFallGravity;
+        enemy.fall_limit = kWalkerFallLimit;
+        enemy.timer = 0;
+        enemy.speed_y = -kBruteJump;
+        return;
+    }
+    if (probe.no_ground_ahead) {
+        face_movement(enemy);
+        const assets::EnemyKind &kind = kind_of(enemy, world);
+        const bool left_open = lets_through(cell_at(enemy, world, -kind.reach.x, kind.reach.y));
+        const bool right_open = lets_through(cell_at(enemy, world, kind.reach.x, kind.reach.y));
+        face_player(enemy, world);
+        if (left_open && right_open) {
+            next_state(enemy);
+            return;
+        }
+        const int distance = columns_from_player(enemy, world);
+        if (distance >= kBruteEdgeFar) {
+            go_towards_player(enemy, world);
+        } else if (distance < kBruteEdgeNear) {
+            go_towards_player(enemy, world);
+            go(enemy, world, enemy.direction == 0 ? false : true);
+        }
+        return;
+    }
+    if (count_down(enemy.timer)) {
+        enemy.state = 6;
+        enemy.phase = 0;
+        return;
+    }
+    brute_keep_distance(enemy, world);
+}
+
+// A7A3: it rushes for a while.
+void brute_rush(Object &enemy, const Surroundings &world) {
+    if (enemy.phase == 0) {
+        go_towards_player(enemy, world);
+        enemy.speed_x = wrap16(enemy.speed_x << 1);
+        animate(enemy, world, 0);
+        enemy.timer = kBruteRush;
+        ++enemy.phase;
+        return;
+    }
+    if (count_down(enemy.timer)) {
+        brute_choose(enemy, world);
+        return;
+    }
+    const int before = enemy.x;
+    move_x(enemy);
+    const Probe probe = look_ahead(enemy, world);
+    if (probe.no_ground_ahead || probe.wall) {
+        enemy.x = before;
+    }
+}
+
+// A645-A7C1: type 35.
+void brute(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        enemy.flags = 0;
+        enemy.mark = 0;
+        animate(enemy, world, 0);
+        next_state(enemy);
+        break;
+    case 1:
+        start_chaser_flags(enemy, world);
+        animate(enemy, world, 0);
+        enemy.state = 2;
+        enemy.phase = 0;
+        break;
+    case 2:
+        brute_walk(enemy, world);
+        break;
+    case 3:
+        begin_fall(enemy);
+        break;
+    case 4:
+        face_movement(enemy);
+        fall(enemy, world);
+        face_player(enemy, world);
+        break;
+    case 5:
+        if (std::abs((((world.camera & 0xFF) + byte_column(enemy)) & 0xFF) - enemy.mark) <
+            kBruteSame) {
+            turn_and_face(enemy, world);
+            enemy.state = 2;
+            enemy.timer = kBruteBack;
+            enemy.mark = kBruteCooldown;
+        } else {
+            brute_choose(enemy, world);
+        }
+        break;
+    default:
+        brute_rush(enemy, world);
+        break;
+    }
+}
+
 } // namespace
 
 bool has_behaviour(ObjectType type) {
@@ -956,6 +1122,7 @@ bool has_behaviour(ObjectType type) {
     case 0x0F:
     case 0x13:
     case 0x1E:
+    case 0x23:
     case 0x21:
     case 0x22:
     case kShotType:
@@ -971,8 +1138,8 @@ std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
         return std::nullopt; // A pack without that type.
     }
     // Most begin with a puff of smoke.
-    if (enemy.state < 2 && type != 0x13 && type != 7 && type != 8 && type != 0x0F && type != 0x1E &&
-        type != kShotType) {
+    if (enemy.state < 2 && type != 0x13 && type != 0x23 && type != 7 && type != 8 && type != 0x0F &&
+        type != 0x1E && type != kShotType) {
         appear(enemy, world);
         return std::nullopt;
     }
@@ -992,6 +1159,9 @@ std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
         return shooter(enemy, world);
     case 0x13:
         chaser(enemy, world);
+        break;
+    case 0x23:
+        brute(enemy, world);
         break;
     case 7:
         ghost(enemy, world);

@@ -12,7 +12,7 @@ do
     end
     for slot = 8, 15 do
         for _, name in ipairs({ "type", "flags", "x", "y", "delay", "kind", "hp", "struck", "tint", "state", "sxh", "sxl", "syh", "syl",
-                            "gravity", "limit", "aux", "dir", "yfrac", "anim", "apose", "adelay", "sprite", "shot", "phase" }) do
+                            "gravity", "limit", "aux", "dir", "yfrac", "anim", "apose", "adelay", "sprite", "shot", "phase", "mark" }) do
             out:write(",e" .. slot .. name)
         end
     end
@@ -93,7 +93,7 @@ do
                                      r(0x336 + i), r(0x49E + i), r(0x432 + i), r(0x444 + i), r(0x456 + i), r(0x324 + i), r(0x3EA + i),
                                      r(0x3A2 + i), r(0x3B4 + i), r(0x37E + i), r(0x390 + i), r(0x47A + i),
                                      r(0x48C + i), r(0x468 + i), r(0x3D8 + i), r(0x348 + i), r(0x420 + i),
-                                     r(0x40E + i), r(0x3FC + i), r(0x312 + i), r(0x4A8 + i), r(0x4B0 + i) }) do
+                                     r(0x40E + i), r(0x3FC + i), r(0x312 + i), r(0x4A8 + i), r(0x4B0 + i), r(0x4B8 + i) }) do
                 out:write("," .. value)
             end
         end
