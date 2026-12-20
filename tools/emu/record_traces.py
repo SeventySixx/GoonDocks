@@ -99,6 +99,7 @@ def record_dive(rom, number, place):
     for probe in (out / "settings.lua", EMU / "probes" / "player_trace.lua"):
         command += ["--probe", str(probe)]
     ok = subprocess.run(command, stdout=subprocess.DEVNULL).returncode == 0
+    mend(out / "player.csv")
     print(out.name, "done" if ok else "FAILED")
     return ok
 
@@ -114,6 +115,23 @@ RIDES = [
 
 
 FIGHTS = 4  # Runs from each place with attacks.
+
+
+def mend(path):
+    """Once in a few tens of thousands of frames the probe's row is cut short and the next one
+    follows on the same line (cause unknown): the cut row is dropped."""
+    if not path.exists():
+        return
+    lines = path.read_text().splitlines()
+    columns = lines[0].count(",") + 1
+    kept = [lines[0]]
+    for line in lines[1:]:
+        fields = line.split(",")
+        if len(fields) > columns:
+            fields = fields[-columns:]
+        if len(fields) == columns:
+            kept.append(",".join(fields))
+    path.write_text("\n".join(kept) + "\n")
 
 
 def record_ride(rom, number, place, enemies=False, attack=False):
@@ -135,6 +153,7 @@ def record_ride(rom, number, place, enemies=False, attack=False):
     for probe in (out / "settings.lua", EMU / "probes" / "player_trace.lua"):
         command += ["--probe", str(probe)]
     ok = subprocess.run(command, stdout=subprocess.DEVNULL).returncode == 0
+    mend(out / "player.csv")
     print(out.name, "done" if ok else "FAILED")
     return ok
 
@@ -156,6 +175,7 @@ def record(rom, name, seed, area=None):
     for probe in probes:
         command += ["--probe", str(probe)]
     ok = subprocess.run(command, stdout=subprocess.DEVNULL).returncode == 0
+    mend(out / "player.csv")
     print(name, "done" if ok else "FAILED")
     return ok
 

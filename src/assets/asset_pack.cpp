@@ -171,12 +171,16 @@ Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animat
     }
     put(out, static_cast<std::uint32_t>(pack.enemies.size()), 1);
     for (const EnemyKind &kind : pack.enemies) {
-        put(out, kind.animation, 1);
+        put(out, static_cast<std::uint32_t>(kind.animations.size()), 1);
+        out.insert(out.end(), kind.animations.begin(), kind.animations.end());
         put(out, kind.flags, 1);
         put(out, kind.damage, 1);
         put(out, kind.hit_points, 1);
         put(out, kind.box.x, 1);
         put(out, kind.box.y, 1);
+        put(out, kind.reach.x, 1);
+        put(out, kind.reach.y, 1);
+        put(out, kind.speed, 2);
     }
     for (const HitBox &box : {pack.player_box, pack.crouch_box, pack.yoyo_box}) {
         put(out, box.x, 1);
@@ -187,6 +191,9 @@ Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animat
             put(out, offset.x, 1);
             put(out, offset.y, 1);
         }
+    }
+    for (const std::int16_t speed : pack.dive_speeds) {
+        put(out, static_cast<std::uint16_t>(speed), 2);
     }
     return out;
 }
@@ -274,12 +281,18 @@ bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Anima
     const int types = reader.u8();
     for (int i = 0; i < types && reader.ok(); ++i) {
         EnemyKind kind;
-        kind.animation = reader.u8();
+        const int listed = reader.u8();
+        for (int a = 0; a < listed && reader.ok(); ++a) {
+            kind.animations.push_back(reader.u8());
+        }
         kind.flags = reader.u8();
         kind.damage = reader.u8();
         kind.hit_points = reader.u8();
         kind.box.x = reader.u8();
         kind.box.y = reader.u8();
+        kind.reach.x = reader.u8();
+        kind.reach.y = reader.u8();
+        kind.speed = reader.u16();
         pack.enemies.push_back(kind);
     }
     for (HitBox *box : {&pack.player_box, &pack.crouch_box, &pack.yoyo_box}) {
@@ -291,6 +304,9 @@ bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Anima
             offset.x = reader.u8();
             offset.y = reader.u8();
         }
+    }
+    for (std::int16_t &speed : pack.dive_speeds) {
+        speed = static_cast<std::int16_t>(reader.u16());
     }
     return reader.finished();
 }

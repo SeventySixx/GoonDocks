@@ -26,7 +26,7 @@
 //         u8 area, u16 x, u8 y, u8 room.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 10;
+inline constexpr std::uint32_t kFormatVersion = 12;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -130,11 +130,13 @@ inline constexpr std::uint8_t kHarmful = 0x10; // Flag of an enemy that hurts on
 
 // What a type of enemy starts with.
 struct EnemyKind {
-    std::uint8_t animation = 0;
+    std::vector<std::uint8_t> animations; // Of its states, by index.
     std::uint8_t flags = 0;
     std::uint8_t damage = 0; // Energy taken from the player.
     std::uint8_t hit_points = 0;
     HitBox box{};
+    HitBox reach{};          // How far from its position it looks for ground and walls.
+    std::uint16_t speed = 0; // 8.8, of the walking or flying it does.
 
     friend bool operator==(const EnemyKind &, const EnemyKind &) = default;
 };
@@ -264,6 +266,8 @@ struct AssetPack {
     HitBox crouch_box{};
     HitBox yoyo_box{};
     YoyoPaths yoyo_paths{};
+    // How fast a diving enemy goes up or down, by the distance to the player in steps of 16 rows.
+    std::array<std::int16_t, 16> dive_speeds{};
     std::vector<Animation> animations;
     Interiors interiors;
 

@@ -29,7 +29,7 @@ constexpr int kPickup = 0x37;
     const assets::HitBox &box = crouching ? pack.crouch_box : pack.player_box;
     const int column = enemy.x >> 8;
     const int centre = player.y / kSubpixels + (crouching ? 0 : kStandingCentre);
-    return std::abs(column - player.x / kSubpixels) < box.x + kind.box.x &&
+    return !enemy.hidden && std::abs(column - player.x / kSubpixels) < box.x + kind.box.x &&
            std::abs(enemy.y - centre) < box.y + kind.box.y;
 }
 

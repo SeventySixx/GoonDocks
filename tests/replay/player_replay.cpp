@@ -10,11 +10,13 @@
 // area is followed: the original's loading frames are skipped.
 #include "assets/asset_pack.hpp"
 #include "game/damage.hpp"
+#include "game/enemies.hpp"
 #include "game/player.hpp"
 #include "game/world.hpp"
 #include "game/yoyo.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -172,8 +174,7 @@ std::string slot_field(std::size_t slot, const char *name) {
 }
 
 gd::game::Clock clock_of(const Row &row) {
-    return {static_cast<std::uint8_t>(row.at("clock")),
-            static_cast<std::uint8_t>(row.at("random"))};
+    return {static_cast<std::uint8_t>(row.at("clock")), static_cast<std::uint8_t>(row.at("rnd"))};
 }
 
 // The enemy slots and the reading of their lists, as they were at the end of a frame.
@@ -186,11 +187,26 @@ void load_enemies(Objects &objects, const Row &row) {
         const int type = at("type") & 0x7F;
         objects.slots[i] =
             Object{.type = static_cast<ObjectType>(type),
+                   .state = static_cast<std::uint8_t>(at("state")),
                    .x = object_column(x, at("flags")) * 256 + static_cast<int>(x & 0xFF),
                    .y = at("y"),
-                   // Bit 7 of the position\'s flags hides the enemy.
-                   .flags = static_cast<std::uint8_t>((at("flags") & 0x80) != 0 ? 0 : at("kind")),
-                   .delay = static_cast<std::int8_t>(at("delay"))};
+                   .speed_x = signed_speed(at("sxh") * 256 + at("sxl")),
+                   .speed_y = signed_speed(at("syh") * 256 + at("syl")),
+                   .timer = at("delay"),
+                   .direction = at("dir"),
+                   .hidden = (at("flags") & 0x80) != 0,
+                   .flags = static_cast<std::uint8_t>(at("kind")),
+                   .hit_points = at("hp"),
+                   .y_fraction = at("yfrac"),
+                   .gravity = at("gravity"),
+                   .fall_limit = at("limit"),
+                   .aux = at("aux"),
+                   .delay = static_cast<std::int8_t>(at("delay")),
+                   .animation = {.id = static_cast<gd::game::AnimationId>(at("anim")),
+                                 .pose = at("apose"),
+                                 .delay = at("adelay") & 0x7F,
+                                 .frozen = (at("adelay") & 0x80) != 0,
+                                 .sprite = static_cast<std::uint8_t>(at("sprite"))}};
     }
     objects.scrolled = static_cast<std::int8_t>(row.at("scrolled"));
     objects.cursor = static_cast<int>(row.at("cursor") & 0x7F);
@@ -201,7 +217,44 @@ void load_enemies(Objects &objects, const Row &row) {
 struct Appearances {
     std::size_t seen = 0;
     std::size_t wrong = 0;
+    std::size_t behaviours = 0; // Enemy frames of a behaviour of ours, compared,
+    std::size_t behaviour_wrong = 0;
 };
+
+// Compares what an enemy with a behaviour of ours became in one frame with the original's.
+void compare_behaviour(const Object &before, const Object &ours, const Row &row, std::size_t slot,
+                       const char *path, Appearances &result) {
+    const std::string name = "e" + std::to_string(slot);
+    const auto at = [&](const char *field) { return row.at(name + field); };
+    // The frame a player dies in uses the camera of the one before, which is not modelled.
+    constexpr long kDeadState = 0xFF;
+    if (row.at("state") == kDeadState || !gd::game::has_behaviour(before.type) || before.stun > 0 ||
+        static_cast<long>(ours.type) != (at("type") & 0x7F) || (at("type") & 0x80) != 0 ||
+        before.hit_points != at("hp") || (at("flags") & 0x80) != 0) {
+        return;
+    }
+    const long column = object_column(at("x"), at("flags"));
+    const std::array<long, 6> theirs{at("state"),
+                                     column * 256 + (at("x") & 0xFF),
+                                     at("y"),
+                                     signed_speed(at("sxh") * 256 + at("sxl")),
+                                     signed_speed(at("syh") * 256 + at("syl")),
+                                     at("sprite")};
+    const std::array<long, 6> mine{ours.state,   ours.x,       ours.y,
+                                   ours.speed_x, ours.speed_y, ours.animation.sprite};
+    ++result.behaviours;
+    if (theirs != mine && ++result.behaviour_wrong <= 5) {
+        std::fprintf(stderr, "%s: enemy %ld in slot %zu differs at frame %ld\n", path,
+                     static_cast<long>(before.type), slot, row.at("frame"));
+        static constexpr const char *kNames[]{"state", "x", "y", "speed_x", "speed_y", "sprite"};
+        for (std::size_t k = 0; k < theirs.size(); ++k) {
+            if (theirs[k] != mine[k]) {
+                std::fprintf(stderr, "    %s: ours %ld, original %ld\n", kNames[k], mine[k],
+                             theirs[k]);
+            }
+        }
+    }
+}
 
 // Replays one frame of the enemy slots from the original's state and compares which slots fill up.
 void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Area &area,
@@ -217,6 +270,7 @@ void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Ar
                            clock_of(row));
     for (std::size_t i = gd::game::kFirstDwellerSlot; i < gd::game::kSlots; ++i) {
         if (before.slots[i].type != ObjectType::None) {
+            compare_behaviour(before.slots[i], objects.slots[i], row, i, path, result);
             continue;
         }
         const long theirs = row.at("e" + std::to_string(i) + "type") & 0x7F;
@@ -584,10 +638,11 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         ++compared;
     }
     std::printf("%s: %zu of %zu frames match, %zu on a platform, %zu area changes, "
-                "%zu of %zu enemies appear wrongly, %zu hits, %zu strikes\n",
+                "%zu of %zu enemies appear wrongly, %zu of %zu enemy frames act wrongly, "
+                "%zu hits, %zu strikes\n",
                 path, compared, rows.size(), rides, crossings, appearances.wrong, appearances.seen,
-                hits, strikes);
-    return {appearances.wrong == 0, compared};
+                appearances.behaviour_wrong, appearances.behaviours, hits, strikes);
+    return {appearances.wrong == 0 && appearances.behaviour_wrong == 0, compared};
 }
 
 } // namespace

@@ -3,6 +3,7 @@
 #include "core/screen.hpp"
 
 #include "game/collision.hpp"
+#include "game/enemies.hpp"
 #include "game/player.hpp"
 
 #include <algorithm>
@@ -40,6 +41,11 @@ constexpr int kRetryDelay = 2;
 constexpr int kScrollStep = 0x18;
 constexpr int kListColumn = 8; // Enemy lists place things in steps of this width.
 constexpr int kDeathFrames = 0x20;
+
+struct Point {
+    int x;
+    int y;
+};
 
 [[nodiscard]] int column_of(const Object &object) {
     return object.x >> 8;
@@ -168,7 +174,7 @@ void scroll(Object &object, int shift) {
 }
 
 void update(Object &object, std::size_t slot, const assets::AssetPack &pack,
-            const assets::Area &area, int camera, int shift, Clock clock) {
+            const assets::Area &area, int camera, int shift, Clock clock, Point player) {
     if (object.cooldown > 0) {
         --object.cooldown;
     }
@@ -197,10 +203,14 @@ void update(Object &object, std::size_t slot, const assets::AssetPack &pack,
         }
         advance_animation(object.animation, pack);
         break;
-    default: // The enemies, which do not act yet.
+    default: // The enemies.
         object.blink = 0;
         if (object.stun > 0) {
+            // Stunned, an enemy does nothing else.
             object.blink = --object.stun == 0 ? 0 : ((object.stun + 1) >> 2) & 3;
+            object.y_fraction = object.stun == 0 ? 0 : object.y_fraction;
+        } else if (has_behaviour(object.type)) {
+            step_enemy(object, {slot, pack, area, camera / kSubpixels, player.x, player.y, clock});
         }
         break;
     }
@@ -270,6 +280,7 @@ void place_enemy(Object &object, const assets::AssetPack &pack, const assets::En
                  int column, int camera) {
     // The fraction of the camera carries over, as in the original.
     const int fraction = -camera & 0xFF;
+    const int hit_points = object.hit_points; // Not reset when a slot is reused.
     const int delay = 0;
     object = {.type = static_cast<ObjectType>(spawn.type),
               .x = (column - (fraction != 0 ? 1 : 0)) * kSubpixels + fraction,
@@ -277,9 +288,15 @@ void place_enemy(Object &object, const assets::AssetPack &pack, const assets::En
               .delay = delay};
     if (spawn.type < pack.enemies.size()) {
         const assets::EnemyKind &kind = pack.enemies[spawn.type];
-        object.flags = kind.flags;
-        object.hit_points = kind.hit_points;
-        start_animation(object.animation, static_cast<AnimationId>(kind.animation));
+        if (has_behaviour(object.type)) {
+            // Nothing is set until its own first update.
+            object.hit_points = hit_points;
+            start_animation(object.animation, static_cast<AnimationId>(kind.animations.front()));
+        } else {
+            object.flags = kind.flags;
+            object.hit_points = kind.hit_points;
+            start_animation(object.animation, static_cast<AnimationId>(kind.animations.front()));
+        }
     }
 }
 
@@ -440,7 +457,8 @@ void step_objects(Objects &objects, const assets::AssetPack &pack, const assets:
     }
     look_for_intruders(objects, pack, area, camera, shift);
     for (std::size_t slot = 0; slot < objects.slots.size(); ++slot) {
-        update(objects.slots[slot], slot, pack, area, camera, shift, clock);
+        update(objects.slots[slot], slot, pack, area, camera, shift, clock,
+               {viewer.x / kSubpixels, viewer.y / kSubpixels});
     }
     objects.camera = column;
     objects.scroll = camera;

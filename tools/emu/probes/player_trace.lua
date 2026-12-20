@@ -11,11 +11,12 @@ do
         for _, name in ipairs(fields) do out:write(",s" .. slot .. name) end
     end
     for slot = 8, 15 do
-        for _, name in ipairs({ "type", "flags", "x", "y", "delay", "kind", "hp", "struck", "tint" }) do
+        for _, name in ipairs({ "type", "flags", "x", "y", "delay", "kind", "hp", "struck", "tint", "state", "sxh", "sxl", "syh", "syl",
+                            "gravity", "limit", "aux", "dir", "yfrac", "anim", "apose", "adelay", "sprite" }) do
             out:write(",e" .. slot .. name)
         end
     end
-    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer\n")
+    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh\n")
     local count = 0
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
 
@@ -52,6 +53,12 @@ do
         end, emu.eventType.inputPolled)
     end
 
+    -- The random number is read by the logic of a frame, not when the frame ends.
+    local logic_random = 0
+    emu.addMemoryCallback(function()
+        logic_random = emu.read(0x0F, emu.memType.nesDebug)
+    end, emu.callbackType.exec, 0xE282)
+
     -- Set when the player is carried by, or lands on, an object (code in PRG bank 6).
     local object = 0
     for _, address in ipairs({ 0x8528, 0x8579, 0x85C4 }) do
@@ -83,15 +90,19 @@ do
         end
         for i = 8, 15 do
             for _, value in ipairs({ r(0x3C6 + i), r(0x300 + i), r(0x35A + i) * 256 + r(0x36C + i),
-                                     r(0x336 + i), r(0x49E + i), r(0x432 + i), r(0x444 + i), r(0x456 + i), r(0x324 + i) }) do
+                                     r(0x336 + i), r(0x49E + i), r(0x432 + i), r(0x444 + i), r(0x456 + i), r(0x324 + i), r(0x3EA + i),
+                                     r(0x3A2 + i), r(0x3B4 + i), r(0x37E + i), r(0x390 + i), r(0x47A + i),
+                                     r(0x48C + i), r(0x468 + i), r(0x3D8 + i), r(0x348 + i), r(0x420 + i),
+                                     r(0x40E + i), r(0x3FC + i), r(0x312 + i) }) do
                 out:write("," .. value)
             end
         end
         out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d", r(0x60), r(0x61), r(0x63) * 256 + r(0x62),
                                 r(0x02), r(0x0F), r(0x516), r(0x523), r(0x324), r(0x52F)))
         -- The player's earlier state and the first weapon slot.
-        out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d\n", r(0x3A2), r(0x3C7), r(0x3EB),
-                                r(0x35B), r(0x337), r(0x40F), r(0x3FD), r(0x313), r(0x445)))
+        out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", r(0x3A2), r(0x3C7), r(0x3EB),
+                                r(0x35B), r(0x337), r(0x40F), r(0x3FD), r(0x313), r(0x445), logic_random,
+                                r(0x4E), r(0x4F), r(0x31), r(0x32), r(0x2F), r(0x30)))
         -- Enemies are not implemented yet: a run can do without them.
         if TRACE_NO_ENEMIES then
             for i = 8, 11 do emu.write(0x3C6 + i, 0, emu.memType.nesDebug) end

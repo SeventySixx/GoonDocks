@@ -15,7 +15,8 @@ struct Contact {
     Player player{.x = 0x80 * kSubpixels, .y = 100 * kSubpixels};
 
     Contact() {
-        pack.enemies = {{}, {.flags = assets::kHarmful, .damage = 4, .box = {8, 8}}};
+        pack.enemies = {{},
+                        {.animations = {1}, .flags = assets::kHarmful, .damage = 4, .box = {8, 8}}};
         pack.player_box = {5, 9};
         pack.crouch_box = {5, 6};
         objects.slots[kSlot] = Object{.type = static_cast<ObjectType>(1),

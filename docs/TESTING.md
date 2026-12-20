@@ -47,6 +47,10 @@ Partial map: datacrystal.tcrf.net/wiki/The_Goonies_II/RAM_map
           --probe tools/emu/probes/gfx_uploads.lua --out local/probe/gfx
       python tools/analysis/gfx_sets.py ROM --check local/probe/gfx
 
+- `record_traces.py` mends the trace when the probe's row is cut short (seen twice in ~100 runs,
+  cause unknown): the cut row is dropped. The trace now has the enemies' full state (state,
+  speeds, timers, animation) and the random number the logic of the frame saw (`rnd`).
+
 ### Verifying the asset pack
 `gfx_sets.py ROM --pack FILE [--check RUN]` compares the pack with an independent Python decoding,
 and composes its tiles to compare with emulator CHR-RAM. To check a set whose area you cannot

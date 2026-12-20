@@ -27,7 +27,12 @@ constexpr std::uint16_t kEnemyAnimationTable = 0x872B;
 constexpr std::uint16_t kEnemyFlagTable = 0x86BB; // Two bytes a type: flags, hit points.
 constexpr std::uint16_t kEnemyDamageTable = 0xB54A;
 constexpr std::uint16_t kEnemyBoxTable = 0xB513;
-constexpr std::uint16_t kPlayerBoxTable = 0xB50B; // Crouching, then standing.
+constexpr std::uint16_t kDiveSpeedTable = 0x9543;  // Sixteen words.
+constexpr std::uint16_t kEnemyReachTable = 0x9AA7; // Two bytes a type: sideways, down.
+constexpr std::uint16_t kEnemySpeedTable = 0x9A27; // Two bytes a type, 8.8.
+constexpr std::uint16_t kEnemyListsEnd = 0x87EB;   // Where the lists of animations stop.
+constexpr std::size_t kEnemyAnimationStates = 3;   // Animations a type has: by routines 8692-869A.
+constexpr std::uint16_t kPlayerBoxTable = 0xB50B;  // Crouching, then standing.
 constexpr int kPlayerBank = 6;
 constexpr std::uint16_t kYoyoPathTable = 0x94B1; // Pointers to the four paths.
 constexpr int kPlatformColumnWidth = 16;
@@ -303,17 +308,37 @@ bool read_enemy_kinds(std::span<const std::uint8_t> data, assets::AssetPack &pac
     const auto byte = [&](std::size_t address) { return bank_byte(prg, kEnemyBank, address, ok); };
     pack.enemies.assign(1, {}); // Type 0 is nothing.
     for (std::size_t type = 1; type <= assets::kLastEnemyType; ++type) {
-        // The animation is the first of the list of the type's states.
+        assets::EnemyKind kind{
+            .animations = {},
+            .flags = byte(kEnemyFlagTable + 2 * type),
+            .damage = byte(kEnemyDamageTable + type),
+            .hit_points = byte(kEnemyFlagTable + 2 * type + 1),
+            .box = hit_box(byte(kEnemyBoxTable + type)),
+            .reach = {byte(kEnemyReachTable + 2 * type), byte(kEnemyReachTable + 2 * type + 1)},
+            .speed = static_cast<std::uint16_t>(byte(kEnemySpeedTable + 2 * type) |
+                                                byte(kEnemySpeedTable + 2 * type + 1) << 8)};
         const std::uint16_t list = bank_word(prg, kEnemyBank, kEnemyAnimationTable + 2 * type, ok);
-        pack.enemies.push_back({.animation = byte(list),
-                                .flags = byte(kEnemyFlagTable + 2 * type),
-                                .damage = byte(kEnemyDamageTable + type),
-                                .hit_points = byte(kEnemyFlagTable + 2 * type + 1),
-                                .box = hit_box(byte(kEnemyBoxTable + type))});
+        // The lists overlap and have no end mark: one is as long as the room before the next.
+        std::size_t length = std::min<std::size_t>(kEnemyAnimationStates, kEnemyListsEnd - list);
+        for (std::size_t other = 1; other <= assets::kLastEnemyType; ++other) {
+            const std::uint16_t start =
+                bank_word(prg, kEnemyBank, kEnemyAnimationTable + 2 * other, ok);
+            if (start > list && start - list < length) {
+                length = start - list;
+            }
+        }
+        for (std::size_t at = 0; at < length; ++at) {
+            kind.animations.push_back(byte(list + at));
+        }
+        pack.enemies.push_back(std::move(kind));
     }
     pack.crouch_box = hit_box(byte(kPlayerBoxTable));
     pack.player_box = hit_box(byte(kPlayerBoxTable + 1U));
     pack.yoyo_box = hit_box(byte(kPlayerBoxTable + 2U)); // Boxes of weapons follow, by type.
+    for (std::size_t step = 0; step < pack.dive_speeds.size(); ++step) {
+        pack.dive_speeds[step] = static_cast<std::int16_t>(
+            byte(kDiveSpeedTable + 2 * step) | byte(kDiveSpeedTable + 2 * step + 1) << 8);
+    }
     for (std::size_t path = 0; path < pack.yoyo_paths.size(); ++path) {
         const std::uint16_t offsets = bank_word(prg, kPlayerBank, kYoyoPathTable + 2 * path, ok);
         for (std::size_t pose = 0; pose < assets::kYoyoPoses; ++pose) {
@@ -329,10 +354,11 @@ bool convert_animations(std::span<const std::uint8_t> data, assets::AssetPack &p
     bool ok = read_enemy_kinds(data, pack);
     const std::uint16_t table = fixed_word(prg, kAnimationTablePointer, ok);
     std::vector<std::uint8_t> ids(kAnimations.begin(), kAnimations.end());
-    for (std::size_t type = 1; type < pack.enemies.size(); ++type) {
-        const std::uint8_t id = pack.enemies[type].animation;
-        if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
-            ids.push_back(id);
+    for (const assets::EnemyKind &kind : pack.enemies) {
+        for (const std::uint8_t id : kind.animations) {
+            if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
+                ids.push_back(id);
+            }
         }
     }
     for (const std::uint8_t id : ids) {

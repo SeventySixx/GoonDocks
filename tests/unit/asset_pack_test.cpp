@@ -24,11 +24,16 @@ AssetPack sample_pack() {
     area.platforms = {PlatformSpawn{.x = 700, .y = 96, .type = kFirstPlatformType}};
     area.dwellers = {EnemySpawn{.x = 800, .y = 88, .type = 1, .slot = 3, .parameter = 9}};
     area.intruders = {EnemySpawn{}};
-    pack.enemies = {
-        EnemyKind{},
-        EnemyKind{.animation = 7, .flags = kHarmful, .damage = 4, .hit_points = 3, .box = {8, 9}}};
+    pack.enemies = {EnemyKind{}, EnemyKind{.animations = {7, 8},
+                                           .flags = kHarmful,
+                                           .damage = 4,
+                                           .hit_points = 3,
+                                           .box = {8, 9},
+                                           .reach = {8, 12},
+                                           .speed = 0xC0}};
     pack.yoyo_box = {8, 2};
     pack.yoyo_paths[3][5] = {13, 5};
+    pack.dive_speeds = {-0x200, 0x180};
     pack.player_box = {5, 9};
     pack.crouch_box = {5, 6};
     pack.areas = {area};
