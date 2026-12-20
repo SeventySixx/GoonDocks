@@ -967,6 +967,9 @@ bool has_behaviour(ObjectType type) {
 
 std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
     const int type = static_cast<int>(enemy.type);
+    if (static_cast<std::size_t>(type) >= world.pack.enemies.size()) {
+        return std::nullopt; // A pack without that type.
+    }
     // Most begin with a puff of smoke.
     if (enemy.state < 2 && type != 0x13 && type != 7 && type != 8 && type != 0x0F && type != 0x1E &&
         type != kShotType) {
