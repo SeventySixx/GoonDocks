@@ -18,11 +18,16 @@ add_executable(gd_tests
     unit/asset_location_test.cpp
     unit/importer_test.cpp
     unit/level_test.cpp
+    unit/player_test.cpp
     unit/room_viewer_test.cpp
     ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp)
 target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render doctest::doctest)
 gd_copy_runtime_dlls(gd_tests)
 add_test(NAME unit COMMAND gd_tests)
+
+# Compares the player movement with traces of the original (see docs/TESTING.md).
+add_executable(gd_replay replay/player_replay.cpp)
+target_link_libraries(gd_replay PRIVATE gd_game)
 
 # Starts the real executable without a display and renders a few frames.
 add_test(NAME smoke
@@ -47,6 +52,16 @@ if(EXISTS "${GD_TEST_ROM}")
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
         FIXTURES_REQUIRED imported_assets
         TIMEOUT 30)
+
+    # Traces are derived from the game, so they exist only where someone has recorded them.
+    file(GLOB GD_TRACES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/local/traces/*/player.csv")
+    if(GD_TRACES)
+        add_test(NAME replay
+            COMMAND gd_replay ${CMAKE_CURRENT_BINARY_DIR}/imported/goondocks.assets ${GD_TRACES})
+        set_tests_properties(replay PROPERTIES FIXTURES_REQUIRED imported_assets TIMEOUT 60)
+    else()
+        message(STATUS "No traces in local/traces: the replay test is not registered")
+    endif()
 else()
     message(STATUS "GD_TEST_ROM not found: the ROM import test is not registered")
 endif()

@@ -1,0 +1,200 @@
+// Replays traces of the original (tools/emu/probes/player_trace.lua) on the game's player
+// movement and requires camera, position, state and speed in the air to match exactly.
+//
+//   gd_replay ASSET_PACK TRACE.csv...
+//
+// Frames where the original does something not implemented (hurt, loading, object contact,
+// water, items, attacks) are skipped; comparison restarts when the player stands still again.
+#include "assets/asset_pack.hpp"
+#include "game/player.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using gd::game::Player;
+using gd::game::PlayerState;
+
+using Row = std::map<std::string, long>;
+
+constexpr long kPlayingMode = 3; // The original's game state while a room is being played.
+
+// The original's numbers for the states the game implements.
+constexpr std::pair<long, PlayerState> kStates[]{
+    {0, PlayerState::Standing},      {1, PlayerState::Walking},        {2, PlayerState::Jumping},
+    {3, PlayerState::Crouching},     {5, PlayerState::Falling},        {7, PlayerState::Climbing},
+    {8, PlayerState::LeavingLadder}, {9, PlayerState::EnteringLadder},
+};
+
+std::optional<PlayerState> state_of(long number) {
+    for (const auto &[original, state] : kStates) {
+        if (original == number) {
+            return state;
+        }
+    }
+    return std::nullopt;
+}
+
+gd::InputFrame input_of(long bits) {
+    using gd::Button;
+    // Bit order of the original's controller byte.
+    constexpr Button kOrder[]{Button::Right, Button::Left,   Button::Down, Button::Up,
+                              Button::Start, Button::Select, Button::B,    Button::A};
+    gd::InputFrame input;
+    for (int bit = 0; bit < gd::kButtonCount; ++bit) {
+        if ((bits >> bit & 1) != 0) {
+            input.press(kOrder[bit]);
+        }
+    }
+    return input;
+}
+
+std::vector<std::string> split(const std::string &line) {
+    std::vector<std::string> fields;
+    std::istringstream stream(line);
+    for (std::string field; std::getline(stream, field, ',');) {
+        if (!field.empty() && field.back() == '\r') {
+            field.pop_back();
+        }
+        fields.push_back(field);
+    }
+    return fields;
+}
+
+// Empty when the file is missing or malformed.
+std::vector<Row> read_trace(const char *path) {
+    std::ifstream file(path);
+    std::string line;
+    std::getline(file, line);
+    const std::vector<std::string> names = split(line);
+    std::vector<Row> rows;
+    while (std::getline(file, line)) {
+        const std::vector<std::string> values = split(line);
+        if (values.size() != names.size()) {
+            return {};
+        }
+        Row row;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            row[names[i]] = std::stol(values[i]);
+        }
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+int signed_speed(long value) {
+    return static_cast<int>(value >= 0x8000 ? value - 0x10000 : value);
+}
+
+const gd::assets::Area *find_area(const gd::assets::AssetPack &pack, long layer, long index) {
+    const auto found = std::find_if(pack.areas.begin(), pack.areas.end(), [=](const auto &area) {
+        return area.layer == layer && area.index == index;
+    });
+    return found == pack.areas.end() ? nullptr : &*found;
+}
+
+bool comparable(const Row &row) {
+    constexpr long kAttackButton = 0x40;
+    return state_of(row.at("state")) && (row.at("pressed") & kAttackButton) == 0 &&
+           row.at("mode") == kPlayingMode && row.at("object") == 0 && row.at("speed") == 0 &&
+           row.at("slip") < 2 && row.at("x") >= 0x1000 && row.at("y") >= 0x2800 &&
+           row.at("y") < 0xD400;
+}
+
+// Nothing is left over from earlier frames: two identical frames standing on the ground.
+bool settled(const Row &previous, const Row &row) {
+    constexpr const char *kSame[]{"state", "mode", "camera", "x", "y", "layer", "area"};
+    return row.at("state") == 0 &&
+           std::all_of(std::begin(kSame), std::end(kSame),
+                       [&](const char *name) { return previous.at(name) == row.at(name); });
+}
+
+struct Result {
+    bool ok = false;
+    std::size_t compared = 0;
+};
+
+Result replay(const gd::assets::AssetPack &pack, const char *path) {
+    const std::vector<Row> rows = read_trace(path);
+    if (rows.empty()) {
+        std::fprintf(stderr, "%s: cannot read the trace\n", path);
+        return {};
+    }
+    std::optional<Player> player;
+    const gd::assets::Area *area = nullptr;
+    std::size_t compared = 0;
+    for (std::size_t i = 1; i < rows.size(); ++i) {
+        const Row &row = rows[i];
+        const Row &previous = rows[i - 1];
+        const bool same_run = player && comparable(row) &&
+                              row.at("health") == previous.at("health") &&
+                              row.at("layer") == area->layer && row.at("area") == area->index;
+        if (!same_run) {
+            player.reset();
+            if (comparable(row) && settled(previous, row)) {
+                area = find_area(pack, row.at("layer"), row.at("area"));
+                if (area != nullptr) {
+                    player = Player{.camera = static_cast<int>(row.at("camera")),
+                                    .x = static_cast<int>(row.at("x")),
+                                    .y = static_cast<int>(row.at("y")),
+                                    .speed_y = signed_speed(row.at("vy"))};
+                }
+            }
+            continue;
+        }
+        gd::game::step_player(*player, pack, *area, input_of(row.at("held")),
+                              input_of(row.at("pressed")));
+        const bool airborne =
+            player->state == PlayerState::Jumping || player->state == PlayerState::Falling;
+        // The original keeps the last vertical speed after landing: compare it in the air only.
+        if (player->camera != row.at("camera") || player->x != row.at("x") ||
+            player->y != row.at("y") || player->state != state_of(row.at("state")) ||
+            (airborne && player->speed_y != signed_speed(row.at("vy")))) {
+            std::fprintf(stderr,
+                         "%s: diverges at frame %ld (area %ld:%ld)\n"
+                         "  ours:     camera %d x %d y %d speed_y %d\n"
+                         "  original: camera %ld x %ld y %ld speed_y %d state %ld\n",
+                         path, row.at("frame"), row.at("layer"), row.at("area"), player->camera,
+                         player->x, player->y, player->speed_y, row.at("camera"), row.at("x"),
+                         row.at("y"), signed_speed(row.at("vy")), row.at("state"));
+            return {};
+        }
+        ++compared;
+    }
+    std::printf("%s: %zu of %zu frames match\n", path, compared, rows.size());
+    return {true, compared};
+}
+
+} // namespace
+
+int main(int argc, char *argv[]) {
+    if (argc < 3) {
+        std::fprintf(stderr, "usage: gd_replay ASSET_PACK TRACE.csv...\n");
+        return 2;
+    }
+    std::ifstream file(argv[1], std::ios::binary);
+    const std::vector<std::uint8_t> data(std::istreambuf_iterator<char>(file), {});
+    const gd::assets::LoadResult loaded = gd::assets::deserialize(data);
+    if (!loaded.pack) {
+        std::fprintf(stderr, "%s: %s\n", argv[1], loaded.error.c_str());
+        return 2;
+    }
+    bool ok = true;
+    std::size_t compared = 0;
+    for (int i = 2; i < argc; ++i) {
+        const Result result = replay(*loaded.pack, argv[i]);
+        ok = ok && result.ok;
+        compared += result.compared;
+    }
+    std::printf("%zu frames compared\n", compared);
+    return ok && compared > 0 ? 0 : 1;
+}

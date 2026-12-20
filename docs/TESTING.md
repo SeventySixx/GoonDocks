@@ -67,5 +67,17 @@ Probes `force_area.lua` (define `FORCE_LAYER`, `FORCE_AREA` in a file passed bef
 `nametable.lua` can be used on their own.
 
 ## Fidelity method (from M3)
-Same input script on the original and on the engine, then compare per-frame values.
-Lag frames in the original must be identified and excluded from the comparison.
+Same inputs on the original and on a reimplementation, then compare per-frame values exactly.
+
+- `probes/player_trace.lua` writes `player.csv`: buttons and player state of every frame. Define
+  `TRACE_SEED` (file passed before it) for reproducible random play, and `FORCE_LAYER`/
+  `FORCE_AREA` with `force_area.lua` for other areas.
+- `tools/emu/record_traces.py ROM` records the 18 standard traces into `local/traces/` (eight
+  emulators in parallel). Configure again to register the CTest test `replay`.
+- `tests/replay/player_replay.cpp` (`gd_replay PACK TRACE...`) replays the buttons on the game
+  and requires camera, position, state and speed in the air to match. Frames the game does not
+  cover (hurt, loading, object contact, water, items, attacks) are skipped, and it restarts when
+  the player stands still.
+- `probes/ram_log.lua` saves the RAM of every frame, to find variables.
+- Last run (2026-12-20): 37075 of 54000 frames compared, no difference. Water and speed items
+  never occurred; entering and leaving ladders are thinly covered (64 frames).

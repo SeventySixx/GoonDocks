@@ -12,13 +12,13 @@
 //   section table of {4-byte tag, u32 offset, u32 size}, then the sections.
 //   GFXS: u16 sets; per set u16 patches; per patch u16 first tile, u16 tiles, 64 bytes per tile.
 //   PALS: u16 palettes; per palette u8 id, u8 colour count, colours.
-//   THEM: u16 themes; per theme u8 graphics set, 4 palette ids, u16 blocks, then per block
-//         u8 attribute and 16 tiles.
+//   THEM: u16 themes; per theme u8 graphics set, 4 palette ids, 3 collision limits,
+//         u16 blocks, then per block u8 attribute and 16 tiles.
 //   AREA: u16 areas; per area u8 layer, u8 index, u8 first screen, u16 screens, then per screen
 //         u8 theme and 48 block ids.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 2;
+inline constexpr std::uint32_t kFormatVersion = 3;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;   // Two pattern tables of 256 tiles.
@@ -65,6 +65,8 @@ struct Block {
 struct Theme {
     std::uint8_t graphics_set = 0;
     std::array<std::uint8_t, kLayers> palette_ids{}; // One per layer.
+    // First tile number of the ladder, solid and second solid ranges; lower tiles are empty.
+    std::array<std::uint8_t, 3> collision_limits{};
     std::vector<Block> blocks;
 
     friend bool operator==(const Theme &, const Theme &) = default;

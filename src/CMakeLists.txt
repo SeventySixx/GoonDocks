@@ -12,7 +12,7 @@ target_link_libraries(gd_config PUBLIC gd_core)
 add_library(gd_input STATIC input/input_mapping.cpp)
 target_link_libraries(gd_input PUBLIC gd_core SDL3::SDL3)
 
-add_library(gd_game STATIC game/level.cpp)
+add_library(gd_game STATIC game/level.cpp game/collision.cpp game/player.cpp)
 target_link_libraries(gd_game PUBLIC gd_assets gd_core)
 
 add_library(gd_render STATIC render/renderer.cpp render/room_image.cpp)

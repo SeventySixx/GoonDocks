@@ -73,13 +73,14 @@ def pack_rooms(path):
     """Themes (blocks) and areas (screens as (theme, block ids)) read from the asset pack."""
     data = path.read_bytes()
     number = lambda o, n=2: int.from_bytes(data[o:o + n], "little")
-    assert data[:4] == b"GDAP" and number(4, 4) == 2, "not a version 2 asset pack"
+    assert data[:4] == b"GDAP" and number(4, 4) == 3, "not a version 3 asset pack"
     sections = {data[o:o + 4]: number(o + 4, 4) for o in range(32, 32 + 12 * number(28, 4), 12)}
     pos = sections[b"THEM"] + 2
-    themes = []
+    themes, limits = [], []
     for _ in range(number(pos - 2)):
-        count = number(pos + 5)
-        pos += 7
+        limits.append(list(data[pos + 5:pos + 8]))
+        count = number(pos + 8)
+        pos += 10
         themes.append([(data[pos + 17 * i], list(data[pos + 17 * i + 1:pos + 17 * i + 17]))
                        for i in range(count)])
         pos += 17 * count
@@ -92,15 +93,18 @@ def pack_rooms(path):
                    for s in range(count)]
         pos += 49 * count
         areas_found.append((layer, index, first, screens))
-    return themes, areas_found
+    return themes, limits, areas_found
 
 
 def check_pack(prg, path):
-    themes, packed = pack_rooms(path)
+    themes, limits, packed = pack_rooms(path)
     expected = [(a["layer"], a["index"], a["first_screen"],
                  [(theme, screen_blocks(prg, a, s)) for s, theme in enumerate(a["themes"])])
                 for a in areas(prg)]
     same = packed == expected and themes == [blocks(prg, t) for t in range(THEMES)]
+    for theme in range(THEMES):
+        pointer = word(prg, BLOCK_TABLE + 4 * theme + 2)
+        same = same and limits[theme] == [byte(prg, pointer + i) for i in range(3)]
     screens = sum(len(a[3]) for a in packed)
     print("{} areas, {} screens: {}".format(len(packed), screens, "match" if same else "DIFFER"))
     return 0 if same else 1

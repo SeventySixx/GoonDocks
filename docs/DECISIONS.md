@@ -32,3 +32,8 @@
 14. **Rooms keep the original structure** (pack version 2): themes (graphics set, palette per
     layer, 4x4-tile blocks) and areas (screens of 8x6 block ids). Compact, and collision can be
     attached to tiles later.
+15. **Player movement in 8.8 fixed point (approved):** same representation and order of operations
+    within a frame as the original; the camera is part of the simulation. Required for exact
+    comparison.
+16. **Fidelity is checked by replay (approved):** traces of the original stay in `local/`; the
+    repository holds only tests on synthetic rooms. No tolerance in the comparison.

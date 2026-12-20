@@ -100,6 +100,7 @@ Bytes write_themes(const std::vector<Theme> &themes) {
     for (const Theme &theme : themes) {
         put(out, theme.graphics_set, 1);
         out.insert(out.end(), theme.palette_ids.begin(), theme.palette_ids.end());
+        out.insert(out.end(), theme.collision_limits.begin(), theme.collision_limits.end());
         put(out, static_cast<std::uint32_t>(theme.blocks.size()), 2);
         for (const Block &block : theme.blocks) {
             put(out, block.attribute, 1);
@@ -136,6 +137,7 @@ bool read_themes(Reader reader, std::vector<Theme> &themes) {
         Theme theme;
         theme.graphics_set = reader.u8();
         read_array(reader, theme.palette_ids);
+        read_array(reader, theme.collision_limits);
         const int blocks = reader.u16();
         for (int b = 0; b < blocks && reader.ok(); ++b) {
             Block block;

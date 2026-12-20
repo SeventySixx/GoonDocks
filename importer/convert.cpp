@@ -151,6 +151,10 @@ bool convert_themes(std::span<const std::uint8_t> data, std::vector<assets::Them
         for (std::size_t layer = 0; layer < theme.palette_ids.size(); ++layer) {
             theme.palette_ids[layer] = fixed_byte(prg, kThemePaletteTable + i * 4 + layer, ok);
         }
+        const std::uint16_t limits = fixed_word(prg, kBlockTableList + i * 4 + 2, ok);
+        for (std::size_t n = 0; n < theme.collision_limits.size(); ++n) {
+            theme.collision_limits[n] = fixed_byte(prg, limits + n, ok);
+        }
         const std::size_t base =
             prg_offset(kDataBank, fixed_word(prg, kBlockTableList + i * 4, ok));
         const auto tiles_at = prg.byte(base);
