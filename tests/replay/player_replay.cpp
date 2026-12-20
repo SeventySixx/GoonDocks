@@ -295,10 +295,8 @@ void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Ar
         const int column = object_column(row.at("e" + std::to_string(i) + "x"),
                                          row.at("e" + std::to_string(i) + "flags"));
         const long their_row = row.at("e" + std::to_string(i) + "y");
-        // These move themselves elsewhere as soon as they appear.
-        const bool relocating = theirs == 7 || theirs == 8;
-        if (theirs != ours || (!relocating && ((objects.slots[i].x >> 8) != column ||
-                                               objects.slots[i].y != their_row))) {
+        if (theirs != ours ||
+            ((objects.slots[i].x >> 8) != column || objects.slots[i].y != their_row)) {
             if (++result.wrong <= 3) {
                 std::fprintf(stderr,
                              "%s: enemy differs at frame %ld slot %zu: ours type %ld column %d "

@@ -56,6 +56,20 @@ constexpr int kPatrolMax = 0x18;
 constexpr int kChaseStart = 0x10; // Type 19 goes for a player this near in rows,
 constexpr int kChaseStop = 0x40;  // until he is this far.
 constexpr int kChaseWait = 8;
+constexpr int kGhostTimes = 3;      // Type 7 comes this many times,
+constexpr int kGhostRing = 0x60;    // closing in from this far,
+constexpr int kGhostStay = 0x80;    // then staying this long.
+constexpr int kGhostFlicker = 0x40; // For the first half of that it flickers.
+constexpr int kGhostStartColumn = 0x20;
+constexpr int kGhostStartRow = 0x80;
+constexpr int kGhostTop = 0x30; // It does not show above or below these rows.
+constexpr int kGhostBottom = 0xD8;
+constexpr int kSwooperLowerHalf = 0xB0; // Type 8 comes at the height of the player: low
+constexpr int kSwooperLow = 0xA0;
+constexpr int kSwooperHigh = 0x50; // or high.
+constexpr int kSwooperGravity = 0x38;
+constexpr int kHoverLimitSwooper = 3;
+constexpr int kSwooperRush = 0x56;
 constexpr int kHomeWait = 0x20;    // Types 15 and 30 stand this long,
 constexpr int kHomeWaitMin = 0x10; // at least this long after the first time,
 constexpr int kHomeRange = 6;      // and walk back to within this many steps of home.
@@ -800,6 +814,135 @@ void homebody(Object &enemy, const Surroundings &world) {
     }
 }
 
+// Moves an enemy to a column of its page, or to the page beyond, where it cannot be seen.
+void set_column(Object &enemy, int column, bool beyond) {
+    // Beyond the page, a byte from the right half is left of the screen, the others right of it.
+    const int whole = !beyond          ? column
+                      : column >= 0x80 ? column - kScreenWidth
+                                       : column + kScreenWidth;
+    enemy.x = whole * 256 + (enemy.x & 0xFF);
+}
+
+// 9697: a ghost goes where it waits, out of sight.
+void ghost_hide(Object &enemy) {
+    set_column(enemy, kGhostStartColumn, true);
+    enemy.y = kGhostStartRow;
+}
+
+// 9716: it faces the player's side.
+void ghost_face(Object &enemy, const Surroundings &world) {
+    enemy.direction = byte_column(enemy) > player_column(world) ? 0 : 1;
+}
+
+// 9738: it shows at the place it picked.
+void ghost_show(Object &enemy, const Surroundings &world) {
+    ghost_face(enemy, world);
+    set_column(enemy, enemy.timer, false);
+    enemy.y = enemy.shot;
+}
+
+// 96CA: it shows around the place, closer and closer.
+void ghost_close_in(Object &enemy, const Surroundings &world) {
+    set_column(enemy, byte_column(enemy), false);
+    if (count_down(enemy.fall_limit)) {
+        start_chaser_flags(enemy, world);
+        enemy.fall_limit = kGhostStay;
+        next_state(enemy);
+        return;
+    }
+    const int ring = enemy.fall_limit;
+    const int across = (world.clock.frame & 1) != 0 ? ring + enemy.timer : enemy.timer - ring - 1;
+    if (across < 0 || across > 0xFF) {
+        ghost_hide(enemy);
+        return;
+    }
+    set_column(enemy, across, false);
+    const int down = (world.clock.frame & 2) != 0 ? ring + enemy.shot : enemy.shot - ring;
+    if (down < 0 || down > 0xFF || down >= kGhostBottom || down < kGhostTop) {
+        ghost_hide(enemy);
+        return;
+    }
+    enemy.y = down;
+    enemy.direction = across > player_column(world) ? 0 : 1;
+}
+
+// Type 7: a ghost that comes to where the player was, a few times.
+void ghost(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        next_state(enemy);
+        start_chaser_flags(enemy, world);
+        animate(enemy, world, 0);
+        enemy.flags = 0;
+        enemy.phase = kGhostTimes;
+        ghost_hide(enemy);
+        break;
+    case 1:
+        enemy.flags = 0;
+        if (--enemy.phase < 0) {
+            enemy.type = ObjectType::Removed;
+            break;
+        }
+        enemy.timer = player_column(world);
+        enemy.shot = world.player_y;
+        enemy.fall_limit = kGhostRing;
+        next_state(enemy);
+        break;
+    case 2:
+        ghost_close_in(enemy, world);
+        break;
+    case 3:
+        if (count_down(enemy.fall_limit)) {
+            enemy.fall_limit = kGhostStay;
+            next_state(enemy);
+        } else {
+            ghost_show(enemy, world);
+        }
+        break;
+    default:
+        if (count_down(enemy.fall_limit)) {
+            enemy.state = 1;
+        } else if (enemy.fall_limit >= kGhostFlicker && (world.clock.frame & 1) == 0) {
+            ghost_show(enemy, world);
+        } else {
+            ghost_hide(enemy);
+        }
+        break;
+    }
+}
+
+// Type 8: flies in from the other side of the area and hovers; near the player it speeds up.
+void swooper(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0: {
+        start_chaser_flags(enemy, world);
+        animate(enemy, world, 0);
+        const int column = byte_column(enemy);
+        const int mirrored = column == 0 ? 0xFF : column == 0xFF ? 0 : (0x100 - column) & 0xFF;
+        set_column(enemy, mirrored, column_of(enemy) < 0 || column_of(enemy) >= kScreenWidth);
+        go_towards_player(enemy, world);
+        enemy.y = world.player_y >= kSwooperLowerHalf ? kSwooperLow : kSwooperHigh;
+        enemy.gravity = kSwooperGravity;
+        enemy.fall_limit = kHoverLimitSwooper;
+        enemy.timer = 0;
+        enemy.aux = 0;
+        enemy.speed_y = world.clock.random;
+        next_state(enemy);
+        break;
+    }
+    case 1:
+        hover(enemy);
+        if (columns_from_player(enemy, world) < kSwooperRush) {
+            enemy.speed_x = wrap16(enemy.speed_x << 1);
+            next_state(enemy);
+        }
+        break;
+    default:
+        move_x(enemy);
+        break;
+    }
+}
+
 } // namespace
 
 bool has_behaviour(ObjectType type) {
@@ -808,6 +951,8 @@ bool has_behaviour(ObjectType type) {
     case 4:
     case 5:
     case 6:
+    case 7:
+    case 8:
     case 0x0F:
     case 0x13:
     case 0x1E:
@@ -823,7 +968,8 @@ bool has_behaviour(ObjectType type) {
 std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
     const int type = static_cast<int>(enemy.type);
     // Most begin with a puff of smoke.
-    if (enemy.state < 2 && type != 0x13 && type != 0x0F && type != 0x1E && type != kShotType) {
+    if (enemy.state < 2 && type != 0x13 && type != 7 && type != 8 && type != 0x0F && type != 0x1E &&
+        type != kShotType) {
         appear(enemy, world);
         return std::nullopt;
     }
@@ -843,6 +989,12 @@ std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
         return shooter(enemy, world);
     case 0x13:
         chaser(enemy, world);
+        break;
+    case 7:
+        ghost(enemy, world);
+        break;
+    case 8:
+        swooper(enemy, world);
         break;
     case 0x0F:
     case 0x1E:
