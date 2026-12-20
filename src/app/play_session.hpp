@@ -46,6 +46,7 @@ private:
     std::size_t screen_ = 0;
     game::Player player_;
     InputFrame previous_;
+    bool up_used_ = false;
     std::optional<Visit> visit_;
 };
 

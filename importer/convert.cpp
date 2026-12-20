@@ -43,8 +43,10 @@ constexpr std::uint8_t kDarkFlag = 0x10;
 constexpr std::uint8_t kInnerExit = 0xFF;
 constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics set.
 constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
-// Stand, walk, jump, crouch, climb, step on or off a ladder.
-constexpr std::array<std::uint8_t, 6> kPlayerAnimations{0, 1, 2, 3, 4, 7};
+// Stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive in water.
+constexpr std::array<std::uint8_t, 9> kPlayerAnimations{0, 1, 2, 3, 4, 7, 9, 22, 49};
+// Swimming poses beyond the one of the dive; the game cycles them itself.
+constexpr std::array<std::uint8_t, 2> kStrokeSprites{29, 30};
 constexpr std::uint8_t kHoldPose = 0x80;
 constexpr int kThemeCount = 10;
 constexpr int kThemeFirstSet = 2; // The game loads graphics set "theme + 2".
@@ -287,13 +289,15 @@ bool convert_animations(std::span<const std::uint8_t> data, assets::AssetPack &p
 }
 
 // The player animations bring their own sprites; these are shown on their own.
-bool convert_figures(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
-    for (const std::uint8_t id : kFigureSprites) {
-        auto sprite = convert_sprite(data, id);
-        if (!sprite) {
-            return false;
+bool convert_lone_sprites(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+    for (const auto &ids : {kFigureSprites, kStrokeSprites}) {
+        for (const std::uint8_t id : ids) {
+            auto sprite = convert_sprite(data, id);
+            if (!sprite) {
+                return false;
+            }
+            pack.sprites.push_back(std::move(*sprite));
         }
-        pack.sprites.push_back(std::move(*sprite));
     }
     return true;
 }
@@ -571,7 +575,7 @@ ConvertResult convert(const Rom &rom) {
     if (!convert_themes(rom.prg, pack.themes) || !convert_areas(rom.prg, pack.areas)) {
         return fail("invalid room data");
     }
-    if (!convert_animations(rom.prg, pack) || !convert_figures(rom.prg, pack)) {
+    if (!convert_animations(rom.prg, pack) || !convert_lone_sprites(rom.prg, pack)) {
         return fail("invalid sprite data");
     }
     if (!convert_interiors(rom.prg, pack)) {

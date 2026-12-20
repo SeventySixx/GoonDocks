@@ -5,7 +5,7 @@
 //   gd_replay ASSET_PACK TRACE.csv...
 //
 // Frames where the original does something not implemented (hurt, loading, object contact,
-// water, items, attacks) are skipped; comparison restarts when the player stands still again.
+// items, attacks) are skipped; comparison restarts when the player stands still again.
 // Climbing into another area is followed: the original's loading frames are skipped.
 #include "assets/asset_pack.hpp"
 #include "game/player.hpp"
@@ -24,6 +24,7 @@
 
 namespace {
 
+using gd::game::Medium;
 using gd::game::Player;
 using gd::game::PlayerState;
 
@@ -38,7 +39,23 @@ constexpr std::pair<long, PlayerState> kStates[]{
     {8, PlayerState::LeavingLadder}, {9, PlayerState::EnteringLadder},
 };
 
-std::optional<PlayerState> state_of(long number) {
+constexpr std::pair<long, PlayerState> kWaterStates[]{
+    {0, PlayerState::Standing}, {1, PlayerState::Walking}, {2, PlayerState::Swimming},
+    {5, PlayerState::Sinking},  {7, PlayerState::Diving},  {8, PlayerState::Loading},
+    {9, PlayerState::Emerging},
+};
+
+constexpr long kWater = 2; // The original's number for moving in water.
+
+std::optional<PlayerState> state_of(long number, long medium) {
+    if (medium == kWater) {
+        for (const auto &[original, state] : kWaterStates) {
+            if (original == number) {
+                return state;
+            }
+        }
+        return std::nullopt;
+    }
     for (const auto &[original, state] : kStates) {
         if (original == number) {
             return state;
@@ -107,10 +124,12 @@ const gd::assets::Area *find_area(const gd::assets::AssetPack &pack, long layer,
 
 bool comparable(const Row &row) {
     constexpr long kAttackButton = 0x40;
-    return state_of(row.at("state")) && (row.at("pressed") & kAttackButton) == 0 &&
+    // A dive goes past the rows that are otherwise playable.
+    const bool in_rows = row.at("slip") == kWater ? row.at("y") < 0xE000 || row.at("state") >= 7
+                                                  : row.at("y") >= 0x2800 && row.at("y") < 0xD500;
+    return state_of(row.at("state"), row.at("slip")) && (row.at("pressed") & kAttackButton) == 0 &&
            row.at("mode") == kPlayingMode && row.at("object") == 0 && row.at("speed") == 0 &&
-           row.at("slip") < 2 && row.at("x") >= 0x1000 && row.at("y") >= 0x2800 &&
-           row.at("y") < 0xD500;
+           row.at("x") >= 0x1000 && in_rows;
 }
 
 // Nothing is left over from earlier frames: two identical frames standing on the ground.
@@ -161,8 +180,9 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             continue;
         }
         // On the frame the original starts loading, the player is still ours to move.
-        const bool leaving = player && row.at("state") == 7 && row.at("mode") != kPlayingMode &&
-                             previous.at("mode") == kPlayingMode;
+        const long climbing_out = row.at("slip") == kWater ? 8 : 7;
+        const bool leaving = player && row.at("state") == climbing_out &&
+                             row.at("mode") != kPlayingMode && previous.at("mode") == kPlayingMode;
         if (leaving) {
             const gd::game::AreaExit exit = gd::game::step_player(
                 *player, pack, *area, input_of(row.at("held")), input_of(row.at("pressed")));
@@ -190,14 +210,16 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                         Player{.camera = static_cast<int>(row.at("camera")),
                                .x = static_cast<int>(row.at("x")),
                                .y = static_cast<int>(row.at("y")),
+                               .speed_x = signed_speed(row.at("vx")),
                                .speed_y = signed_speed(row.at("vy")),
                                .facing_left = row.at("facing") != 0,
+                               .medium = static_cast<Medium>(row.at("slip")),
                                // Standing restarts its single pose every frame.
                                .animation = {.pose = 1,
                                              .frozen = true,
                                              .sprite = static_cast<std::uint8_t>(row.at("pose"))}};
                     if (placed) {
-                        player->state = *state_of(row.at("state"));
+                        player->state = *state_of(row.at("state"), row.at("slip"));
                     }
                 }
             }
@@ -205,14 +227,18 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         }
         static_cast<void>(gd::game::step_player(*player, pack, *area, input_of(row.at("held")),
                                                 input_of(row.at("pressed"))));
-        const bool airborne =
-            player->state == PlayerState::Jumping || player->state == PlayerState::Falling;
-        // The original keeps the last vertical speed after landing: compare it in the air only.
+        // Out of water the original keeps the last vertical speed after landing: compare it in the
+        // air only. In water it matters on the ground too.
+        const bool airborne = player->medium == Medium::Water ||
+                              player->state == PlayerState::Jumping ||
+                              player->state == PlayerState::Falling;
         if (player->camera != row.at("camera") || player->x != row.at("x") ||
-            player->y != row.at("y") || player->state != state_of(row.at("state")) ||
+            player->y != row.at("y") ||
+            player->state != state_of(row.at("state"), row.at("slip")) ||
             player->animation.sprite != row.at("pose") ||
             player->facing_left != (row.at("facing") != 0) ||
-            (airborne && player->speed_y != signed_speed(row.at("vy")))) {
+            (airborne && player->speed_y != signed_speed(row.at("vy"))) ||
+            (player->medium == Medium::Water && player->speed_x != signed_speed(row.at("vx")))) {
             std::fprintf(
                 stderr,
                 "%s: diverges at frame %ld (area %ld:%ld)\n"

@@ -4,7 +4,7 @@
 do
     local first = TRACE_FIRST or 1500
     local out = assert(io.open(CONFIG.out .. "/player.csv", "w"))
-    out:write("frame,held,pressed,camera,x,y,vy,state,layer,area,health,mode,slip,speed,object,pose,facing,placed\n")
+    out:write("frame,held,pressed,camera,x,y,vy,state,layer,area,health,mode,slip,speed,object,pose,facing,placed,vx\n")
     local count = 0
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
 
@@ -47,9 +47,9 @@ do
         local camera = r(0x30) * 65536 + r(0x2F) * 256 + r(0x2E) -- world, 8.8
         local x = r(0x35A) * 256 + r(0x36C) -- on screen, 8.8
         local vy = r(0x37E) * 256 + r(0x390)
-        out:write(string.format("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", count, r(0x06), r(0x04), camera, x,
+        out:write(string.format("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", count, r(0x06), r(0x04), camera, x,
             r(0x336) * 256 + r(0x348), vy, r(0x3EA), r(0x20), r(0x3D), r(0x503), r(0x1C), r(0x49), r(0x50C), object, r(0x312), r(0x3D8),
-            TRACE_PLACED or 0))
+            TRACE_PLACED or 0, r(0x3F) * 256 + r(0x3E)))
         TRACE_PLACED = 0
         object = 0
     end, emu.eventType.endFrame)

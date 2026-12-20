@@ -4,8 +4,9 @@
   record_traces.py ROM [--jobs N]
 
 Random play, reproducible from the seed: seeds 1-8 in the first area, then one seed in each of
-ten areas that together cover every theme. Four short runs force the player through a
-ladder into another area and back. CMake picks the traces up on the next configure.
+fourteen areas that together cover every theme. Four short runs force the player through a
+ladder into another area and back. Three more sink the player into a flooded area and swim
+back. CMake picks the traces up on the next configure.
 """
 import argparse
 import concurrent.futures
@@ -18,7 +19,8 @@ EMU = ROOT / "tools" / "emu"
 TRACES = ROOT / "local" / "traces"
 FRAMES = 4500
 START_GAME = ["300-310:start", "700-710:start", "1100-1110:start"]
-AREAS = [(0, 0), (0, 2), (0, 3), (0, 5), (0, 6), (0, 7), (2, 0), (2, 2), (2, 4), (2, 7)]
+AREAS = [(0, 0), (0, 2), (0, 3), (0, 5), (0, 6), (0, 7), (2, 0), (2, 2), (2, 4), (2, 7),
+         (0, 8), (0, 9), (1, 7), (1, 8)]  # the last four are flooded
 
 
 # Puts a climbing player near an edge on frame 1600, with a given camera and row.
@@ -64,6 +66,43 @@ def record_ladder(rom, number, area, camera, direction):
     return ok
 
 
+# On frame 1600 sends the player to a place, the way the exit of a room does.
+WARP = """local frame, waiting = 0, false
+emu.addEventCallback(function()
+    frame = frame + 1
+    local w = function(a, v) emu.write(a, v, emu.memType.nesDebug) end
+    if frame == 1600 then
+        w(0x20, {}) w(0x3D, {}) w(0x58, {}) w(0x59, {}) w(0x51F, 1) w(0x42, 0) w(0x1C, 0)
+        waiting = true
+    elseif waiting and frame > 1605 and emu.read(0x1C, emu.memType.nesDebug) == 3 then
+        waiting, TRACE_PLACED = false, 1
+    end
+end, emu.eventType.endFrame)
+"""
+# Sink through a gap in the floor, then swim back up through it.
+STROKES = ["{}-{}:a".format(f, f + 1) for f in range(1800, 2300, 16)]
+DIVES = [  # layer, area, world column / 16, row
+    (0, 8, 103, 0x90),  # down into 0:9
+    (1, 7, 23, 0x90),  # down into 1:8
+    (0, 7, 99, 0x90),  # down into 0:8
+]
+
+
+def record_dive(rom, number, place):
+    out = TRACES / "dive{}".format(number)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "settings.lua").write_text(WARP.format(*place))
+    command = [sys.executable, str(EMU / "run_mesen.py"), rom, "--frames", "2400",
+               "--out", str(out)]
+    for item in START_GAME + STROKES:
+        command += ["--input", item]
+    for probe in (out / "settings.lua", EMU / "probes" / "player_trace.lua"):
+        command += ["--probe", str(probe)]
+    ok = subprocess.run(command, stdout=subprocess.DEVNULL).returncode == 0
+    print(out.name, "done" if ok else "FAILED")
+    return ok
+
+
 def record(rom, name, seed, area=None):
     out = TRACES / name
     out.mkdir(parents=True, exist_ok=True)
@@ -96,6 +135,7 @@ def main():
         results = list(pool.map(lambda run: record(args.rom, *run), runs))
         results += pool.map(lambda item: record_ladder(args.rom, *item),
                             [(n, *ladder) for n, ladder in enumerate(LADDERS, 1)])
+        results += pool.map(lambda item: record_dive(args.rom, *item), enumerate(DIVES, 1))
     sys.exit(0 if all(results) else 1)
 
 

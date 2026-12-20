@@ -19,8 +19,25 @@ constexpr int kGravity = 0x1E;
 constexpr int kClimbSpeed = 0xA0;
 constexpr int kSlipAcceleration = 0x0C;
 constexpr int kSlipFriction = 0x04;
+constexpr int kWaterAcceleration = 0x08;
+constexpr int kWaterFriction = 0x02;
+constexpr int kStrokeSpeed = 0x180;
+constexpr int kWaterGravity = 0x08;
+constexpr int kDiveSpeed = 0x100; // Either way.
 
-constexpr int kSlipperyTheme = 4;
+// Swimming poses, from the sprite of the Stroke animation on.
+constexpr std::uint8_t kStrokeSprite = 28;
+constexpr int kStrokePoses = 3;
+constexpr int kStrokeFirstDelay = 0x200;
+constexpr int kStrokeSlowing = 0x40;
+
+// A dive: through the gap, a pause, and out of the gap in the other area.
+constexpr int kDiveFrames = 14;
+constexpr int kEntryFromSurface = 0x44; // Row where the player comes out, having dived down,
+constexpr int kEntryFromDeep = 0xB0;    // or up.
+// Gaps are found this far below and above the reference point.
+constexpr int kGapBelow = 14;
+constexpr int kGapAbove = -10;
 
 // Pixels around the player's reference point.
 constexpr int kFootSpread = 6; // Ground and ceiling are probed this far to each side.
@@ -52,11 +69,15 @@ constexpr std::array<int, 2> kCrouchingHeights{-8, 0};
 class Step {
 public:
     Step(Player &player, const assets::AssetPack &pack, const assets::Area &area)
-        : player_(player), pack_(pack), area_(area), slippery_(on_slippery_floor()) {}
+        : player_(player), pack_(pack), area_(area), slippery_(player.medium == Medium::Ice),
+          water_(player.medium == Medium::Water) {}
 
     AreaExit run(InputFrame held, InputFrame pressed) {
         update_support();
         move_horizontally();
+        if (water_) {
+            return run_in_water(held, pressed);
+        }
         const int direction = held.held(Button::Right) ? 1 : held.held(Button::Left) ? -1 : 0;
         switch (player_.state) {
         case PlayerState::Standing:
@@ -80,6 +101,8 @@ public:
         case PlayerState::EnteringLadder:
             finish_ladder_transition();
             break;
+        default: // The states of water.
+            break;
         }
         advance_animation();
         return AreaExit::None;
@@ -96,15 +119,24 @@ private:
         return cell_kind(pack_, area_, world_column() + dx, (row() + dy) & 0xFF);
     }
 
-    [[nodiscard]] bool on_slippery_floor() const {
-        const int screen = world_column() / kScreenWidth - area_.first_screen;
-        const int last = static_cast<int>(area_.screens.size()) - 1;
-        return area_.screens[static_cast<std::size_t>(std::clamp(screen, 0, last))].theme ==
-               kSlipperyTheme;
+    [[nodiscard]] bool airborne() const {
+        return player_.state == PlayerState::Jumping || player_.state == PlayerState::Falling ||
+               player_.state == PlayerState::Swimming || player_.state == PlayerState::Sinking;
     }
 
-    [[nodiscard]] bool airborne() const {
-        return player_.state == PlayerState::Jumping || player_.state == PlayerState::Falling;
+    // On a ladder or in a dive, nothing has to hold the player up.
+    [[nodiscard]] bool held_up() const {
+        switch (player_.state) {
+        case PlayerState::Climbing:
+        case PlayerState::LeavingLadder:
+        case PlayerState::EnteringLadder:
+        case PlayerState::Diving:
+        case PlayerState::Loading:
+        case PlayerState::Emerging:
+            return true;
+        default:
+            return false;
+        }
     }
 
     // Moves to the top of the tile row `offset` pixels below, dropping the fraction.
@@ -112,7 +144,7 @@ private:
 
     // Lands a descending player, or starts a fall when the ground is gone.
     void update_support() {
-        if (player_.state >= PlayerState::Climbing || (airborne() && player_.speed_y >= 0)) {
+        if (held_up() || (airborne() && player_.speed_y >= 0)) {
             return;
         }
         const int below = player_.state == PlayerState::Crouching ? kFeet / 2 : kFeet;
@@ -121,18 +153,18 @@ private:
         if (airborne() && grounded) {
             snap_to_row(0);
             player_.state = PlayerState::Standing;
-            start(PlayerAnimation::Stand);
+            start(water_ ? PlayerAnimation::Float : PlayerAnimation::Stand);
         } else if (!airborne() && !grounded) {
-            if (!slippery_) {
+            if (player_.medium == Medium::Dry) {
                 player_.speed_x = 0;
             }
             player_.speed_y = 0;
-            player_.state = PlayerState::Falling;
+            player_.state = water_ ? PlayerState::Sinking : PlayerState::Falling;
         }
     }
 
     [[nodiscard]] std::span<const int> wall_heights() const {
-        if (airborne() && player_.speed_y < 0) {
+        if (!water_ && airborne() && player_.speed_y < 0) {
             return kRisingHeights; // Negative speed is downwards: the feet are checked too.
         }
         if (player_.state == PlayerState::Crouching) {
@@ -182,25 +214,26 @@ private:
         }
     }
 
-    // Walking speed, reached at once unless the floor is slippery.
+    // Walking speed, reached at once on dry ground.
     void accelerate(int direction) {
-        if (!slippery_) {
+        if (player_.medium == Medium::Dry) {
             player_.speed_x = direction * kWalkSpeed;
             return;
         }
-        player_.speed_x += direction * kSlipAcceleration;
+        player_.speed_x += direction * (water_ ? kWaterAcceleration : kSlipAcceleration);
         if (direction * player_.speed_x > kWalkSpeed) {
             player_.speed_x = direction * kWalkSpeed;
         }
     }
 
     void brake() {
-        if (!slippery_) {
+        const int friction = water_ ? kWaterFriction : kSlipFriction;
+        if (player_.medium == Medium::Dry) {
             player_.speed_x = 0;
         } else if (player_.speed_x > 0) {
-            player_.speed_x = std::max(player_.speed_x - kSlipFriction, 0);
+            player_.speed_x = std::max(player_.speed_x - friction, 0);
         } else {
-            player_.speed_x = std::min(player_.speed_x + kSlipFriction, 0);
+            player_.speed_x = std::min(player_.speed_x + friction, 0);
         }
     }
 
@@ -310,8 +343,15 @@ private:
         } else if (direction != 0 && player_.speed_x != direction * kWalkSpeed) {
             player_.speed_x = direction * kAirSteerSpeed;
         }
-        player_.speed_y -= kGravity;
-        player_.y = (player_.y - player_.speed_y) & 0xFFFF; // Rows wrap around.
+        fall(kGravity);
+    }
+
+    // Applies the vertical speed. Rows wrap around.
+    void rise_or_drop() { player_.y = (player_.y - player_.speed_y) & 0xFFFF; }
+
+    void fall(int gravity) {
+        player_.speed_y -= gravity;
+        rise_or_drop();
         if (player_.speed_y >= 0 && under_ceiling()) {
             // Pushed back below the ceiling; the fraction is kept.
             player_.y = ((row() + 8) & 0xF8) * kSubpixels + player_.y % kSubpixels;
@@ -346,6 +386,129 @@ private:
         return AreaExit::None;
     }
 
+    AreaExit run_in_water(InputFrame held, InputFrame pressed) {
+        switch (player_.state) {
+        case PlayerState::Swimming:
+            animate_stroke();
+            fall(kWaterGravity);
+            break;
+        case PlayerState::Sinking:
+            player_.animation = {
+                .id = PlayerAnimation::Stroke, .frozen = true, .sprite = kStrokeSprite};
+            fall(kWaterGravity);
+            break;
+        case PlayerState::Diving:
+            if (--player_.timer > 0) {
+                rise_or_drop();
+                break;
+            }
+            return come_out();
+        case PlayerState::Loading:
+            if (--player_.timer == 0) {
+                player_.timer = kDiveFrames;
+                player_.state = PlayerState::Emerging;
+            }
+            break;
+        case PlayerState::Emerging:
+            if (--player_.timer > 0) {
+                rise_or_drop();
+            } else {
+                start_stroke();
+            }
+            break;
+        default:
+            break;
+        }
+        switch (player_.state) {
+        case PlayerState::Standing:
+        case PlayerState::Walking:
+        case PlayerState::Swimming:
+        case PlayerState::Sinking:
+            control_in_water(held, pressed);
+            break;
+        default:
+            break;
+        }
+        advance_animation();
+        return AreaExit::None;
+    }
+
+    void control_in_water(InputFrame held, InputFrame pressed) {
+        if (dive()) {
+            return;
+        }
+        const int direction = held.held(Button::Right) ? 1 : held.held(Button::Left) ? -1 : 0;
+        if (pressed.held(Button::A)) {
+            player_.speed_y = kStrokeSpeed;
+            if (direction != 0) {
+                accelerate(direction);
+                face(direction);
+            }
+            start_stroke();
+        } else if (direction != 0) {
+            accelerate(direction);
+            face(direction);
+            if (player_.state == PlayerState::Standing) {
+                start(PlayerAnimation::Wade);
+            }
+            if (!airborne()) {
+                player_.state = PlayerState::Walking;
+            }
+        } else {
+            if (!airborne()) {
+                start(PlayerAnimation::Float);
+                player_.state = PlayerState::Standing;
+            }
+            brake();
+        }
+    }
+
+    // Goes through a gap in the floor when sinking onto it, or in the ceiling otherwise.
+    bool dive() {
+        const bool down = player_.speed_y < 0;
+        if (probe(0, down ? kGapBelow : kGapAbove) != CellKind::Ladder) {
+            return false;
+        }
+        player_.speed_y = down ? -kDiveSpeed : kDiveSpeed;
+        player_.speed_x = 0;
+        player_.timer = kDiveFrames;
+        player_.state = PlayerState::Diving;
+        start(PlayerAnimation::Stroke);
+        advance_animation();
+        return true;
+    }
+
+    // The gap leads to the area below or above, on its opposite side.
+    AreaExit come_out() {
+        const bool down = player_.speed_y < 0;
+        player_.y =
+            (down ? kEntryFromSurface : kEntryFromDeep) * kSubpixels + player_.y % kSubpixels;
+        player_.timer = kDiveFrames;
+        player_.state = PlayerState::Loading;
+        return down ? AreaExit::Below : AreaExit::Above;
+    }
+
+    // The pose changes by itself, not through the animation table.
+    void start_stroke() {
+        player_.state = PlayerState::Swimming;
+        player_.stroke_delay = kStrokeFirstDelay;
+        player_.animation = {.id = PlayerAnimation::Stroke,
+                             .delay = kStrokeFirstDelay / kSubpixels,
+                             .frozen = true,
+                             .sprite = player_.animation.sprite};
+    }
+
+    void animate_stroke() {
+        AnimationState &state = player_.animation;
+        if (--state.delay > 0) {
+            return;
+        }
+        state.pose = (state.pose + 1) % kStrokePoses;
+        state.sprite = static_cast<std::uint8_t>(kStrokeSprite + state.pose);
+        player_.stroke_delay = std::min(player_.stroke_delay + kStrokeSlowing, 0x7FFF);
+        state.delay = player_.stroke_delay / kSubpixels;
+    }
+
     void finish_ladder_transition() {
         if (--player_.timer > 0) {
             return;
@@ -364,6 +527,7 @@ private:
     const assets::AssetPack &pack_;
     const assets::Area &area_;
     const bool slippery_;
+    const bool water_;
 };
 
 } // namespace

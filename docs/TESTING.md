@@ -80,7 +80,9 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   the player stands still.
 - `probes/ram_log.lua` saves the RAM of every frame, to find variables.
 - Forced runs put the player near a ladder's end to cross into another area and back.
-- Last run (2026-12-20): 38045 frames compared, no difference.
+- Dive runs send the player into water the way a room exit does, then swim
+  through a gap and back.
+- Last run (2026-12-20): 49139 frames compared, dive runs included, no difference.
 
 ## First-person rooms and links between areas
 - `python tools/analysis/compare_interiors.py ROM build/local/tests/gd_render_interior.exe

@@ -179,12 +179,42 @@ TEST_CASE("the camera follows the player and stops at the ends of the area") {
 }
 
 TEST_CASE("slippery floors give speed and take it away gradually") {
-    const Room room(1, 4);
+    const Room room(1);
     Player player = standing_at(100);
+    player.medium = Medium::Ice;
     room.run(player, 10, {Button::Right});
     CHECK(player.speed_x == 10 * 0x0C);
     room.run(player, 1);
     CHECK(player.speed_x == 10 * 0x0C - 4);
     room.run(player, 100, {Button::Right});
     CHECK(player.speed_x == kSubpixels);
+}
+
+TEST_CASE("in water A swims up, and the player keeps drifting") {
+    const Room room(1);
+    Player player = standing_at(100);
+    player.medium = Medium::Water;
+    room.run(player, 1, {}, {Button::A});
+    CHECK(player.state == PlayerState::Swimming);
+    CHECK(player.speed_y == 0x180);
+    room.run(player, 10, {Button::Right});
+    CHECK(player.speed_x == 10 * 0x08);
+    CHECK(player.speed_y == 0x180 - 10 * 0x08);
+    room.run(player, 1);
+    CHECK(player.speed_x == 10 * 0x08 - 0x02);
+}
+
+TEST_CASE("sinking onto a gap in the floor leads to the area below") {
+    Room room(1);
+    for (std::size_t column = 0; column < 8; ++column) {
+        room.block(column, 5, kLadder); // In water, ladder tiles are gaps.
+    }
+    Player player = standing_at(100);
+    player.medium = Medium::Water;
+    for (int i = 0; i < 200 && room.exit == AreaExit::None; ++i) {
+        room.run(player, 1);
+    }
+    CHECK(room.exit == AreaExit::Below);
+    CHECK(player.state == PlayerState::Loading);
+    CHECK(player.y / kSubpixels == 0x44);
 }

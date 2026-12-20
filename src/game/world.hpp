@@ -10,9 +10,12 @@
 // How the areas and the first-person rooms of the world are connected. Water is not covered yet.
 namespace gd::game {
 
-// Takes a player who climbed out of an area into the one above or below. Areas are stacked by
-// their number, with one detour through layer 2. Returns the index of the new area in the pack,
-// or nothing, leaving the player alone, when there is no area there.
+// What a player loaded into an area moves in, when the camera is at a world column.
+[[nodiscard]] Medium medium_at(const assets::Area &area, int camera);
+
+// Takes a player who climbed or dived out of an area into the one above or below. Areas are
+// stacked by their number, and ladders have one detour through layer 2. Returns the index of the
+// new area in the pack, or nothing, leaving the player alone, when there is no area there.
 [[nodiscard]] std::optional<std::size_t> cross_area(const assets::AssetPack &pack, std::size_t area,
                                                     AreaExit exit, Player &player);
 

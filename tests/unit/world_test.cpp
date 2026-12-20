@@ -14,6 +14,7 @@ assets::AssetPack areas() {
         assets::Area area;
         area.layer = static_cast<std::uint8_t>(layer);
         area.index = static_cast<std::uint8_t>(index);
+        area.screens.resize(8);
         pack.areas.push_back(area);
     }
     return pack;
@@ -69,4 +70,24 @@ TEST_CASE("a door is entered within a few pixels of it") {
     CHECK_FALSE(at(300, 112));
     CHECK_FALSE(at(309, 112));
     CHECK_FALSE(at(304, 117));
+}
+
+TEST_CASE("the theme in view decides what the player moves in") {
+    assets::Area area;
+    area.first_screen = 2;
+    area.screens.resize(2);
+    area.screens[0].theme = 4;
+    area.screens[1].theme = 2;
+    CHECK(medium_at(area, 2 * 256) == Medium::Ice);
+    CHECK(medium_at(area, 3 * 256 - 1) == Medium::Ice);
+    CHECK(medium_at(area, 3 * 256) == Medium::Water);
+}
+
+TEST_CASE("a dive comes out where it went in, on the other side") {
+    const assets::AssetPack pack = areas();
+    Player player{
+        .camera = 0x135 * kSubpixels, .y = 0x44 * kSubpixels, .state = PlayerState::Loading};
+    CHECK(cross_area(pack, 0, AreaExit::Below, player) == 1);
+    CHECK(player.y == 0x44 * kSubpixels);
+    CHECK(player.camera == 0x135 * kSubpixels);
 }

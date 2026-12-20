@@ -41,7 +41,8 @@ game::Player spawn_player(const assets::AssetPack &pack, const assets::Area &are
     const int camera = (area.first_screen + static_cast<int>(screen)) * kScreenWidth;
     game::Player player{.camera = camera * game::kSubpixels,
                         .x = kSpawnColumn * game::kSubpixels,
-                        .y = kHighestRow * game::kSubpixels};
+                        .y = kHighestRow * game::kSubpixels,
+                        .medium = game::medium_at(area, camera)};
     for (int i = 0; i <= 2 * kColumnsEachSide; ++i) {
         // 0, +1, -1, +2, -2...
         const int step = (i + 1) / 2 * (i % 2 == 1 ? 1 : -1);
@@ -88,8 +89,16 @@ void PlaySession::step(InputFrame input) {
         step_visit(pressed);
         return;
     }
-    if (player_.state == game::PlayerState::Standing && pressed.held(Button::Up) &&
-        !input.held(Button::A) && !input.held(Button::B)) {
+    // Up held, and nothing else, opens a door: standing there, or swimming past it. Up used to
+    // leave a room must be released first.
+    up_used_ = up_used_ && input.held(Button::Up);
+    const bool swimming =
+        player_.state == game::PlayerState::Swimming || player_.state == game::PlayerState::Sinking;
+    const bool in_reach = swimming || player_.state == game::PlayerState::Standing;
+    const bool only_up = input.held(Button::Up) && !input.held(Button::Left) &&
+                         !input.held(Button::Right) && !input.held(Button::A) &&
+                         !input.held(Button::B);
+    if (in_reach && only_up && !up_used_) {
         if (const auto room = game::find_door(pack_, area_, player_)) {
             visit_ = Visit{*room, pack_.interiors.rooms[*room].character, false};
             return;
@@ -100,7 +109,9 @@ void PlaySession::step(InputFrame input) {
     if (const auto next = game::cross_area(pack_, area_, exit, player_)) {
         area_ = *next;
     }
-    if (player_.y / game::kSubpixels >= kOutOfScreenRow) {
+    // A dive goes past the edges of the screen.
+    const bool diving = player_.state >= game::PlayerState::Diving;
+    if (!diving && player_.y / game::kSubpixels >= kOutOfScreenRow) {
         respawn();
     }
 }
@@ -133,6 +144,7 @@ void PlaySession::step_visit(InputFrame pressed) {
             area_ = arrival->area;
             player_ = arrival->player;
             visit_.reset();
+            up_used_ = true;
             settle();
         }
         return;

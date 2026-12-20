@@ -24,12 +24,29 @@ constexpr int kDoorAfter = 3;
 
 constexpr int kExitColumnWidth = 16;
 
+// Themes that change how the player moves.
+constexpr int kWaterTheme = 2;
+constexpr int kIceTheme = 4;
+
 bool near_door(int door, int player) {
     const int distance = door - (player - kDoorOffset);
     return distance >= kDoorBefore && distance <= kDoorAfter;
 }
 
 } // namespace
+
+Medium medium_at(const assets::Area &area, int camera) {
+    const int last = static_cast<int>(area.screens.size()) - 1;
+    const int screen = std::clamp(camera / kScreenWidth - area.first_screen, 0, last);
+    switch (area.screens[static_cast<std::size_t>(screen)].theme) {
+    case kWaterTheme:
+        return Medium::Water;
+    case kIceTheme:
+        return Medium::Ice;
+    default:
+        return Medium::Dry;
+    }
+}
 
 std::optional<std::size_t> cross_area(const assets::AssetPack &pack, std::size_t area,
                                       AreaExit exit, Player &player) {
@@ -40,11 +57,13 @@ std::optional<std::size_t> cross_area(const assets::AssetPack &pack, std::size_t
     int layer = pack.areas[area].layer;
     const int index = pack.areas[area].index + (down ? 1 : -1);
     int column = player.camera / kSubpixels;
+    // A dive has already placed the player, and has no detour.
+    const bool dive = player.state == PlayerState::Loading;
 
-    if (down && layer == kDetourLayer && column / kScreenWidth == 0) {
+    if (!dive && down && layer == kDetourLayer && column / kScreenWidth == 0) {
         layer = 0;
         column += kDetourShift;
-    } else if (!down && layer == 0 && index == kDetourArea &&
+    } else if (!dive && !down && layer == 0 && index == kDetourArea &&
                column / kScreenWidth >= kDetourFirstScreen) {
         layer = kDetourLayer;
         column -= kDetourShift;
@@ -54,6 +73,11 @@ std::optional<std::size_t> cross_area(const assets::AssetPack &pack, std::size_t
         if (pack.areas[i].layer == layer && pack.areas[i].index == index) {
             // The fraction of the camera is lost when the new area is drawn.
             player.camera = column * kSubpixels;
+            player.medium = medium_at(pack.areas[i], column);
+            player.speed_x = 0;
+            if (dive) {
+                return i;
+            }
             player.y =
                 (down ? kEntryFromAbove : kEntryFromBelow) * kSubpixels + player.y % kSubpixels;
             player.animation = {.id = PlayerAnimation::Climb, .sprite = player.animation.sprite};
@@ -102,7 +126,8 @@ std::optional<Arrival> leave_room(const assets::AssetPack &pack, const assets::E
         const int camera = std::clamp(x - kScreenWidth / 2, first, last);
         return Arrival{i, Player{.camera = camera * kSubpixels,
                                  .x = (x - camera) * kSubpixels,
-                                 .y = exit.row * kSubpixels}};
+                                 .y = exit.row * kSubpixels,
+                                 .medium = medium_at(area, camera)}};
     }
     return std::nullopt;
 }
