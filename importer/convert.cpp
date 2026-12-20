@@ -9,6 +9,16 @@ constexpr int kSetCount = 20;
 constexpr std::uint16_t kScriptTable = 0xC48A;
 constexpr int kScriptCount = 77;
 constexpr std::uint16_t kPaletteAddress = 0x3F00;
+constexpr int kDataBank = 3; // Room maps and block tables.
+constexpr std::uint16_t kBlockTableList = 0xF4E0;
+constexpr std::uint16_t kThemePaletteTable = 0xF520;
+constexpr std::uint16_t kAreaTable = 0xF5B8;
+constexpr std::uint16_t kAreaListsEnd = 0xF658;
+constexpr std::uint16_t kRangeTable = 0xF564;
+constexpr std::uint16_t kThemeListTable = 0xF1DB;
+constexpr int kThemeCount = 10;
+constexpr int kThemeFirstSet = 2; // The game loads graphics set "theme + 2".
+constexpr std::uint8_t kThemeByColumn = 0x80;
 constexpr std::size_t kPatternBytes = 0x2000;
 constexpr std::size_t kTileBytes = 16;
 constexpr std::uint8_t kEndOfList = 0xFF;
@@ -118,6 +128,114 @@ bool convert_palettes(std::span<const std::uint8_t> data, std::vector<assets::Pa
     return true;
 }
 
+// Reads a byte of the fixed bank by CPU address; clears ok when out of range.
+std::uint8_t fixed_byte(const Prg &prg, std::size_t address, bool &ok) {
+    const auto value = prg.byte(prg_offset(kFixedBank, 0) + address - 0xC000);
+    ok = ok && value.has_value();
+    return value.value_or(0);
+}
+
+std::uint16_t fixed_word(const Prg &prg, std::size_t address, bool &ok) {
+    const std::uint8_t low = fixed_byte(prg, address, ok);
+    return static_cast<std::uint16_t>(low | fixed_byte(prg, address + 1, ok) << 8);
+}
+
+// A block table is "offset to the tiles, one attribute per block", then 16 tiles per block.
+bool convert_themes(std::span<const std::uint8_t> data, std::vector<assets::Theme> &out) {
+    const Prg prg(data);
+    bool ok = true;
+    for (int index = 0; index < kThemeCount; ++index) {
+        const auto i = static_cast<std::size_t>(index);
+        assets::Theme theme;
+        theme.graphics_set = static_cast<std::uint8_t>(index + kThemeFirstSet);
+        for (std::size_t layer = 0; layer < theme.palette_ids.size(); ++layer) {
+            theme.palette_ids[layer] = fixed_byte(prg, kThemePaletteTable + i * 4 + layer, ok);
+        }
+        const std::size_t base =
+            prg_offset(kDataBank, fixed_word(prg, kBlockTableList + i * 4, ok));
+        const auto tiles_at = prg.byte(base);
+        if (!ok || !tiles_at || *tiles_at == 0) {
+            return false;
+        }
+        for (std::size_t id = 0; id + 1 < *tiles_at; ++id) {
+            assets::Block block;
+            const auto attribute = prg.byte(base + 1 + id);
+            if (!attribute) {
+                return false;
+            }
+            block.attribute = *attribute;
+            for (std::size_t tile = 0; tile < block.tiles.size(); ++tile) {
+                const auto value = prg.byte(base + *tiles_at + id * block.tiles.size() + tile);
+                if (!value) {
+                    return false;
+                }
+                block.tiles[tile] = *value;
+            }
+            theme.blocks.push_back(block);
+        }
+        out.push_back(std::move(theme));
+    }
+    return true;
+}
+
+// A theme list is one theme, or $80 followed by (last block column, theme) pairs.
+std::uint8_t theme_of_screen(const Prg &prg, std::size_t list, int screen, bool &ok) {
+    if (fixed_byte(prg, list, ok) < kThemeByColumn) {
+        return fixed_byte(prg, list, ok);
+    }
+    std::size_t entry = list + 1;
+    while (ok && fixed_byte(prg, entry, ok) < screen * assets::kScreenColumns) {
+        entry += 2;
+    }
+    return fixed_byte(prg, entry + 1, ok);
+}
+
+bool convert_areas(std::span<const std::uint8_t> data, std::vector<assets::Area> &out) {
+    const Prg prg(data);
+    bool ok = true;
+    for (int layer = 0; layer < assets::kLayers; ++layer) {
+        const auto at = static_cast<std::size_t>(layer) * 2;
+        const std::uint16_t first = fixed_word(prg, kAreaTable + at, ok);
+        const std::uint16_t last =
+            layer + 1 < assets::kLayers ? fixed_word(prg, kAreaTable + at + 2, ok) : kAreaListsEnd;
+        const std::uint16_t ranges = fixed_word(prg, kRangeTable + at, ok);
+        const std::uint16_t theme_lists = fixed_word(prg, kThemeListTable + at, ok);
+        if (!ok || last < first) {
+            return false;
+        }
+        for (int index = 0; index < (last - first) / 4; ++index) {
+            const auto i = static_cast<std::size_t>(index);
+            const int start = fixed_byte(prg, ranges + 2 * i, ok);
+            const int end = fixed_byte(prg, ranges + 2 * i + 1, ok);
+            const std::size_t map = prg_offset(kDataBank, fixed_word(prg, first + 4 * i, ok));
+            const std::uint16_t themes = fixed_word(prg, theme_lists + 2 * i, ok);
+            if (!ok || end <= start) {
+                return false;
+            }
+            assets::Area area;
+            area.layer = static_cast<std::uint8_t>(layer);
+            area.index = static_cast<std::uint8_t>(index);
+            area.first_screen = static_cast<std::uint8_t>(start);
+            for (int number = start; number < end; ++number) {
+                assets::Screen screen;
+                screen.theme = theme_of_screen(prg, themes, number, ok);
+                const std::size_t offset =
+                    map + static_cast<std::size_t>(number - start) * screen.blocks.size();
+                for (std::size_t cell = 0; cell < screen.blocks.size(); ++cell) {
+                    const auto value = prg.byte(offset + cell);
+                    if (!value) {
+                        return false;
+                    }
+                    screen.blocks[cell] = *value;
+                }
+                area.screens.push_back(screen);
+            }
+            out.push_back(std::move(area));
+        }
+    }
+    return ok;
+}
+
 ConvertResult fail(std::string message) {
     return {std::nullopt, std::move(message)};
 }
@@ -182,6 +300,13 @@ ConvertResult convert(const Rom &rom) {
     }
     if (!convert_palettes(rom.prg, pack.palettes)) {
         return fail("invalid palette data");
+    }
+    if (!convert_themes(rom.prg, pack.themes) || !convert_areas(rom.prg, pack.areas)) {
+        return fail("invalid room data");
+    }
+    // The loader also checks every reference between themes, areas and graphics.
+    if (!assets::deserialize(assets::serialize(pack)).pack) {
+        return fail("inconsistent data in the ROM");
     }
     return {std::move(pack), {}};
 }

@@ -14,6 +14,10 @@ struct LaunchOptions {
     PixelAspect pixel_aspect = PixelAspect::Square;
     std::optional<int> frame_limit; // Run exactly this many simulation steps, then exit.
     std::string screenshot_path;    // BMP of the last logical frame; needs frame_limit.
+    std::string assets_directory;   // Empty: look in the standard places.
+    int layer = 0;                  // Room shown first.
+    int area = 0;
+    int screen = 0;
 };
 
 struct ParseResult {

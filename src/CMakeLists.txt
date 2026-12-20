@@ -1,4 +1,4 @@
-# Dependencies point one way only: app -> {render, input, config} -> {assets, core}.
+# Dependencies point one way only: app -> {render, input, config} -> game -> {assets, core}.
 
 add_library(gd_core STATIC core/fixed_timestep.cpp core/viewport.cpp)
 target_link_libraries(gd_core PUBLIC gd_options)
@@ -12,10 +12,13 @@ target_link_libraries(gd_config PUBLIC gd_core)
 add_library(gd_input STATIC input/input_mapping.cpp)
 target_link_libraries(gd_input PUBLIC gd_core SDL3::SDL3)
 
-add_library(gd_render STATIC render/renderer.cpp)
-target_link_libraries(gd_render PUBLIC gd_core SDL3::SDL3)
+add_library(gd_game STATIC game/level.cpp)
+target_link_libraries(gd_game PUBLIC gd_assets gd_core)
 
-add_executable(goondocks app/main.cpp)
+add_library(gd_render STATIC render/renderer.cpp render/room_image.cpp)
+target_link_libraries(gd_render PUBLIC gd_game SDL3::SDL3)
+
+add_executable(goondocks app/main.cpp app/asset_loader.cpp app/room_viewer.cpp)
 target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render)
 
 gd_copy_runtime_dlls(goondocks)

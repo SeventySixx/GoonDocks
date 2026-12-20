@@ -7,11 +7,11 @@ namespace {
 
 constexpr int kMaxWindowScale = 16;
 
-std::optional<int> parse_positive(std::string_view text) {
+std::optional<int> parse_number(std::string_view text) {
     int value = 0;
     const char *end = text.data() + text.size();
     const auto [parsed_end, error] = std::from_chars(text.data(), end, value);
-    if (error != std::errc{} || parsed_end != end || value <= 0) {
+    if (error != std::errc{} || parsed_end != end || value < 0) {
         return std::nullopt;
     }
     return value;
@@ -19,6 +19,22 @@ std::optional<int> parse_positive(std::string_view text) {
 
 ParseResult fail(std::string message) {
     return {std::nullopt, std::move(message)};
+}
+
+// "LAYER:AREA"
+bool parse_area(std::string_view text, LaunchOptions &options) {
+    const std::size_t colon = text.find(':');
+    if (colon == std::string_view::npos) {
+        return false;
+    }
+    const auto layer = parse_number(text.substr(0, colon));
+    const auto area = parse_number(text.substr(colon + 1));
+    if (!layer || !area) {
+        return false;
+    }
+    options.layer = *layer;
+    options.area = *area;
+    return true;
 }
 
 } // namespace
@@ -31,7 +47,8 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
             options.pixel_aspect = PixelAspect::Ntsc;
             continue;
         }
-        if (name != "--scale" && name != "--frames" && name != "--screenshot") {
+        if (name != "--scale" && name != "--frames" && name != "--screenshot" &&
+            name != "--assets" && name != "--area" && name != "--screen") {
             return fail("unknown option: " + std::string(name));
         }
         if (++i == arguments.size()) {
@@ -42,11 +59,27 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
             options.screenshot_path = value;
             continue;
         }
-        const std::optional<int> number = parse_positive(value);
-        if (!number || (name == "--scale" && *number > kMaxWindowScale)) {
+        const auto invalid = [&] {
             return fail("invalid value for " + std::string(name) + ": " + std::string(value));
+        };
+        if (name == "--assets") {
+            options.assets_directory = value;
+            continue;
         }
-        if (name == "--scale") {
+        if (name == "--area") {
+            if (!parse_area(value, options)) {
+                return invalid();
+            }
+            continue;
+        }
+        const std::optional<int> number = parse_number(value);
+        if (!number || (name != "--screen" && *number == 0) ||
+            (name == "--scale" && *number > kMaxWindowScale)) {
+            return invalid();
+        }
+        if (name == "--screen") {
+            options.screen = *number;
+        } else if (name == "--scale") {
             options.window_scale = *number;
         } else {
             options.frame_limit = *number;

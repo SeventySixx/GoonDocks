@@ -29,3 +29,6 @@
     `render`). Rejected: loose PNG/JSON files (two more dependencies, more failure cases).
 13. **Asset location (approved):** next to the executable if writable, else the per-user data
     directory; a command-line option overrides it.
+14. **Rooms keep the original structure** (pack version 2): themes (graphics set, palette per
+    layer, 4x4-tile blocks) and areas (screens of 8x6 block ids). Compact, and collision can be
+    attached to tiles later.

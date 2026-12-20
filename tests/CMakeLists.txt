@@ -6,6 +6,8 @@ FetchContent_Declare(doctest
     SYSTEM)
 FetchContent_MakeAvailable(doctest)
 
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
 add_executable(gd_tests
     unit/test_main.cpp
     unit/fixed_timestep_test.cpp
@@ -14,8 +16,11 @@ add_executable(gd_tests
     unit/input_mapping_test.cpp
     unit/asset_pack_test.cpp
     unit/asset_location_test.cpp
-    unit/importer_test.cpp)
-target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import doctest::doctest)
+    unit/importer_test.cpp
+    unit/level_test.cpp
+    unit/room_viewer_test.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp)
+target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render doctest::doctest)
 gd_copy_runtime_dlls(gd_tests)
 add_test(NAME unit COMMAND gd_tests)
 
@@ -32,7 +37,16 @@ set(GD_TEST_ROM "${PROJECT_SOURCE_DIR}/../resources/Goonies II, The (USA).nes"
 if(EXISTS "${GD_TEST_ROM}")
     add_test(NAME import_rom
         COMMAND goondocks-import ${GD_TEST_ROM} --output ${CMAKE_CURRENT_BINARY_DIR}/imported)
-    set_tests_properties(import_rom PROPERTIES TIMEOUT 30)
+    set_tests_properties(import_rom PROPERTIES TIMEOUT 30 FIXTURES_SETUP imported_assets)
+
+    # Draws an imported room with the real executable.
+    add_test(NAME smoke_room
+        COMMAND goondocks --assets ${CMAKE_CURRENT_BINARY_DIR}/imported --area 0:2 --screen 0
+            --frames 3 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/room.bmp)
+    set_tests_properties(smoke_room PROPERTIES
+        ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
+        FIXTURES_REQUIRED imported_assets
+        TIMEOUT 30)
 else()
     message(STATUS "GD_TEST_ROM not found: the ROM import test is not registered")
 endif()

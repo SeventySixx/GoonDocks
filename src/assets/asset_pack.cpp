@@ -9,6 +9,8 @@ namespace {
 constexpr std::string_view kMagic = "GDAP";
 constexpr std::string_view kGraphicsTag = "GFXS";
 constexpr std::string_view kPaletteTag = "PALS";
+constexpr std::string_view kThemeTag = "THEM";
+constexpr std::string_view kAreaTag = "AREA";
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -92,6 +94,109 @@ Bytes write_palettes(const std::vector<Palette> &palettes) {
     return out;
 }
 
+Bytes write_themes(const std::vector<Theme> &themes) {
+    Bytes out;
+    put(out, static_cast<std::uint32_t>(themes.size()), 2);
+    for (const Theme &theme : themes) {
+        put(out, theme.graphics_set, 1);
+        out.insert(out.end(), theme.palette_ids.begin(), theme.palette_ids.end());
+        put(out, static_cast<std::uint32_t>(theme.blocks.size()), 2);
+        for (const Block &block : theme.blocks) {
+            put(out, block.attribute, 1);
+            out.insert(out.end(), block.tiles.begin(), block.tiles.end());
+        }
+    }
+    return out;
+}
+
+Bytes write_areas(const std::vector<Area> &areas) {
+    Bytes out;
+    put(out, static_cast<std::uint32_t>(areas.size()), 2);
+    for (const Area &area : areas) {
+        put(out, area.layer, 1);
+        put(out, area.index, 1);
+        put(out, area.first_screen, 1);
+        put(out, static_cast<std::uint32_t>(area.screens.size()), 2);
+        for (const Screen &screen : area.screens) {
+            put(out, screen.theme, 1);
+            out.insert(out.end(), screen.blocks.begin(), screen.blocks.end());
+        }
+    }
+    return out;
+}
+
+template <std::size_t N> void read_array(Reader &reader, std::array<std::uint8_t, N> &out) {
+    const auto source = reader.bytes(N);
+    std::copy(source.begin(), source.end(), out.begin());
+}
+
+bool read_themes(Reader reader, std::vector<Theme> &themes) {
+    const int count = reader.u16();
+    for (int i = 0; i < count && reader.ok(); ++i) {
+        Theme theme;
+        theme.graphics_set = reader.u8();
+        read_array(reader, theme.palette_ids);
+        const int blocks = reader.u16();
+        for (int b = 0; b < blocks && reader.ok(); ++b) {
+            Block block;
+            block.attribute = reader.u8();
+            read_array(reader, block.tiles);
+            theme.blocks.push_back(block);
+        }
+        themes.push_back(std::move(theme));
+    }
+    return reader.finished();
+}
+
+bool read_areas(Reader reader, std::vector<Area> &areas) {
+    const int count = reader.u16();
+    for (int i = 0; i < count && reader.ok(); ++i) {
+        Area area;
+        area.layer = reader.u8();
+        area.index = reader.u8();
+        area.first_screen = reader.u8();
+        const int screens = reader.u16();
+        for (int s = 0; s < screens && reader.ok(); ++s) {
+            Screen screen;
+            screen.theme = reader.u8();
+            read_array(reader, screen.blocks);
+            area.screens.push_back(screen);
+        }
+        if (area.layer >= kLayers || area.screens.empty()) {
+            return false;
+        }
+        areas.push_back(std::move(area));
+    }
+    return reader.finished();
+}
+
+// Every reference between sections must resolve, so that users of a pack need no further checks.
+bool references_are_valid(const AssetPack &pack) {
+    const auto palette_exists = [&pack](std::uint8_t id) {
+        return std::any_of(pack.palettes.begin(), pack.palettes.end(),
+                           [id](const Palette &palette) { return palette.id == id; });
+    };
+    for (const Theme &theme : pack.themes) {
+        if (theme.graphics_set >= pack.graphics_sets.size() ||
+            !std::all_of(theme.palette_ids.begin(), theme.palette_ids.end(), palette_exists)) {
+            return false;
+        }
+    }
+    for (const Area &area : pack.areas) {
+        for (const Screen &screen : area.screens) {
+            if (screen.theme >= pack.themes.size()) {
+                return false;
+            }
+            const std::size_t blocks = pack.themes[screen.theme].blocks.size();
+            if (!std::all_of(screen.blocks.begin(), screen.blocks.end(),
+                             [blocks](std::uint8_t id) { return id < blocks; })) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool read_graphics(Reader reader, std::vector<GraphicsSet> &sets) {
     const int set_count = reader.u16();
     for (int s = 0; s < set_count && reader.ok(); ++s) {
@@ -146,9 +251,11 @@ LoadResult reject(std::string message) {
 } // namespace
 
 std::vector<std::uint8_t> serialize(const AssetPack &pack) {
-    const std::array<std::pair<std::string_view, Bytes>, 2> sections{{
+    const std::array<std::pair<std::string_view, Bytes>, 4> sections{{
         {kGraphicsTag, write_graphics(pack.graphics_sets)},
         {kPaletteTag, write_palettes(pack.palettes)},
+        {kThemeTag, write_themes(pack.themes)},
+        {kAreaTag, write_areas(pack.areas)},
     }};
     Bytes out;
     put_text(out, kMagic);
@@ -182,6 +289,8 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
 
     bool has_graphics = false;
     bool has_palettes = false;
+    bool has_themes = false;
+    bool has_areas = false;
     const std::uint32_t section_count = header.number(4);
     for (std::uint32_t i = 0; i < section_count && header.ok(); ++i) {
         const auto tag = header.bytes(4);
@@ -196,9 +305,14 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
             has_graphics = read_graphics(body, pack.graphics_sets);
         } else if (name == kPaletteTag && !has_palettes) {
             has_palettes = read_palettes(body, pack.palettes);
+        } else if (name == kThemeTag && !has_themes) {
+            has_themes = read_themes(body, pack.themes);
+        } else if (name == kAreaTag && !has_areas) {
+            has_areas = read_areas(body, pack.areas);
         }
     }
-    if (!header.ok() || !has_graphics || !has_palettes) {
+    if (!header.ok() || !has_graphics || !has_palettes || !has_themes || !has_areas ||
+        !references_are_valid(pack)) {
         return reject("corrupted asset pack");
     }
     return {std::move(pack), {}};

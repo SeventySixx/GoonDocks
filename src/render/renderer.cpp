@@ -1,6 +1,9 @@
 #include "render/renderer.hpp"
 
 #include "core/screen.hpp"
+#include "render/nes_palette.hpp"
+
+#include <vector>
 
 namespace gd {
 
@@ -22,6 +25,20 @@ Renderer::Renderer(int window_scale, PixelAspect aspect) : aspect_(aspect) {
     if (canvas_) {
         SDL_SetTextureScaleMode(canvas_.get(), SDL_SCALEMODE_NEAREST);
     }
+}
+
+void Renderer::draw_image(const IndexedImage &image) {
+    if (!image_) {
+        image_.reset(SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_XRGB8888,
+                                       SDL_TEXTUREACCESS_STREAMING, kScreenWidth, kScreenHeight));
+    }
+    std::vector<std::uint32_t> pixels(image.size());
+    for (std::size_t i = 0; i < image.size(); ++i) {
+        pixels[i] = kNesPalette[image[i] % kNesPalette.size()];
+    }
+    SDL_UpdateTexture(image_.get(), nullptr, pixels.data(),
+                      kScreenWidth * static_cast<int>(sizeof(std::uint32_t)));
+    SDL_RenderTexture(renderer_.get(), image_.get(), nullptr, nullptr);
 }
 
 void Renderer::begin_frame(Color clear) {

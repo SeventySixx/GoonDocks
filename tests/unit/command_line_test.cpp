@@ -24,8 +24,19 @@ TEST_CASE("command line reads all options") {
     CHECK(result.options->screenshot_path == "out.bmp");
 }
 
+TEST_CASE("command line selects a room") {
+    const auto result = parse({"--assets", "dir", "--area", "2:10", "--screen", "0"});
+    REQUIRE(result.options);
+    CHECK(result.options->assets_directory == "dir");
+    CHECK(result.options->layer == 2);
+    CHECK(result.options->area == 10);
+    CHECK(result.options->screen == 0);
+}
+
 TEST_CASE("command line rejects bad input") {
     CHECK_FALSE(parse({"--unknown"}).options);
+    CHECK_FALSE(parse({"--area", "1"}).options);
+    CHECK_FALSE(parse({"--screen", "-1"}).options);
     CHECK_FALSE(parse({"--scale"}).options);
     CHECK_FALSE(parse({"--scale", "0"}).options);
     CHECK_FALSE(parse({"--scale", "99"}).options);

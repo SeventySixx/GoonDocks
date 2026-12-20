@@ -1,3 +1,5 @@
+#include "app/asset_loader.hpp"
+#include "app/room_viewer.hpp"
 #include "config/command_line.hpp"
 #include "core/fixed_timestep.hpp"
 #include "core/screen.hpp"
@@ -10,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -47,7 +50,8 @@ gd::InputFrame read_input(const Gamepads &gamepads) {
     return frame;
 }
 
-// Milestone 0 placeholder: a border marking the logical screen and one box per button.
+// Shown when no assets have been imported: a border marking the logical screen and one box per
+// button.
 void draw_test_screen(gd::Renderer &renderer, gd::InputFrame input) {
     constexpr gd::Color kBorder{200, 200, 200};
     constexpr gd::Color kIdle{60, 60, 80};
@@ -80,7 +84,9 @@ int main(int argc, char *argv[]) {
     }
     const gd::LaunchOptions &options = *parsed.options;
 
-    const gd::SdlSession sdl(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
+    // A frame-limited run must be reproducible, so it never reads the input devices.
+    const bool live_input = !options.frame_limit;
+    const gd::SdlSession sdl(SDL_INIT_VIDEO | (live_input ? SDL_INIT_GAMEPAD : 0));
     if (!sdl.ok()) {
         std::fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
         return 1;
@@ -89,6 +95,24 @@ int main(int argc, char *argv[]) {
     if (!renderer.ok()) {
         std::fprintf(stderr, "Renderer creation failed: %s\n", SDL_GetError());
         return 1;
+    }
+
+    const gd::LoadedAssets assets = gd::load_assets(options.assets_directory);
+    if (!assets.error.empty()) {
+        std::fprintf(stderr, "%s\n", assets.error.c_str());
+        // Without an explicit directory, a missing pack only disables the room viewer.
+        if (assets.found || !options.assets_directory.empty()) {
+            return 1;
+        }
+    }
+    std::optional<gd::RoomViewer> viewer;
+    if (assets.pack) {
+        viewer.emplace(*assets.pack);
+        if (!viewer->select(options.layer, options.area, options.screen)) {
+            std::fprintf(stderr, "no such room: area %d:%d screen %d\n", options.layer,
+                         options.area, options.screen);
+            return 2;
+        }
     }
 
     Gamepads gamepads;
@@ -105,12 +129,21 @@ int main(int argc, char *argv[]) {
         previous = now;
 
         for (int i = 0; i < steps; ++i) {
-            input = read_input(gamepads);
+            if (live_input) {
+                input = read_input(gamepads);
+            }
+            if (viewer) {
+                viewer->step(input);
+            }
             ++simulated_steps;
         }
 
         renderer.begin_frame({16, 16, 32});
-        draw_test_screen(renderer, input);
+        if (viewer) {
+            renderer.draw_image(viewer->image());
+        } else {
+            draw_test_screen(renderer, input);
+        }
 
         const bool last_frame = options.frame_limit && simulated_steps >= *options.frame_limit;
         if (last_frame && !options.screenshot_path.empty() &&

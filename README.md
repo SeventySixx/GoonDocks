@@ -18,13 +18,15 @@ or Nintendo.
     ctest --preset windows-debug
 
 ## Import your ROM
-    build/windows-debug/importer/goondocks-import "Goonies II, The (USA).nes" [--output DIR]
+    build/windows-debug/bin/goondocks-import "Goonies II, The (USA).nes" [--output DIR]
 
 Only the USA release is supported. Without `--output` the assets are written next to the importer,
 or to your user data directory if that folder is read-only.
 
 ## Run
-    build/windows-debug/src/goondocks [--scale N] [--ntsc-aspect]
+    build/windows-debug/bin/goondocks [--area LAYER:AREA] [--screen N] [--scale N] [--ntsc-aspect]
+                                      [--assets DIR]
 
-The current build shows a test screen that lights one box per NES button.
+The current build is a room viewer (background only, no characters yet): Left/Right change screen,
+Up/Down change area. Without imported assets it shows a test screen with one box per NES button.
 Keyboard: arrows, X = A, Z = B, Enter = Start, Right Shift = Select. Gamepads work too.

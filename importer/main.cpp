@@ -118,8 +118,8 @@ int main(int argc, char *argv[]) {
     if (!write_file(target, gd::assets::serialize(*converted.pack))) {
         return fail("cannot write " + to_utf8(target));
     }
-    std::printf("Imported %zu graphics sets and %zu palettes into %s\n",
+    std::printf("Imported %zu graphics sets, %zu palettes and %zu areas into %s\n",
                 converted.pack->graphics_sets.size(), converted.pack->palettes.size(),
-                to_utf8(target).c_str());
+                converted.pack->areas.size(), to_utf8(target).c_str());
     return 0;
 }

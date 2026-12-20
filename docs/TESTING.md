@@ -4,6 +4,7 @@
 `ctest --preset local` (Windows) or `--preset linux-debug` (WSL):
 - `unit`: doctest suite in `tests/unit`;
 - `smoke`: starts the real executable with SDL's dummy video driver and renders 3 frames;
+- `smoke_room`: draws an imported room (needs `import_rom`);
 - `import_rom`: imports the real ROM; registered only if `GD_TEST_ROM` exists (default
   `../resources/`). Unit tests use synthetic data only.
 
@@ -12,7 +13,7 @@ there is game behaviour to protect. Tests needing ROM data must skip when it is 
 
 ## Useful switches
 `goondocks --frames N --screenshot out.bmp` renders N deterministic steps and saves the 256x240
-frame. Set `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software` to run without a window.
+frame, ignoring keyboard and gamepads. Set `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software` to run without a window.
 
 ## Observing the original (`tools/emu/run_mesen.py`)
 Runs Mesen 2 headless (`winget install SourMesen.Mesen2`; override with `MESEN_EXE`), a few
@@ -51,6 +52,19 @@ Partial map: datacrystal.tcrf.net/wiki/The_Goonies_II/RAM_map
 and composes its tiles to compare with emulator CHR-RAM. To check a set whose area you cannot
 reach, write `FORCE_SET = n` to a file in `local/` and pass it, `probes/force_set.lua` and
 `probes/gfx_uploads.lua` (in this order) as `--probe`. Last full run (2026-12-20): sets 0-19 exact.
+
+### Verifying rooms
+Run all three after changing room decoding or drawing (last full run 2026-12-20, all passing):
+
+    python tools/analysis/rooms.py ROM --pack build/local/tests/imported/goondocks.assets
+    python tools/analysis/verify_areas.py ROM      # ~6 min; --reuse to only compare again
+    python tools/analysis/compare_rooms.py build/local/bin/goondocks.exe build/local/tests/imported
+
+The first compares all 177 screens with a Python decoding; the second forces the original into each
+of the 38 areas and compares nametable, graphics set and palette; the third compares the pixels our
+program draws with those screenshots (expect at least 95%: sprites are not drawn yet).
+Probes `force_area.lua` (define `FORCE_LAYER`, `FORCE_AREA` in a file passed before it) and
+`nametable.lua` can be used on their own.
 
 ## Fidelity method (from M3)
 Same input script on the original and on the engine, then compare per-frame values.

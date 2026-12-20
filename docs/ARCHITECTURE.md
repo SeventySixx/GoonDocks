@@ -8,11 +8,14 @@
     config     launch options (later: settings file)
     audio      (M7) consumes sound events
     save       (M8) save files
-    game       (M3+) simulation: level, entities, collision, animation, rules
+    game       level queries (tiles, palettes, graphics composition); M3+: entities, collision, rules
     assets     internal resource format: serialization and validation
     core       screen constants, InputFrame, fixed timestep, viewport (later: fixed-point, RNG)
     platform   RAII wrappers for SDL
     importer   separate executable `goondocks-import` (top-level directory): ROM -> asset pack
+
+`render` draws a room as NES colour indices (`room_image`, no SDL, testable) and presents it
+through the RGB table in `nes_palette.hpp`. `app/room_viewer` browses the rooms.
 
 `app` may use every module. `render`, `audio`, `input`, `config`, `save` may use `game` (read-only),
 `assets` and `core`. `game` uses `assets` and `core` only, never SDL. Modules marked (Mn) do not
@@ -21,7 +24,8 @@ exist yet: create them with their milestone.
 ## Main loop
 Fixed timestep at the NTSC rate (`core/fixed_timestep`). Each step consumes one `InputFrame`;
 rendering happens once per loop iteration and never changes game state. With `--frames N` the loop
-runs exactly one step per iteration, independent of wall-clock time.
+runs exactly one step per iteration, independent of wall-clock time, and never reads the input
+devices.
 
 ## Game boundary (planned)
 `step(InputFrame)` in; read-only state and a list of events (sounds, ...) out. Entities are explicit
@@ -32,5 +36,5 @@ The runtime reads only the versioned pack written by the importer, never the ROM
 validates the container, identifies the game by the hash of its program data, converts, and writes
 through a temporary file. Its conversion code (`gd_import`) depends on `assets` only; the
 executable also uses `config` for the output location and SDL for system paths.
-The game does not load the pack yet (M2): it must look in the override, then next to the
-executable, then in the user data directory.
+The game looks in `--assets`, else next to the executable, then in the user data directory.
+The loader checks every cross-reference, so the rest of the program trusts a loaded pack.
