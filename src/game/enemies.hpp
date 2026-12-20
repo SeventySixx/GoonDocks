@@ -4,6 +4,7 @@
 #include "game/objects.hpp"
 
 #include <cstddef>
+#include <optional>
 
 namespace gd::game {
 
@@ -22,6 +23,7 @@ struct Surroundings {
 [[nodiscard]] bool has_behaviour(ObjectType type);
 
 // One frame of an enemy's own behaviour: before it is scrolled with the camera.
-void step_enemy(Object &enemy, const Surroundings &world);
+// It may make another object, such as a shot.
+[[nodiscard]] std::optional<Object> step_enemy(Object &enemy, const Surroundings &world);
 
 } // namespace gd::game

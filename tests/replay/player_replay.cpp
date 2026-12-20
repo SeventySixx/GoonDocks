@@ -185,6 +185,8 @@ void load_enemies(Objects &objects, const Row &row) {
         };
         const long x = at("x");
         const int type = at("type") & 0x7F;
+        // A stunned enemy keeps the frames it has left where its fraction of a row would be.
+        const bool stunned = (at("type") & 0x80) != 0;
         objects.slots[i] =
             Object{.type = static_cast<ObjectType>(type),
                    .state = static_cast<std::uint8_t>(at("state")),
@@ -197,10 +199,12 @@ void load_enemies(Objects &objects, const Row &row) {
                    .hidden = (at("flags") & 0x80) != 0,
                    .flags = static_cast<std::uint8_t>(at("kind")),
                    .hit_points = at("hp"),
-                   .y_fraction = at("yfrac"),
+                   .y_fraction = stunned ? 0 : at("yfrac"),
                    .gravity = at("gravity"),
                    .fall_limit = at("limit"),
                    .aux = at("aux"),
+                   .shot = at("shot"),
+                   .stun = stunned ? at("yfrac") : 0,
                    .delay = static_cast<std::int8_t>(at("delay")),
                    .animation = {.id = static_cast<gd::game::AnimationId>(at("anim")),
                                  .pose = at("apose"),

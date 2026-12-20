@@ -323,8 +323,8 @@ bool read_enemy_kinds(std::span<const std::uint8_t> data, assets::AssetPack &pac
         for (std::size_t other = 1; other <= assets::kLastEnemyType; ++other) {
             const std::uint16_t start =
                 bank_word(prg, kEnemyBank, kEnemyAnimationTable + 2 * other, ok);
-            if (start > list && start - list < length) {
-                length = start - list;
+            if (start > list && static_cast<std::size_t>(start - list) < length) {
+                length = static_cast<std::size_t>(start - list);
             }
         }
         for (std::size_t at = 0; at < length; ++at) {

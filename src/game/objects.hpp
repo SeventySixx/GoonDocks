@@ -49,7 +49,8 @@ struct Object {
     int y_fraction = 0;  // Of the row, 0-255.
     int gravity = 0;     // Added to the vertical speed each frame.
     int fall_limit = 0;  // The most it can fall, in rows: the fraction is `timer`.
-    int aux = 0;         // What a behaviour keeps for itself.
+    int aux = 0;         // What a behaviour keeps for itself,
+    int shot = 0;        // and another thing.
     int stun = 0;        // Frames left of the flash of an enemy that was hit.
     int blink = 0;       // Changes the colours of its sprite.
     bool struck = false; // The yo-yo is still on it since it last hurt.

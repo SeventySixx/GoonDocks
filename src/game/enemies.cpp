@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 
 // Behaviours of the enemies, a port of the original's; the numbers of its routines are given
 // for the one who needs to compare (all in PRG bank 0). Positions and speeds are 8.8.
@@ -18,7 +19,8 @@ constexpr int kJumpGravity = 0x20; // Type 1 jumps.
 constexpr int kJumpSpeed = -0x300;
 constexpr int kJumpFallLimit = 3;
 constexpr int kLandedFrames = 0x20;
-constexpr int kFloorStep = 3;            // How far ahead of itself an enemy looks for ground.
+constexpr int kFloorStep = 3; // How far ahead of itself an enemy looks for ground.
+constexpr int kCharger = 4;
 constexpr int kBounceType = 0x0C;        // The only type that bounces off a ceiling.
 constexpr int kWalkerFallGravity = 0x28; // Type 4 falls,
 constexpr int kWalkerFallLimit = 3;
@@ -40,6 +42,20 @@ constexpr int kDiveBottom = 0xD8;
 constexpr int kDiveStep = 4; // Distance, in bits, for one of its speeds.
 constexpr int kLeftThird = 0x40;
 constexpr int kRightThird = 0xC0;
+
+constexpr int kShotType = 0x30; // Type 6 shoots,
+constexpr int kShotFrames = 0x60;
+constexpr int kShotRows = 0x20; // at a player this near in rows
+constexpr int kShotNear = 0x20; // and between these columns away,
+constexpr int kShotFar = 0x40;
+constexpr int kShotFirst = 8;    // after this many frames of it,
+constexpr int kShotAim = 0x30;   // aims for this long,
+constexpr int kShotFire = 0x10;  // fires when this is left,
+constexpr int kShotPause = 0x40; // and waits at least this long.
+constexpr int kPatrolMax = 0x18;
+constexpr int kChaseStart = 0x10; // Type 19 goes for a player this near in rows,
+constexpr int kChaseStop = 0x40;  // until he is this far.
+constexpr int kChaseWait = 8;
 
 // What a cell is, in the original's numbers.
 enum Cell : int { kEmpty, kLadder, kSolid, kAlternate };
@@ -266,8 +282,10 @@ void jumper(Object &enemy, const Surroundings &world) {
 }
 
 // 92AD: how long before a walker turns round.
-void set_walk_timer(Object &enemy, const Surroundings &world) {
-    enemy.timer = 0;
+void set_walk_timer(Object &enemy, const Surroundings &world, bool charger) {
+    if (charger) {
+        enemy.timer = 0;
+    }
     int frames = world.clock.random >> 1;
     if (frames < kTurnShort) {
         frames = ((frames + world.clock.random) & 0xFF) | kTurnShort;
@@ -316,73 +334,94 @@ void charge(Object &enemy, const Surroundings &world) {
     enemy.timer = kChargeFrames;
 }
 
-// 9264: walks to and fro, and charges.
-void walk(Object &enemy, const Surroundings &world) {
-    const int before = enemy.x;
-    move_x(enemy);
-    charge(enemy, world);
-    bool turn = false;
-    if ((world.clock.frame & 1) == 0) {
-        if (count_down(enemy.aux)) {
-            turn = true;
-        } else if (((world.slot ^ static_cast<std::size_t>(world.clock.frame)) & 1) == 0) {
-            return;
-        }
-    }
+// 916B and 927F: looks for a wall or an edge and turns, runs or falls. `before` is where it stood
+// before it moved.
+void look_and_turn(Object &enemy, const Surroundings &world, int before, bool turn, bool charger) {
     if (!turn) {
         const Probe probe = look_ahead(enemy, world);
         if (!probe.no_ground_ahead && !probe.wall) {
             return;
         }
-        if (probe.no_ground_ahead) {
+        if (probe.no_ground_ahead || !charger) {
             const assets::EnemyKind &kind = kind_of(enemy, world);
             const bool left_open = lets_through(cell_at(enemy, world, -kind.reach.x, kind.reach.y));
             const bool right_open = lets_through(cell_at(enemy, world, kind.reach.x, kind.reach.y));
-            if (!left_open) {
-                enemy.x = before;
-                go(enemy, world, false);
-            } else if (right_open) {
+            if (left_open && right_open) {
                 enemy.state = 4; // No ground anywhere around: it falls.
                 enemy.speed_x = 0;
                 return;
-            } else {
-                enemy.x = before;
-                go(enemy, world, true);
             }
-            set_walk_timer(enemy, world);
-            return;
+            // A charger runs from an edge; the other turns round at a wall or an edge.
+            if (charger) {
+                enemy.x = before;
+                go(enemy, world, left_open);
+                set_walk_timer(enemy, world, charger);
+                return;
+            }
         }
     }
     enemy.x = before;
     turn_round(enemy, world);
-    set_walk_timer(enemy, world);
+    set_walk_timer(enemy, world, charger);
 }
 
-// Type 4: walks about, charges at the player and falls off edges.
+// 9264 and 915A: walks to and fro; a charger also charges at the player.
+void walk(Object &enemy, const Surroundings &world, bool charger) {
+    const int before = enemy.x;
+    move_x(enemy);
+    if (charger) {
+        charge(enemy, world);
+    }
+    bool turn = false;
+    if ((world.clock.frame & 1) == 0) {
+        if (count_down(enemy.aux)) {
+            turn = true;
+        } else if (charger &&
+                   ((world.slot ^ static_cast<std::size_t>(world.clock.frame)) & 1) == 0) {
+            return; // A charger looks around on alternate frames.
+        }
+    }
+    look_and_turn(enemy, world, before, turn, charger);
+}
+
+// 9193: a fall begins.
+void begin_fall(Object &enemy) {
+    enemy.speed_y = 0;
+    enemy.timer = 0;
+    enemy.gravity = kWalkerFallGravity;
+    enemy.fall_limit = kWalkerFallLimit;
+    next_state(enemy);
+}
+
+// 923C: after a landing, it stands for a while.
+void wait_to_stand(Object &enemy) {
+    if (count_down(enemy.timer)) {
+        enemy.state = 2;
+    }
+}
+
+// Types 4, 33 and 34: walk about and fall off edges; type 4 also charges at the player.
 void walker(Object &enemy, const Surroundings &world) {
     switch (enemy.state) {
     case 2:
         animate(enemy, world, 0);
+        if (static_cast<int>(enemy.type) != kCharger) {
+            enemy.aux = world.clock.frame & 0x7F;
+        }
         go_towards_player(enemy, world);
         next_state(enemy);
         break;
     case 3:
-        walk(enemy, world);
+        walk(enemy, world, static_cast<int>(enemy.type) == kCharger);
         break;
     case 4:
-        enemy.speed_y = 0;
-        enemy.timer = 0;
-        enemy.gravity = kWalkerFallGravity;
-        enemy.fall_limit = kWalkerFallLimit;
-        next_state(enemy);
+        begin_fall(enemy);
         break;
     case 5:
         fall(enemy, world);
         break;
     default:
-        if (count_down(enemy.timer)) {
-            enemy.state = 2;
-        }
+        wait_to_stand(enemy);
         break;
     }
 }
@@ -471,31 +510,213 @@ void bat(Object &enemy, const Surroundings &world) {
     }
 }
 
+// How far from the player, in rows, without looking at what is above or below.
+[[nodiscard]] int rows_from_player(const Object &enemy, const Surroundings &world) {
+    return std::abs(world.player_y - enemy.y);
+}
+
+[[nodiscard]] int columns_from_player(const Object &enemy, const Surroundings &world) {
+    return std::abs(player_column(world) - byte_column(enemy));
+}
+
+// 0:866F and 0:963F: a shot, which flies in the way the enemy looks.
+[[nodiscard]] Object make_shot(const Object &enemy, const Surroundings &world) {
+    const assets::EnemyKind &kind = world.pack.enemies[kShotType];
+    Object shot;
+    shot.type = static_cast<ObjectType>(kShotType);
+    shot.state = 2; // Nothing of the states of the others.
+    shot.flags = kind.flags;
+    shot.hit_points = kind.hit_points;
+    shot.aux = kShotFrames;
+    shot.x = enemy.x;
+    shot.y = enemy.y;
+    shot.direction = enemy.direction;
+    start_animation(shot.animation, static_cast<AnimationId>(kind.animations.front()));
+    go(shot, world, enemy.direction == 0);
+    return shot;
+}
+
+// 9626: a shot flies and goes out.
+void shot_flight(Object &shot, const Surroundings &world) {
+    if (outside(shot)) {
+        shot.type = ObjectType::Removed;
+        return;
+    }
+    move_x(shot);
+    if ((world.clock.frame & 1) != 0 && count_down(shot.aux)) {
+        shot.type = ObjectType::Removed;
+    }
+}
+
+// 9581: walks about and, when the player is near, a shooter draws near.
+void patrol(Object &enemy, const Surroundings &world) {
+    const int before = enemy.x;
+    move_x(enemy);
+    if (enemy.aux >= kPatrolMax + 4) {
+        enemy.aux = kPatrolMax;
+    }
+    bool turn_now = false;
+    if ((world.clock.frame & 1) == 0 && count_down(enemy.aux)) {
+        go_towards_player(enemy, world);
+        set_walk_timer(enemy, world, false);
+        turn_now = true;
+    }
+    if (!turn_now) {
+        look_and_turn(enemy, world, before, false, false);
+    }
+    // Type 6 only: lines up a shot.
+    if (enemy.state != 3 || outside(enemy) || rows_from_player(enemy, world) >= kShotRows) {
+        return;
+    }
+    const int columns = columns_from_player(enemy, world);
+    if (columns >= kShotFar || columns < kShotNear || !count_down(enemy.shot)) {
+        return;
+    }
+    animate(enemy, world, 1);
+    enemy.shot = kShotAim;
+    enemy.state = 7;
+}
+
+// 95E6: a shooter aims and fires, then goes back to walking.
+std::optional<Object> shoot(Object &enemy, const Surroundings &world) {
+    go_towards_player(enemy, world);
+    if (count_down(enemy.shot)) {
+        const int random = world.clock.random;
+        enemy.shot = random < kShotPause ? random + kShotAim : random;
+        enemy.state = 3;
+        animate(enemy, world, 0);
+        return std::nullopt;
+    }
+    if (enemy.shot == kShotFire && !outside(enemy)) {
+        return make_shot(enemy, world);
+    }
+    return std::nullopt;
+}
+
+// Type 6: a walker that shoots.
+std::optional<Object> shooter(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 2:
+        enemy.shot = kShotFirst;
+        animate(enemy, world, 0);
+        enemy.aux = world.clock.frame & 0x7F;
+        go_towards_player(enemy, world);
+        next_state(enemy);
+        break;
+    case 3:
+        patrol(enemy, world);
+        break;
+    case 7:
+        return shoot(enemy, world);
+    case 4:
+        begin_fall(enemy);
+        break;
+    case 5:
+        fall(enemy, world);
+        break;
+    default:
+        wait_to_stand(enemy);
+        break;
+    }
+    return std::nullopt;
+}
+
+// A9AA: type 19 begins without a puff.
+void start_chaser(Object &enemy, const Surroundings &world) {
+    const assets::EnemyKind &kind = kind_of(enemy, world);
+    enemy.flags = kind.flags;
+    enemy.hit_points = kind.hit_points;
+    animate(enemy, world, 0);
+    enemy.aux = world.clock.random & 0x7F;
+    go_towards_player(enemy, world);
+    next_state(enemy);
+}
+
+// Type 19: a walker that, near the player's height, goes for him.
+void chaser(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+    case 2:
+        start_chaser(enemy, world);
+        break;
+    case 1:
+        next_state(enemy);
+        break;
+    case 3:
+        walk(enemy, world, false);
+        if (enemy.state != 3 || rows_from_player(enemy, world) < kChaseStart) {
+            enemy.aux = kChaseWait;
+            next_state(enemy);
+        }
+        break;
+    case 4:
+        if (rows_from_player(enemy, world) >= kChaseStop) {
+            enemy.state = 3;
+        } else {
+            patrol(enemy, world);
+        }
+        break;
+    case 5:
+        begin_fall(enemy);
+        break;
+    case 6:
+        fall(enemy, world);
+        break;
+    default:
+        wait_to_stand(enemy);
+        break;
+    }
+}
+
 } // namespace
 
 bool has_behaviour(ObjectType type) {
-    const int number = static_cast<int>(type);
-    return number == 1 || number == 4 || number == 5;
+    switch (static_cast<int>(type)) {
+    case 1:
+    case 4:
+    case 5:
+    case 6:
+    case 0x13:
+    case 0x21:
+    case 0x22:
+    case kShotType:
+        return true;
+    default:
+        return false;
+    }
 }
 
-void step_enemy(Object &enemy, const Surroundings &world) {
-    if (enemy.state < 2) {
+std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
+    const int type = static_cast<int>(enemy.type);
+    // Most begin with a puff of smoke.
+    if (enemy.state < 2 && type != 0x13 && type != kShotType) {
         appear(enemy, world);
-        return;
+        return std::nullopt;
     }
-    switch (static_cast<int>(enemy.type)) {
+    switch (type) {
     case 1:
         jumper(enemy, world);
         break;
     case 4:
+    case 0x21:
+    case 0x22:
         walker(enemy, world);
         break;
     case 5:
         bat(enemy, world);
         break;
+    case 6:
+        return shooter(enemy, world);
+    case 0x13:
+        chaser(enemy, world);
+        break;
+    case kShotType:
+        shot_flight(enemy, world);
+        break;
     default:
         break;
     }
+    return std::nullopt;
 }
 
 } // namespace gd::game

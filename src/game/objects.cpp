@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 
 namespace gd::game {
 namespace {
@@ -173,8 +174,11 @@ void scroll(Object &object, int shift) {
     }
 }
 
-void update(Object &object, std::size_t slot, const assets::AssetPack &pack,
-            const assets::Area &area, int camera, int shift, Clock clock, Point player) {
+// Updates one slot; an enemy may make another object, which is returned.
+std::optional<Object> update(Object &object, std::size_t slot, const assets::AssetPack &pack,
+                             const assets::Area &area, int camera, int shift, Clock clock,
+                             Point player) {
+    std::optional<Object> made;
     if (object.cooldown > 0) {
         --object.cooldown;
     }
@@ -190,9 +194,9 @@ void update(Object &object, std::size_t slot, const assets::AssetPack &pack,
         break;
     case ObjectType::Removed:
         free_slot(object, return_delay(clock));
-        return;
+        return made;
     case ObjectType::None:
-        return;
+        return made;
     case ObjectType::Dying:
         if (object.state == 0) {
             start_animation(object.animation, AnimationId::Dying);
@@ -210,7 +214,8 @@ void update(Object &object, std::size_t slot, const assets::AssetPack &pack,
             object.blink = --object.stun == 0 ? 0 : ((object.stun + 1) >> 2) & 3;
             object.y_fraction = object.stun == 0 ? 0 : object.y_fraction;
         } else if (has_behaviour(object.type)) {
-            step_enemy(object, {slot, pack, area, camera / kSubpixels, player.x, player.y, clock});
+            made = step_enemy(object,
+                              {slot, pack, area, camera / kSubpixels, player.x, player.y, clock});
         }
         break;
     }
@@ -218,9 +223,10 @@ void update(Object &object, std::size_t slot, const assets::AssetPack &pack,
     scroll(object, shift);
     if (burster && object.type == ObjectType::Removed) {
         free_slot(object, 4 + (clock.random & 7));
-        return;
+        return made;
     }
     advance_animation(object.animation, pack);
+    return made;
 }
 
 // Puts a record of the list in a free slot, unless it is in one already.
@@ -409,6 +415,16 @@ void look_for_intruders(Objects &objects, const assets::AssetPack &pack, const a
     }
 }
 
+// What an enemy makes goes to the last free one of the slots of intruders.
+void place_made(Objects &objects, const Object &made) {
+    for (std::size_t slot = kSlots; slot-- > kFirstIntruderSlot;) {
+        if (objects.slots[slot].type == ObjectType::None) {
+            objects.slots[slot] = made;
+            return;
+        }
+    }
+}
+
 } // namespace
 
 Objects load_objects(const assets::Area &area, int camera, Clock clock, const Objects &before) {
@@ -457,8 +473,10 @@ void step_objects(Objects &objects, const assets::AssetPack &pack, const assets:
     }
     look_for_intruders(objects, pack, area, camera, shift);
     for (std::size_t slot = 0; slot < objects.slots.size(); ++slot) {
-        update(objects.slots[slot], slot, pack, area, camera, shift, clock,
-               {viewer.x / kSubpixels, viewer.y / kSubpixels});
+        if (const auto made = update(objects.slots[slot], slot, pack, area, camera, shift, clock,
+                                     {viewer.x / kSubpixels, viewer.y / kSubpixels})) {
+            place_made(objects, *made);
+        }
     }
     objects.camera = column;
     objects.scroll = camera;
