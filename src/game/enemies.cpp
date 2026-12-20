@@ -56,6 +56,9 @@ constexpr int kPatrolMax = 0x18;
 constexpr int kChaseStart = 0x10; // Type 19 goes for a player this near in rows,
 constexpr int kChaseStop = 0x40;  // until he is this far.
 constexpr int kChaseWait = 8;
+constexpr int kHomeWait = 0x20;    // Types 15 and 30 stand this long,
+constexpr int kHomeWaitMin = 0x10; // at least this long after the first time,
+constexpr int kHomeRange = 6;      // and walk back to within this many steps of home.
 
 // What a cell is, in the original's numbers.
 enum Cell : int { kEmpty, kLadder, kSolid, kAlternate };
@@ -621,11 +624,16 @@ std::optional<Object> shooter(Object &enemy, const Surroundings &world) {
     return std::nullopt;
 }
 
-// A9AA: type 19 begins without a puff.
-void start_chaser(Object &enemy, const Surroundings &world) {
+// 8680: what its kind gives it.
+void start_chaser_flags(Object &enemy, const Surroundings &world) {
     const assets::EnemyKind &kind = kind_of(enemy, world);
     enemy.flags = kind.flags;
     enemy.hit_points = kind.hit_points;
+}
+
+// A9AA: type 19 begins without a puff.
+void start_chaser(Object &enemy, const Surroundings &world) {
+    start_chaser_flags(enemy, world);
     animate(enemy, world, 0);
     enemy.aux = world.clock.random & 0x7F;
     go_towards_player(enemy, world);
@@ -668,6 +676,130 @@ void chaser(Object &enemy, const Surroundings &world) {
     }
 }
 
+// 0:A55E: where an enemy is in the area, in steps of eight pixels, in a byte.
+[[nodiscard]] int area_column(const Object &enemy, const Surroundings &world) {
+    int camera = (world.camera >> 3) & 0xFF;
+    if (outside(enemy)) {
+        // On the other page, a screen away.
+        camera =
+            byte_column(enemy) < 0x80 ? std::min(camera + 0x20, 0xFF) : std::max(camera - 0x20, 0);
+    }
+    return std::min(camera + (byte_column(enemy) >> 3), 0xFF);
+}
+
+// A594: it looks where it goes,
+void face_movement(Object &enemy) {
+    enemy.direction = enemy.speed_x < 0 ? 1 : 0;
+}
+
+// A5A3: or at the player.
+void face_player(Object &enemy, const Surroundings &world) {
+    if (outside(enemy)) {
+        enemy.direction = byte_column(enemy) < 0x80 ? 1 : 0;
+    } else {
+        enemy.direction = player_column(world) < byte_column(enemy) ? 1 : 0;
+    }
+}
+
+// A3F3: after a wait, it picks a way: back towards its home, or as it feels.
+void homebody_choose(Object &enemy, const Surroundings &world) {
+    if (outside(enemy)) {
+        go(enemy, world, byte_column(enemy) >= 0x80);
+    } else {
+        const int offset = area_column(enemy, world) - enemy.phase;
+        const bool left_of_home = offset < 0;
+        if (std::abs(offset) >= kHomeRange) {
+            go(enemy, world, left_of_home);
+        } else if (byte_column(enemy) < player_column(world)) {
+            go(enemy, world, true);
+        } else {
+            switch (world.clock.random & 3) {
+            case 0:
+                enemy.speed_x = 0;
+                break;
+            case 1:
+                go(enemy, world, false);
+                break;
+            case 2:
+                go(enemy, world, true);
+                break;
+            default:
+                go(enemy, world, !left_of_home);
+                break;
+            }
+        }
+    }
+    face_player(enemy, world);
+    int wait = world.clock.random & 0x3F;
+    if (wait < kHomeWaitMin) {
+        wait += kHomeWaitMin;
+    }
+    enemy.shot = wait;
+}
+
+// A3B1: walks, and turns at walls and edges.
+void homebody_walk(Object &enemy, const Surroundings &world) {
+    if (count_down(enemy.shot)) {
+        homebody_choose(enemy, world);
+        return;
+    }
+    const int before = enemy.x;
+    move_x(enemy);
+    if (((world.slot ^ static_cast<std::size_t>(world.clock.frame)) & 1) == 0) {
+        return;
+    }
+    face_movement(enemy);
+    const Probe probe = look_ahead(enemy, world);
+    face_player(enemy, world);
+    if (!probe.no_ground_ahead && !probe.wall) {
+        return;
+    }
+    face_movement(enemy);
+    const assets::EnemyKind &kind = kind_of(enemy, world);
+    const bool left_open = lets_through(cell_at(enemy, world, -kind.reach.x, kind.reach.y));
+    const bool right_open = lets_through(cell_at(enemy, world, kind.reach.x, kind.reach.y));
+    face_player(enemy, world);
+    if (left_open && right_open) {
+        enemy.speed_x = 0; // No ground anywhere around: it falls.
+        enemy.speed_y = 0;
+        next_state(enemy);
+        return;
+    }
+    enemy.x = before;
+    face_movement(enemy);
+    turn_round(enemy, world);
+    face_player(enemy, world);
+    enemy.shot = kHomeWait;
+}
+
+// A3A1-A46E: types 15 and 30 keep to where they were first (`phase`), as the area scrolls.
+void homebody(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        enemy.phase = area_column(enemy, world);
+        start_chaser_flags(enemy, world);
+        animate(enemy, world, 0);
+        go_towards_player(enemy, world);
+        enemy.speed_x = 0;
+        enemy.speed_y = 0;
+        enemy.state = 3;
+        break;
+    case 3:
+        begin_fall(enemy);
+        break;
+    case 4:
+        fall(enemy, world);
+        break;
+    case 5:
+        enemy.shot = kHomeWait;
+        enemy.state = 2;
+        break;
+    default:
+        homebody_walk(enemy, world);
+        break;
+    }
+}
+
 } // namespace
 
 bool has_behaviour(ObjectType type) {
@@ -676,7 +808,9 @@ bool has_behaviour(ObjectType type) {
     case 4:
     case 5:
     case 6:
+    case 0x0F:
     case 0x13:
+    case 0x1E:
     case 0x21:
     case 0x22:
     case kShotType:
@@ -689,7 +823,7 @@ bool has_behaviour(ObjectType type) {
 std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
     const int type = static_cast<int>(enemy.type);
     // Most begin with a puff of smoke.
-    if (enemy.state < 2 && type != 0x13 && type != kShotType) {
+    if (enemy.state < 2 && type != 0x13 && type != 0x0F && type != 0x1E && type != kShotType) {
         appear(enemy, world);
         return std::nullopt;
     }
@@ -709,6 +843,10 @@ std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
         return shooter(enemy, world);
     case 0x13:
         chaser(enemy, world);
+        break;
+    case 0x0F:
+    case 0x1E:
+        homebody(enemy, world);
         break;
     case kShotType:
         shot_flight(enemy, world);
