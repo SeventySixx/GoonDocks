@@ -11,6 +11,7 @@ constexpr std::string_view kGraphicsTag = "GFXS";
 constexpr std::string_view kPaletteTag = "PALS";
 constexpr std::string_view kThemeTag = "THEM";
 constexpr std::string_view kAreaTag = "AREA";
+constexpr std::string_view kSpriteTag = "SPRT";
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -126,6 +127,65 @@ Bytes write_areas(const std::vector<Area> &areas) {
     return out;
 }
 
+Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animation> &animations) {
+    Bytes out;
+    put(out, static_cast<std::uint32_t>(sprites.size()), 2);
+    for (const Sprite &sprite : sprites) {
+        put(out, sprite.id, 1);
+        put(out, static_cast<std::uint32_t>(sprite.pieces.size()), 1);
+        for (const SpritePiece &piece : sprite.pieces) {
+            put(out, static_cast<std::uint8_t>(piece.x), 1);
+            put(out, static_cast<std::uint8_t>(piece.y), 1);
+            put(out, piece.tile, 2);
+            put(out, piece.attributes, 1);
+        }
+    }
+    put(out, static_cast<std::uint32_t>(animations.size()), 2);
+    for (const Animation &animation : animations) {
+        put(out, animation.id, 1);
+        put(out, animation.duration, 1);
+        put(out, animation.holds ? 1 : 0, 1);
+        put(out, static_cast<std::uint32_t>(animation.sprites.size()), 1);
+        out.insert(out.end(), animation.sprites.begin(), animation.sprites.end());
+    }
+    return out;
+}
+
+bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Animation> &animations) {
+    const int sprite_count = reader.u16();
+    for (int i = 0; i < sprite_count && reader.ok(); ++i) {
+        Sprite sprite;
+        sprite.id = reader.u8();
+        const int pieces = reader.u8();
+        for (int p = 0; p < pieces && reader.ok(); ++p) {
+            SpritePiece piece;
+            piece.x = static_cast<std::int8_t>(reader.u8());
+            piece.y = static_cast<std::int8_t>(reader.u8());
+            piece.tile = reader.u16();
+            piece.attributes = reader.u8();
+            if (piece.tile + 1 >= kTileCount) {
+                return false;
+            }
+            sprite.pieces.push_back(piece);
+        }
+        sprites.push_back(std::move(sprite));
+    }
+    const int animation_count = reader.u16();
+    for (int i = 0; i < animation_count && reader.ok(); ++i) {
+        Animation animation;
+        animation.id = reader.u8();
+        animation.duration = reader.u8();
+        animation.holds = reader.u8() != 0;
+        const auto ids = reader.bytes(reader.u8());
+        animation.sprites.assign(ids.begin(), ids.end());
+        if (animation.sprites.empty()) {
+            return false;
+        }
+        animations.push_back(std::move(animation));
+    }
+    return reader.finished();
+}
+
 template <std::size_t N> void read_array(Reader &reader, std::array<std::uint8_t, N> &out) {
     const auto source = reader.bytes(N);
     std::copy(source.begin(), source.end(), out.begin());
@@ -182,6 +242,14 @@ bool references_are_valid(const AssetPack &pack) {
         if (theme.graphics_set >= pack.graphics_sets.size() ||
             !std::all_of(theme.palette_ids.begin(), theme.palette_ids.end(), palette_exists)) {
             return false;
+        }
+    }
+    for (const Animation &animation : pack.animations) {
+        for (const std::uint8_t id : animation.sprites) {
+            if (std::none_of(pack.sprites.begin(), pack.sprites.end(),
+                             [id](const Sprite &sprite) { return sprite.id == id; })) {
+                return false;
+            }
         }
     }
     for (const Area &area : pack.areas) {
@@ -253,11 +321,12 @@ LoadResult reject(std::string message) {
 } // namespace
 
 std::vector<std::uint8_t> serialize(const AssetPack &pack) {
-    const std::array<std::pair<std::string_view, Bytes>, 4> sections{{
+    const std::array<std::pair<std::string_view, Bytes>, 5> sections{{
         {kGraphicsTag, write_graphics(pack.graphics_sets)},
         {kPaletteTag, write_palettes(pack.palettes)},
         {kThemeTag, write_themes(pack.themes)},
         {kAreaTag, write_areas(pack.areas)},
+        {kSpriteTag, write_sprites(pack.sprites, pack.animations)},
     }};
     Bytes out;
     put_text(out, kMagic);
@@ -293,6 +362,7 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
     bool has_palettes = false;
     bool has_themes = false;
     bool has_areas = false;
+    bool has_sprites = false;
     const std::uint32_t section_count = header.number(4);
     for (std::uint32_t i = 0; i < section_count && header.ok(); ++i) {
         const auto tag = header.bytes(4);
@@ -311,10 +381,12 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
             has_themes = read_themes(body, pack.themes);
         } else if (name == kAreaTag && !has_areas) {
             has_areas = read_areas(body, pack.areas);
+        } else if (name == kSpriteTag && !has_sprites) {
+            has_sprites = read_sprites(body, pack.sprites, pack.animations);
         }
     }
     if (!header.ok() || !has_graphics || !has_palettes || !has_themes || !has_areas ||
-        !references_are_valid(pack)) {
+        !has_sprites || !references_are_valid(pack)) {
         return reject("corrupted asset pack");
     }
     return {std::move(pack), {}};

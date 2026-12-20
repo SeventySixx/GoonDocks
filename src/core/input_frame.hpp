@@ -15,6 +15,13 @@ public:
     constexpr void press(Button button) { bits_ = static_cast<std::uint8_t>(bits_ | mask(button)); }
     [[nodiscard]] constexpr bool held(Button button) const { return (bits_ & mask(button)) != 0; }
 
+    // The buttons held here but not in `other`: with the previous frame, the newly pressed ones.
+    [[nodiscard]] constexpr InputFrame without(InputFrame other) const {
+        InputFrame result;
+        result.bits_ = static_cast<std::uint8_t>(bits_ & ~other.bits_);
+        return result;
+    }
+
     constexpr InputFrame &operator|=(InputFrame other) {
         bits_ = static_cast<std::uint8_t>(bits_ | other.bits_);
         return *this;

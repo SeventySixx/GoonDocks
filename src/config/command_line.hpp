@@ -18,6 +18,7 @@ struct LaunchOptions {
     int layer = 0;                  // Room shown first.
     int area = 0;
     int screen = 0;
+    bool view_only = false; // Browse the rooms instead of playing.
 };
 
 struct ParseResult {

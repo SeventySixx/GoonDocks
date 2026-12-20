@@ -15,7 +15,9 @@
     importer   separate executable `goondocks-import` (top-level directory): ROM -> asset pack
 
 `render` draws a room as NES colour indices (`room_image`, no SDL, testable) and presents it
-through the RGB table in `nes_palette.hpp`. `app/room_viewer` browses the rooms.
+through the RGB table in `nes_palette.hpp`; `play_image` adds scrolling and the player's sprite.
+`app/play_session` runs one area with the player in it; `app/room_viewer` browses the rooms
+(`--view`).
 
 `app` may use every module. `render`, `audio`, `input`, `config`, `save` may use `game` (read-only),
 `assets` and `core`. `game` uses `assets` and `core` only, never SDL. Modules marked (Mn) do not

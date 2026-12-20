@@ -1,5 +1,6 @@
 // Replays traces of the original (tools/emu/probes/player_trace.lua) on the game's player
-// movement and requires camera, position, state and speed in the air to match exactly.
+// movement and requires camera, position, state, speed in the air, sprite and facing to match
+// exactly.
 //
 //   gd_replay ASSET_PACK TRACE.csv...
 //
@@ -143,10 +144,16 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             if (comparable(row) && settled(previous, row)) {
                 area = find_area(pack, row.at("layer"), row.at("area"));
                 if (area != nullptr) {
-                    player = Player{.camera = static_cast<int>(row.at("camera")),
-                                    .x = static_cast<int>(row.at("x")),
-                                    .y = static_cast<int>(row.at("y")),
-                                    .speed_y = signed_speed(row.at("vy"))};
+                    player =
+                        Player{.camera = static_cast<int>(row.at("camera")),
+                               .x = static_cast<int>(row.at("x")),
+                               .y = static_cast<int>(row.at("y")),
+                               .speed_y = signed_speed(row.at("vy")),
+                               .facing_left = row.at("facing") != 0,
+                               // Standing restarts its single pose every frame.
+                               .animation = {.pose = 1,
+                                             .frozen = true,
+                                             .sprite = static_cast<std::uint8_t>(row.at("pose"))}};
                 }
             }
             continue;
@@ -158,14 +165,18 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         // The original keeps the last vertical speed after landing: compare it in the air only.
         if (player->camera != row.at("camera") || player->x != row.at("x") ||
             player->y != row.at("y") || player->state != state_of(row.at("state")) ||
+            player->animation.sprite != row.at("pose") ||
+            player->facing_left != (row.at("facing") != 0) ||
             (airborne && player->speed_y != signed_speed(row.at("vy")))) {
-            std::fprintf(stderr,
-                         "%s: diverges at frame %ld (area %ld:%ld)\n"
-                         "  ours:     camera %d x %d y %d speed_y %d\n"
-                         "  original: camera %ld x %ld y %ld speed_y %d state %ld\n",
-                         path, row.at("frame"), row.at("layer"), row.at("area"), player->camera,
-                         player->x, player->y, player->speed_y, row.at("camera"), row.at("x"),
-                         row.at("y"), signed_speed(row.at("vy")), row.at("state"));
+            std::fprintf(
+                stderr,
+                "%s: diverges at frame %ld (area %ld:%ld)\n"
+                "  ours:     camera %d x %d y %d speed_y %d sprite %d left %d\n"
+                "  original: camera %ld x %ld y %ld speed_y %d sprite %ld left %ld state %ld\n",
+                path, row.at("frame"), row.at("layer"), row.at("area"), player->camera, player->x,
+                player->y, player->speed_y, player->animation.sprite, player->facing_left,
+                row.at("camera"), row.at("x"), row.at("y"), signed_speed(row.at("vy")),
+                row.at("pose"), row.at("facing"), row.at("state"));
             return {};
         }
         ++compared;

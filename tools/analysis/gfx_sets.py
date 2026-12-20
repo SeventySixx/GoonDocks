@@ -59,7 +59,7 @@ def rom_sets(prg):
 def pack_sets(path):
     """The same structure, read from the importer's asset pack (src/assets/asset_pack.hpp)."""
     data = path.read_bytes()
-    assert data[:4] == b"GDAP" and word(data, 4) == 3, "not a version 3 asset pack"
+    assert data[:4] == b"GDAP" and word(data, 4) == 4, "not a version 4 asset pack"
     sections = {data[o:o + 4]: int.from_bytes(data[o + 4:o + 8], "little")
                 for o in range(32, 32 + 12 * word(data, 28), 12)}
     pos = sections[b"GFXS"]

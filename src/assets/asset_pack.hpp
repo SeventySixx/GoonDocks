@@ -16,9 +16,12 @@
 //         u16 blocks, then per block u8 attribute and 16 tiles.
 //   AREA: u16 areas; per area u8 layer, u8 index, u8 first screen, u16 screens, then per screen
 //         u8 theme and 48 block ids.
+//   SPRT: u16 sprites; per sprite u8 id, u8 pieces, per piece i8 x, i8 y, u16 tile,
+//         u8 attributes. Then u16 animations; per animation u8 id, u8 duration, u8 holds,
+//         u8 poses, sprite ids.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 3;
+inline constexpr std::uint32_t kFormatVersion = 4;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;   // Two pattern tables of 256 tiles.
@@ -89,12 +92,40 @@ struct Area {
     friend bool operator==(const Area &, const Area &) = default;
 };
 
+// One 8x16 piece of a sprite: the tile and the one that follows it, top and bottom.
+struct SpritePiece {
+    std::int8_t x = 0; // Offset from the reference point of a sprite facing right.
+    std::int8_t y = 0;
+    std::uint16_t tile = 0;
+    std::uint8_t attributes = 0; // Bits 0-1 sprite palette, 6 and 7 mirror across and down.
+
+    friend bool operator==(const SpritePiece &, const SpritePiece &) = default;
+};
+
+struct Sprite {
+    std::uint8_t id = 0; // Identifier used by the original game.
+    std::vector<SpritePiece> pieces;
+
+    friend bool operator==(const Sprite &, const Sprite &) = default;
+};
+
+struct Animation {
+    std::uint8_t id = 0;       // Identifier used by the original game.
+    std::uint8_t duration = 0; // Each pose lasts this many frames, plus one.
+    bool holds = false;        // Stays on the first pose.
+    std::vector<std::uint8_t> sprites;
+
+    friend bool operator==(const Animation &, const Animation &) = default;
+};
+
 struct AssetPack {
     SourceHash source_hash{};
     std::vector<GraphicsSet> graphics_sets;
     std::vector<Palette> palettes;
     std::vector<Theme> themes;
     std::vector<Area> areas;
+    std::vector<Sprite> sprites;
+    std::vector<Animation> animations;
 
     friend bool operator==(const AssetPack &, const AssetPack &) = default;
 };

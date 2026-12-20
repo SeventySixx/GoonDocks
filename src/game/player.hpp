@@ -23,6 +23,26 @@ enum class PlayerState : std::uint8_t {
     EnteringLadder,
 };
 
+// Animation numbers of the original, as found in the asset pack.
+enum class PlayerAnimation : std::uint8_t {
+    Stand = 0,
+    Walk = 1,
+    Jump = 2,
+    Crouch = 3,
+    Climb = 4,
+    LadderStep = 7,
+};
+
+struct AnimationState {
+    PlayerAnimation id = PlayerAnimation::Stand;
+    int pose = 0;        // Next pose to show.
+    int delay = 0;       // Frames before showing it.
+    bool frozen = false; // Keeps the current pose.
+    std::uint8_t sprite = 0;
+
+    friend bool operator==(const AnimationState &, const AnimationState &) = default;
+};
+
 struct Player {
     // The camera is part of the simulation: where it stops at the ends of an area changes the
     // player's sub-pixel position.
@@ -33,6 +53,8 @@ struct Player {
     int speed_y = 0; // Positive upwards.
     int timer = 0;   // Frames left while entering or leaving a ladder.
     PlayerState state = PlayerState::Standing;
+    bool facing_left = false;
+    AnimationState animation{};
 
     friend bool operator==(const Player &, const Player &) = default;
 };

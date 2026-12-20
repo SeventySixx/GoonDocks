@@ -78,6 +78,7 @@ public:
             finish_ladder_transition();
             break;
         }
+        advance_animation();
     }
 
 private:
@@ -116,6 +117,7 @@ private:
         if (airborne() && grounded) {
             snap_to_row(0);
             player_.state = PlayerState::Standing;
+            start(PlayerAnimation::Stand);
         } else if (!airborne() && !grounded) {
             if (!slippery_) {
                 player_.speed_x = 0;
@@ -198,6 +200,40 @@ private:
         }
     }
 
+    // Restarts an animation: its first pose shows at the end of this frame.
+    void start(PlayerAnimation id) {
+        player_.animation = {.id = id, .sprite = player_.animation.sprite};
+    }
+
+    void advance_animation() {
+        AnimationState &state = player_.animation;
+        if (state.frozen) {
+            return;
+        }
+        if (state.delay > 0) {
+            --state.delay;
+            return;
+        }
+        for (const assets::Animation &animation : pack_.animations) {
+            if (animation.id == static_cast<std::uint8_t>(state.id)) {
+                if (state.pose >= static_cast<int>(animation.sprites.size())) {
+                    state.pose = 0;
+                }
+                state.sprite = animation.sprites[static_cast<std::size_t>(state.pose)];
+                state.delay = animation.duration;
+                state.frozen = animation.holds;
+                ++state.pose;
+                return;
+            }
+        }
+    }
+
+    void face(int direction) {
+        if (direction != 0) {
+            player_.facing_left = direction < 0;
+        }
+    }
+
     // Takes hold of a ladder found `height` pixels away, aligning to it.
     bool grab_ladder(int height, PlayerState state) {
         for (const int offset : {0, 2}) {
@@ -207,6 +243,8 @@ private:
                 player_.x = (aligned & 0xFF) * kSubpixels + player_.x % kSubpixels;
                 player_.speed_x = 0;
                 player_.state = state;
+                start(state == PlayerState::Climbing ? PlayerAnimation::Climb
+                                                     : PlayerAnimation::LadderStep);
                 return true;
             }
         }
@@ -217,11 +255,17 @@ private:
         if (jump) {
             player_.speed_y = kJumpSpeed;
             player_.state = PlayerState::Jumping;
+            start(PlayerAnimation::Jump);
+            face(direction);
             if (direction != 0 && !slippery_) {
                 player_.speed_x = direction * kWalkSpeed;
             }
         } else if (direction != 0) {
             accelerate(direction);
+            face(direction);
+            if (player_.state == PlayerState::Standing) {
+                start(PlayerAnimation::Walk);
+            }
             player_.state = PlayerState::Walking;
         } else if (held.held(Button::Down)) {
             // The ladder is looked for before moving down; both cases then move by a tile.
@@ -232,16 +276,20 @@ private:
             } else {
                 player_.speed_x = 0;
                 player_.state = PlayerState::Crouching;
+                start(PlayerAnimation::Crouch);
             }
         } else if (!(held.held(Button::Up) && grab_ladder(kHead, PlayerState::Climbing))) {
             brake();
             player_.state = PlayerState::Standing;
+            start(PlayerAnimation::Stand);
         }
     }
 
     void crouch(InputFrame held) {
         brake();
-        if (!held.held(Button::Down)) {
+        if (held.held(Button::Down)) {
+            face(held.held(Button::Right) ? 1 : held.held(Button::Left) ? -1 : 0);
+        } else {
             player_.y -= kCrouchDrop * kSubpixels;
             player_.state = PlayerState::Standing;
         }
@@ -268,17 +316,21 @@ private:
     }
 
     void climb(InputFrame held) {
+        // The climbing animation only runs while the player moves.
+        player_.animation.frozen = !held.held(Button::Down) && !held.held(Button::Up);
         if (held.held(Button::Down)) {
             player_.y += kClimbSpeed;
             if (row() < kBottomLadderRow && is_solid(probe(0, kFeet))) {
                 snap_to_row(0);
                 player_.state = PlayerState::Standing;
+                start(PlayerAnimation::Stand);
             }
         } else if (held.held(Button::Up)) {
             player_.y -= kClimbSpeed;
             if (row() >= kTopLadderRow && probe(0, kLadderEnd) == CellKind::Empty) {
                 player_.timer = kLeaveLadderFrames;
                 player_.state = PlayerState::LeavingLadder;
+                start(PlayerAnimation::LadderStep);
             }
         }
     }
@@ -290,8 +342,10 @@ private:
         if (player_.state == PlayerState::LeavingLadder) {
             player_.y -= kCrouchDrop * kSubpixels;
             player_.state = PlayerState::Standing;
+            start(PlayerAnimation::Stand);
         } else {
             player_.state = PlayerState::Climbing;
+            start(PlayerAnimation::Climb);
         }
     }
 

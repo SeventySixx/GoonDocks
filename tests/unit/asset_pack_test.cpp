@@ -13,6 +13,8 @@ AssetPack sample_pack() {
     pack.source_hash[0] = 0xAB;
     pack.graphics_sets = {GraphicsSet{{TilePatch{510, {tile, Tile{}}}}}, GraphicsSet{}};
     pack.palettes = {Palette{6, std::vector<std::uint8_t>(32, 0x0F)}};
+    pack.sprites = {Sprite{22, {SpritePiece{-8, -16, 2, 0x40}}}};
+    pack.animations = {Animation{1, 8, false, {22}}};
     return pack;
 }
 
@@ -33,6 +35,12 @@ TEST_CASE("asset pack rejects foreign, newer and truncated data") {
     CHECK(deserialize(data).error.find("version") != std::string::npos);
     data[0] = 'X';
     CHECK_FALSE(deserialize(data).pack);
+}
+
+TEST_CASE("asset pack rejects animations of sprites it does not have") {
+    AssetPack pack = sample_pack();
+    pack.animations[0].sprites = {23};
+    CHECK_FALSE(deserialize(serialize(pack)).pack);
 }
 
 TEST_CASE("asset pack rejects out-of-range content") {

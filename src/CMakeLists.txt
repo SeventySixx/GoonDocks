@@ -15,10 +15,12 @@ target_link_libraries(gd_input PUBLIC gd_core SDL3::SDL3)
 add_library(gd_game STATIC game/level.cpp game/collision.cpp game/player.cpp)
 target_link_libraries(gd_game PUBLIC gd_assets gd_core)
 
-add_library(gd_render STATIC render/renderer.cpp render/room_image.cpp)
+add_library(gd_render STATIC render/renderer.cpp render/room_image.cpp
+    render/play_image.cpp)
 target_link_libraries(gd_render PUBLIC gd_game SDL3::SDL3)
 
-add_executable(goondocks app/main.cpp app/asset_loader.cpp app/room_viewer.cpp)
+add_executable(goondocks app/main.cpp app/asset_loader.cpp app/room_viewer.cpp
+    app/play_session.cpp)
 target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render)
 
 gd_copy_runtime_dlls(goondocks)

@@ -1,5 +1,7 @@
 #include "convert.hpp"
 
+#include <algorithm>
+
 namespace gd::import {
 namespace {
 
@@ -16,6 +18,12 @@ constexpr std::uint16_t kAreaTable = 0xF5B8;
 constexpr std::uint16_t kAreaListsEnd = 0xF658;
 constexpr std::uint16_t kRangeTable = 0xF564;
 constexpr std::uint16_t kThemeListTable = 0xF1DB;
+constexpr std::uint16_t kAnimationTablePointer = 0xF071;
+constexpr int kSpriteBank = 2;
+constexpr std::uint16_t kSpriteTable = 0xA4F9; // Sprites below 128; the others are not used yet.
+// Stand, walk, jump, crouch, climb, step on or off a ladder.
+constexpr std::array<std::uint8_t, 6> kPlayerAnimations{0, 1, 2, 3, 4, 7};
+constexpr std::uint8_t kHoldPose = 0x80;
 constexpr int kThemeCount = 10;
 constexpr int kThemeFirstSet = 2; // The game loads graphics set "theme + 2".
 constexpr std::uint8_t kThemeByColumn = 0x80;
@@ -182,6 +190,80 @@ bool convert_themes(std::span<const std::uint8_t> data, std::vector<assets::Them
     return true;
 }
 
+// A sprite is a piece count, then per piece "y, tile, attributes, x". The low bit of the y byte
+// drops the attributes, repeating those of the previous piece; the other bits are the offset.
+std::optional<assets::Sprite> convert_sprite(std::span<const std::uint8_t> data, std::uint8_t id) {
+    const Prg prg(data);
+    const auto pointer = prg.word(prg_offset(kSpriteBank, kSpriteTable) + std::size_t{id} * 2);
+    if (!pointer || id >= 128) {
+        return std::nullopt;
+    }
+    std::size_t at = prg_offset(kSpriteBank, *pointer);
+    const auto count = prg.byte(at++);
+    if (!count) {
+        return std::nullopt;
+    }
+    assets::Sprite sprite;
+    sprite.id = id;
+    std::optional<std::uint8_t> attributes;
+    for (int i = 0; i < *count; ++i) {
+        const auto y = prg.byte(at++);
+        const auto tile = prg.byte(at++);
+        // $80 and $81 jump to a shared list and back; the player's sprites do not use them.
+        if (!y || !tile || *y == 0x80 || *y == 0x81) {
+            return std::nullopt;
+        }
+        if ((*y & 1) == 0) {
+            attributes = prg.byte(at++);
+        }
+        const auto x = prg.byte(at++);
+        if (!attributes || !x) {
+            return std::nullopt;
+        }
+        assets::SpritePiece piece;
+        piece.x = static_cast<std::int8_t>(*x);
+        piece.y = static_cast<std::int8_t>(static_cast<std::int8_t>(*y) >> 1);
+        // 8x16 sprites: the low bit of the tile number selects the pattern table.
+        piece.tile = static_cast<std::uint16_t>((*tile & 0xFE) | (*tile & 1) << 8);
+        piece.attributes = *attributes;
+        sprite.pieces.push_back(piece);
+    }
+    return sprite;
+}
+
+// The animation table holds "last pose number, first sprite, duration".
+bool convert_animations(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+    const Prg prg(data);
+    bool ok = true;
+    const std::uint16_t table = fixed_word(prg, kAnimationTablePointer, ok);
+    for (const std::uint8_t id : kPlayerAnimations) {
+        const std::size_t entry = table + std::size_t{id} * 3;
+        const int last = fixed_byte(prg, entry, ok);
+        const int first = fixed_byte(prg, entry + 1, ok);
+        const std::uint8_t duration = fixed_byte(prg, entry + 2, ok);
+        assets::Animation animation;
+        animation.id = id;
+        animation.duration = static_cast<std::uint8_t>(duration & ~kHoldPose);
+        animation.holds = (duration & kHoldPose) != 0;
+        for (int pose = first; ok && pose <= first + last; ++pose) {
+            const auto sprite_id = static_cast<std::uint8_t>(pose);
+            animation.sprites.push_back(sprite_id);
+            const bool known =
+                std::any_of(pack.sprites.begin(), pack.sprites.end(),
+                            [sprite_id](const auto &s) { return s.id == sprite_id; });
+            if (!known) {
+                auto sprite = convert_sprite(data, sprite_id);
+                if (!sprite) {
+                    return false;
+                }
+                pack.sprites.push_back(std::move(*sprite));
+            }
+        }
+        pack.animations.push_back(std::move(animation));
+    }
+    return ok;
+}
+
 // A theme list is one theme, or $80 followed by (last block column, theme) pairs.
 std::uint8_t theme_of_screen(const Prg &prg, std::size_t list, int screen, bool &ok) {
     if (fixed_byte(prg, list, ok) < kThemeByColumn) {
@@ -307,6 +389,9 @@ ConvertResult convert(const Rom &rom) {
     }
     if (!convert_themes(rom.prg, pack.themes) || !convert_areas(rom.prg, pack.areas)) {
         return fail("invalid room data");
+    }
+    if (!convert_animations(rom.prg, pack)) {
+        return fail("invalid sprite data");
     }
     // The loader also checks every reference between themes, areas and graphics.
     if (!assets::deserialize(assets::serialize(pack)).pack) {

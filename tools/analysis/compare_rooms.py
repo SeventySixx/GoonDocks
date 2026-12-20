@@ -27,7 +27,7 @@ def render(exe, assets, layer, area, out):
         # One file per screen: Pillow may keep an opened bitmap mapped.
         path = out / "screen{}_{}_{}.bmp".format(layer, area, len(screens))
         result = subprocess.run(
-            [exe, "--assets", assets, "--area", "{}:{}".format(layer, area), "--screen",
+            [exe, "--view", "--assets", assets, "--area", "{}:{}".format(layer, area), "--screen",
              str(len(screens)), "--frames", "1", "--screenshot", str(path)],
             capture_output=True, env=dict(os.environ, SDL_VIDEODRIVER="dummy",
                                           SDL_RENDER_DRIVER="software"))

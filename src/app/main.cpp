@@ -1,4 +1,5 @@
 #include "app/asset_loader.hpp"
+#include "app/play_session.hpp"
 #include "app/room_viewer.hpp"
 #include "config/command_line.hpp"
 #include "core/fixed_timestep.hpp"
@@ -48,6 +49,15 @@ gd::InputFrame read_input(const Gamepads &gamepads) {
         frame |= gd::map_gamepad(gd::read_gamepad(gamepad.get()));
     }
     return frame;
+}
+
+template <typename Mode> bool select_room(Mode &mode, const gd::LaunchOptions &options) {
+    if (mode.select(options.layer, options.area, options.screen)) {
+        return true;
+    }
+    std::fprintf(stderr, "no such room: area %d:%d screen %d\n", options.layer, options.area,
+                 options.screen);
+    return false;
 }
 
 // Shown when no assets have been imported: a border marking the logical screen and one box per
@@ -106,11 +116,12 @@ int main(int argc, char *argv[]) {
         }
     }
     std::optional<gd::RoomViewer> viewer;
+    std::optional<gd::PlaySession> session;
     if (assets.pack) {
-        viewer.emplace(*assets.pack);
-        if (!viewer->select(options.layer, options.area, options.screen)) {
-            std::fprintf(stderr, "no such room: area %d:%d screen %d\n", options.layer,
-                         options.area, options.screen);
+        const bool selected = options.view_only
+                                  ? select_room(viewer.emplace(*assets.pack), options)
+                                  : select_room(session.emplace(*assets.pack), options);
+        if (!selected) {
             return 2;
         }
     }
@@ -134,6 +145,8 @@ int main(int argc, char *argv[]) {
             }
             if (viewer) {
                 viewer->step(input);
+            } else if (session) {
+                session->step(input);
             }
             ++simulated_steps;
         }
@@ -141,6 +154,8 @@ int main(int argc, char *argv[]) {
         renderer.begin_frame({16, 16, 32});
         if (viewer) {
             renderer.draw_image(viewer->image());
+        } else if (session) {
+            renderer.draw_image(session->image());
         } else {
             draw_test_screen(renderer, input);
         }

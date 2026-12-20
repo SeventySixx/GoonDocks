@@ -14,6 +14,11 @@ gd::ParseResult parse(std::initializer_list<std::string_view> arguments) {
 
 } // namespace
 
+TEST_CASE("command line selects the room viewer") {
+    CHECK_FALSE(parse({}).options->view_only);
+    CHECK(parse({"--view"}).options->view_only);
+}
+
 TEST_CASE("command line reads all options") {
     const auto result =
         parse({"--scale", "2", "--ntsc-aspect", "--frames", "10", "--screenshot", "out.bmp"});

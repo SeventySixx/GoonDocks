@@ -47,6 +47,10 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
             options.pixel_aspect = PixelAspect::Ntsc;
             continue;
         }
+        if (name == "--view") {
+            options.view_only = true;
+            continue;
+        }
         if (name != "--scale" && name != "--frames" && name != "--screenshot" &&
             name != "--assets" && name != "--area" && name != "--screen") {
             return fail("unknown option: " + std::string(name));

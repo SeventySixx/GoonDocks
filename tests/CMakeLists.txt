@@ -19,8 +19,10 @@ add_executable(gd_tests
     unit/importer_test.cpp
     unit/level_test.cpp
     unit/player_test.cpp
+    unit/play_test.cpp
     unit/room_viewer_test.cpp
-    ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp)
+    ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp)
 target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render doctest::doctest)
 gd_copy_runtime_dlls(gd_tests)
 add_test(NAME unit COMMAND gd_tests)
@@ -28,6 +30,11 @@ add_test(NAME unit COMMAND gd_tests)
 # Compares the player movement with traces of the original (see docs/TESTING.md).
 add_executable(gd_replay replay/player_replay.cpp)
 target_link_libraries(gd_replay PRIVATE gd_game)
+
+# Draws recorded player states, to compare with screenshots (tools/analysis/compare_player.py).
+add_executable(gd_render_state replay/render_state.cpp)
+target_link_libraries(gd_render_state PRIVATE gd_render)
+gd_copy_runtime_dlls(gd_render_state)
 
 # Starts the real executable without a display and renders a few frames.
 add_test(NAME smoke

@@ -1,7 +1,7 @@
 # GoonDocks
 
 A native PC port of the NES platformer The Goonies II, written from scratch in C++20 with SDL3,
-for the preservation of the game. **Early development: not playable yet.**
+for the preservation of the game. **Early development: you can walk around the rooms, but it is not a game yet.**
 
 You need your own dump of the original cartridge. This project distributes no ROM, graphics,
 music or other proprietary material, and is not affiliated with or endorsed by Konami, Warner Bros.
@@ -24,9 +24,13 @@ Only the USA release is supported. Without `--output` the assets are written nex
 or to your user data directory if that folder is read-only.
 
 ## Run
-    build/windows-debug/bin/goondocks [--area LAYER:AREA] [--screen N] [--scale N] [--ntsc-aspect]
-                                      [--assets DIR]
+    build/windows-debug/bin/goondocks [--area LAYER:AREA] [--screen N] [--view] [--scale N]
+                                      [--ntsc-aspect] [--assets DIR]
 
-The current build is a room viewer (background only, no characters yet): Left/Right change screen,
+The current build lets you move the player around one area (`--area`, starting at `--screen`):
+walk, jump, crouch and climb. There are no enemies, items, water or exits yet. Start puts the
+player back; so does falling out of the screen.
+
+Keyboard: arrows to move, X = jump (A), Z = B, Enter = Start, Right Shift = Select. Gamepads work
+too (south button = jump). With `--view` it browses the rooms instead: Left/Right change screen,
 Up/Down change area. Without imported assets it shows a test screen with one box per NES button.
-Keyboard: arrows, X = A, Z = B, Enter = Start, Right Shift = Select. Gamepads work too.

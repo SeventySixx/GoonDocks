@@ -13,7 +13,7 @@ there is game behaviour to protect. Tests needing ROM data must skip when it is 
 
 ## Useful switches
 `goondocks --frames N --screenshot out.bmp` renders N deterministic steps and saves the 256x240
-frame, ignoring keyboard and gamepads. Set `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software` to run without a window.
+frame, ignoring keyboard and gamepads (the player stands still; `--view` draws rooms without it). Set `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software` to run without a window.
 
 ## Observing the original (`tools/emu/run_mesen.py`)
 Runs Mesen 2 headless (`winget install SourMesen.Mesen2`; override with `MESEN_EXE`), a few
@@ -81,3 +81,12 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
 - `probes/ram_log.lua` saves the RAM of every frame, to find variables.
 - Last run (2026-12-20): 37075 of 54000 frames compared, no difference. Water and speed items
   never occurred; entering and leaving ladders are thinly covered (64 frames).
+
+### Checking how the player is drawn
+    python tools/analysis/compare_player.py ROM build/local/tests/gd_render_state.exe \
+        build/local/tests/imported/goondocks.assets local/traces/{r1,r2,a0-6,a2-0}
+
+Repeats those traced runs with screenshots, draws the same states with the game's code
+(`gd_render_state`) and compares the box of the player. A screenshot shows the state of three
+frames earlier. Last run (2026-12-20): 287 of 302 boxes identical; the others have enemies in
+front, the blinking after a hit or the death animation, none of which is drawn yet.
