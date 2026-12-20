@@ -39,6 +39,7 @@ constexpr int kRetryDelay = 2;
 // Intruders are looked for once the camera has gone this far one way.
 constexpr int kScrollStep = 0x18;
 constexpr int kListColumn = 8; // Enemy lists place things in steps of this width.
+constexpr int kDeathFrames = 0x20;
 
 [[nodiscard]] int column_of(const Object &object) {
     return object.x >> 8;
@@ -186,7 +187,21 @@ void update(Object &object, std::size_t slot, const assets::AssetPack &pack,
         return;
     case ObjectType::None:
         return;
+    case ObjectType::Dying:
+        if (object.state == 0) {
+            start_animation(object.animation, AnimationId::Dying);
+            object.timer = kDeathFrames;
+            object.state = 1;
+        } else if (--object.timer == 0) {
+            object.type = ObjectType::Removed;
+        }
+        advance_animation(object.animation, pack);
+        break;
     default: // The enemies, which do not act yet.
+        object.blink = 0;
+        if (object.stun > 0) {
+            object.blink = --object.stun == 0 ? 0 : ((object.stun + 1) >> 2) & 3;
+        }
         break;
     }
     const bool burster = object.type == ObjectType::Burster && slot == kFirstDwellerSlot;
@@ -224,21 +239,23 @@ void appear(Objects &objects, const assets::Area &area, int index, int camera_co
 }
 
 // Moves the window over the list along with the camera, one record a frame.
-void follow_camera(Objects &objects, const assets::Area &area, int camera_column) {
+void follow_camera(Objects &objects, const assets::Area &area, int camera) {
+    const int camera_column = camera / kSubpixels;
     const int count = static_cast<int>(area.platforms.size());
     const auto column = [&area](int index) {
         return static_cast<int>(area.platforms[static_cast<std::size_t>(index)].x);
     };
     const int left = camera_column + kWindowLeft;
     const int right = camera_column + kWindowRight;
-    if (camera_column > objects.camera) {
+    // Any movement counts, even one within a pixel.
+    if (camera > objects.scroll) {
         if (objects.first < count && column(objects.first) < left) {
             ++objects.first;
         }
         if (objects.last < count && column(objects.last) <= right) {
             appear(objects, area, objects.last++, camera_column);
         }
-    } else if (camera_column < objects.camera) {
+    } else if (camera < objects.scroll) {
         if (objects.last > 0 && column(objects.last - 1) > right) {
             --objects.last;
         }
@@ -261,6 +278,7 @@ void place_enemy(Object &object, const assets::AssetPack &pack, const assets::En
     if (spawn.type < pack.enemies.size()) {
         const assets::EnemyKind &kind = pack.enemies[spawn.type];
         object.flags = kind.flags;
+        object.hit_points = kind.hit_points;
         start_animation(object.animation, static_cast<AnimationId>(kind.animation));
     }
 }
@@ -282,6 +300,7 @@ void look_for_dwellers(Objects &objects, const assets::AssetPack &pack, const as
         if (--object.delay < 0) {
             const int column = ((spawn->x & 0xFF) - (camera & 0xFF)) & 0xFF;
             place_enemy(object, pack, *spawn, column, viewer.camera);
+            object.x &= 0xFFFF; // Never left of the screen: it wraps to the other side.
         }
         // The original also checks a slot still waiting, where its last enemy was.
         if (std::abs(viewer.x / kSubpixels - (column_of(object) & 0xFF)) < kPersonalSpace &&
@@ -338,7 +357,8 @@ void look_for_intruders(Objects &objects, const assets::AssetPack &pack, const a
                         int camera_position, int shift) {
     const int camera = camera_position / kSubpixels;
     objects.scrolled += shift;
-    if (objects.scrolled > -kScrollStep && objects.scrolled < kScrollStep) {
+    // Leftwards it takes a pixel more than rightwards.
+    if (objects.scrolled >= -kScrollStep && objects.scrolled < kScrollStep) {
         return;
     }
     objects.scrolled = objects.scrolled > 0 ? kScrollStep : -kScrollStep;
@@ -374,9 +394,13 @@ void look_for_intruders(Objects &objects, const assets::AssetPack &pack, const a
 
 } // namespace
 
-Objects load_objects(const assets::Area &area, int camera, Clock clock) {
+Objects load_objects(const assets::Area &area, int camera, Clock clock, const Objects &before) {
     Objects objects;
     objects.camera = camera / kSubpixels;
+    objects.scroll = camera;
+    for (std::size_t i = kFirstPlatformSlot; i < kFirstPlatformSlot + kPlatformSlots; ++i) {
+        objects.slots[i].x = before.slots[i].x & 0xFF;
+    }
     for (Object &object : objects.slots) {
         object.delay = return_delay(clock);
         object.y = kBottomRow + 8;
@@ -390,14 +414,14 @@ Objects load_objects(const assets::Area &area, int camera, Clock clock) {
     }
     objects.cursor = std::max(objects.cursor - 1, 0);
     const int count = static_cast<int>(area.platforms.size());
-    const auto before = [&](int index, int column) {
+    const auto left_of = [&](int index, int column) {
         return index < count && area.platforms[static_cast<std::size_t>(index)].x < column;
     };
-    while (before(objects.first, objects.camera + kWindowLeft)) {
+    while (left_of(objects.first, objects.camera + kWindowLeft)) {
         ++objects.first;
     }
     objects.last = objects.first;
-    while (before(objects.last, objects.camera + kWindowRight)) {
+    while (left_of(objects.last, objects.camera + kWindowRight)) {
         appear(objects, area, objects.last++, objects.camera);
     }
     return objects;
@@ -407,7 +431,7 @@ void step_objects(Objects &objects, const assets::AssetPack &pack, const assets:
                   Viewer viewer, Clock clock) {
     const int camera = viewer.camera;
     const int column = camera / kSubpixels;
-    follow_camera(objects, area, column);
+    follow_camera(objects, area, camera);
     // Like the original, what has just appeared is scrolled with the rest, though it was placed
     // by the camera of this frame.
     const int shift = objects.camera - column;
@@ -419,6 +443,7 @@ void step_objects(Objects &objects, const assets::AssetPack &pack, const assets:
         update(objects.slots[slot], slot, pack, area, camera, shift, clock);
     }
     objects.camera = column;
+    objects.scroll = camera;
 }
 
 } // namespace gd::game

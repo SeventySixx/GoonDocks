@@ -12,15 +12,17 @@
 #include "game/damage.hpp"
 #include "game/player.hpp"
 #include "game/world.hpp"
+#include "game/yoyo.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
-#include <map>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -33,21 +35,35 @@ using gd::game::ObjectType;
 using gd::game::Player;
 using gd::game::PlayerState;
 
-using Row = std::map<std::string, long>;
+// One line of a trace: the columns are named once for the whole file.
+class Row {
+public:
+    using Names = std::unordered_map<std::string, std::size_t>;
+
+    Row(const Names &names, std::vector<long> values)
+        : names_(&names), values_(std::move(values)) {}
+
+    [[nodiscard]] long at(const std::string &name) const { return values_.at(names_->at(name)); }
+
+private:
+    const Names *names_;
+    std::vector<long> values_;
+};
 
 constexpr long kPlayingMode = 3; // The original's game state while a room is being played.
 
 // The original's numbers for the states the game implements.
 constexpr std::pair<long, PlayerState> kStates[]{
-    {0, PlayerState::Standing},  {1, PlayerState::Walking},       {2, PlayerState::Jumping},
-    {3, PlayerState::Crouching}, {5, PlayerState::Falling},       {6, PlayerState::Hurt},
-    {7, PlayerState::Climbing},  {8, PlayerState::LeavingLadder}, {9, PlayerState::EnteringLadder},
+    {0, PlayerState::Standing},       {1, PlayerState::Walking},  {2, PlayerState::Jumping},
+    {3, PlayerState::Crouching},      {5, PlayerState::Falling},  {6, PlayerState::Hurt},
+    {4, PlayerState::Attacking},      {7, PlayerState::Climbing}, {8, PlayerState::LeavingLadder},
+    {9, PlayerState::EnteringLadder},
 };
 
 constexpr std::pair<long, PlayerState> kWaterStates[]{
-    {0, PlayerState::Standing}, {1, PlayerState::Walking}, {2, PlayerState::Swimming},
-    {5, PlayerState::Sinking},  {7, PlayerState::Diving},  {8, PlayerState::Loading},
-    {9, PlayerState::Emerging},
+    {0, PlayerState::Standing},  {1, PlayerState::Walking},  {2, PlayerState::Swimming},
+    {4, PlayerState::Attacking}, {5, PlayerState::Sinking},  {7, PlayerState::Diving},
+    {8, PlayerState::Loading},   {9, PlayerState::Emerging},
 };
 
 constexpr long kWater = 2; // The original's number for moving in water.
@@ -95,25 +111,35 @@ std::vector<std::string> split(const std::string &line) {
     return fields;
 }
 
+// What is read from a trace file.
+struct Trace {
+    Row::Names names;
+    std::vector<Row> rows;
+};
+
 // Empty when the file is missing or malformed.
-std::vector<Row> read_trace(const char *path) {
+std::unique_ptr<Trace> read_trace(const char *path) {
     std::ifstream file(path);
     std::string line;
     std::getline(file, line);
+    auto trace = std::make_unique<Trace>();
     const std::vector<std::string> names = split(line);
-    std::vector<Row> rows;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        trace->names[names[i]] = i;
+    }
     while (std::getline(file, line)) {
         const std::vector<std::string> values = split(line);
         if (values.size() != names.size()) {
             return {};
         }
-        Row row;
-        for (std::size_t i = 0; i < names.size(); ++i) {
-            row[names[i]] = std::stol(values[i]);
+        std::vector<long> numbers;
+        numbers.reserve(values.size());
+        for (const std::string &value : values) {
+            numbers.push_back(std::stol(value));
         }
-        rows.push_back(std::move(row));
+        trace->rows.emplace_back(trace->names, std::move(numbers));
     }
-    return rows;
+    return trace;
 }
 
 int signed_speed(long value) {
@@ -128,13 +154,11 @@ const gd::assets::Area *find_area(const gd::assets::AssetPack &pack, long layer,
 }
 
 bool comparable(const Row &row) {
-    constexpr long kAttackButton = 0x40;
     // A dive goes past the rows that are otherwise playable.
     const bool in_rows = row.at("slip") == kWater ? row.at("y") < 0xE000 || row.at("state") >= 7
                                                   : row.at("y") >= 0x2800 && row.at("y") < 0xD500;
-    return state_of(row.at("state"), row.at("slip")) && (row.at("pressed") & kAttackButton) == 0 &&
-           row.at("mode") == kPlayingMode && row.at("speed") == 0 && row.at("x") >= 0x1000 &&
-           in_rows;
+    return state_of(row.at("state"), row.at("slip")) && row.at("mode") == kPlayingMode &&
+           row.at("speed") == 0 && row.at("x") >= 0x1000 && in_rows;
 }
 
 // The column on screen of a slot; the flag says it is a screen away.
@@ -212,10 +236,10 @@ void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Ar
         const int column = object_column(row.at("e" + std::to_string(i) + "x"),
                                          row.at("e" + std::to_string(i) + "flags"));
         const long their_row = row.at("e" + std::to_string(i) + "y");
-        // This one moves itself elsewhere as soon as it appears.
-        constexpr long kRelocating = 7;
-        if (theirs != ours || (theirs != kRelocating && ((objects.slots[i].x >> 8) != column ||
-                                                         objects.slots[i].y != their_row))) {
+        // These move themselves elsewhere as soon as they appear.
+        const bool relocating = theirs == 7 || theirs == 8;
+        if (theirs != ours || (!relocating && ((objects.slots[i].x >> 8) != column ||
+                                               objects.slots[i].y != their_row))) {
             if (++result.wrong <= 3) {
                 std::fprintf(stderr,
                              "%s: enemy differs at frame %ld slot %zu: ours type %ld column %d "
@@ -227,9 +251,64 @@ void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Ar
     }
 }
 
+// The original's weapon slot as the yo-yo.
+gd::game::Yoyo yoyo_of(const Row &row) {
+    using Stage = gd::game::Yoyo::Stage;
+    const long type = row.at("wtype");
+    if (type == 0) {
+        return {};
+    }
+    constexpr Stage kStages[]{Stage::Out, Stage::Held, Stage::Back};
+    return {.stage = (type & 0x80) != 0 ? Stage::Removed : kStages[row.at("wstate") % 3],
+            .x = static_cast<int>(row.at("wx")),
+            .y = static_cast<int>(row.at("wy")),
+            .timer = static_cast<int>(row.at("wtimer"))};
+}
+
+std::string compare_yoyo(const gd::game::Yoyo &ours, const Row &row) {
+    const gd::game::Yoyo theirs = yoyo_of(row);
+    const bool same = ours.stage == theirs.stage &&
+                      (!ours.flying() || (ours.x == theirs.x && ours.y == theirs.y &&
+                                          ours.animation.sprite == row.at("wsprite")));
+    if (same) {
+        return {};
+    }
+    std::ostringstream text;
+    text << "ours stage " << static_cast<int>(ours.stage) << " at " << ours.x << ',' << ours.y
+         << " sprite " << int{ours.animation.sprite} << ", original stage "
+         << static_cast<int>(theirs.stage) << " at " << theirs.x << ',' << theirs.y << " sprite "
+         << row.at("wsprite");
+    return text.str();
+}
+
+// Hit points and deaths of the enemies that were there both before and after a frame.
+std::string compare_enemies(const Objects &objects, const Row &row) {
+    for (std::size_t i = gd::game::kFirstDwellerSlot; i < gd::game::kSlots; ++i) {
+        const Object &ours = objects.slots[i];
+        if (ours.type == ObjectType::None) {
+            continue;
+        }
+        const auto at = [&](const char *name) { return row.at("e" + std::to_string(i) + name); };
+        const long type = at("type") & 0x7F;
+        const bool dying = ours.type == ObjectType::Dying;
+        // A death may have left a pick-up instead, which is not implemented.
+        if (static_cast<long>(ours.type) != type && !(dying && type == 0)) {
+            return "slot " + std::to_string(i) + ": ours type " +
+                   std::to_string(static_cast<int>(ours.type)) + ", original " +
+                   std::to_string(type);
+        }
+        if (!dying && ours.hit_points != at("hp")) {
+            return "slot " + std::to_string(i) + ": ours hit points " +
+                   std::to_string(ours.hit_points) + ", original " + std::to_string(at("hp"));
+        }
+    }
+    return {};
+}
+
 Objects objects_of(const Row &row) {
     Objects objects;
     objects.camera = static_cast<int>(row.at("camera")) / gd::game::kSubpixels;
+    objects.scroll = static_cast<int>(row.at("camera"));
     objects.first = static_cast<int>(row.at("first"));
     objects.last = static_cast<int>(row.at("last"));
     for (std::size_t i = gd::game::kFirstPlatformSlot;
@@ -299,15 +378,17 @@ struct Result {
 };
 
 Result replay(const gd::assets::AssetPack &pack, const char *path) {
-    const std::vector<Row> rows = read_trace(path);
-    if (rows.empty()) {
+    const std::unique_ptr<Trace> trace = read_trace(path);
+    if (!trace || trace->rows.empty()) {
         std::fprintf(stderr, "%s: cannot read the trace\n", path);
         return {};
     }
+    const std::vector<Row> &rows = trace->rows;
     std::optional<Player> player;
     Objects objects;
     std::size_t rides = 0;
     std::size_t hits = 0;
+    std::size_t strikes = 0;
     Appearances appearances;
     const gd::assets::Area *area = nullptr;
     std::size_t compared = 0;
@@ -319,8 +400,8 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         const Row &previous = rows[i - 1];
         const bool playing = row.at("mode") == kPlayingMode && previous.at("mode") == kPlayingMode;
         if (playing && row.at("frame") == previous.at("frame") + 1 && row.at("placed") == 0 &&
-            previous.at("placed") == 0 && row.at("layer") == previous.at("layer") &&
-            row.at("area") == previous.at("area")) {
+            row.at("clock") != previous.at("clock") && previous.at("placed") == 0 &&
+            row.at("layer") == previous.at("layer") && row.at("area") == previous.at("area")) {
             if (const auto *here = find_area(pack, row.at("layer"), row.at("area"))) {
                 compare_appearances(pack, *here, previous, row, path, appearances);
             }
@@ -349,6 +430,10 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             ++crossings;
             continue;
         }
+        // When the original runs out of time it skips an update, and its frame counter stands.
+        if (row.at("mode") == kPlayingMode && row.at("clock") == previous.at("clock")) {
+            continue;
+        }
         // On the frame the original starts loading, the player is still ours to move.
         const long climbing_out = row.at("slip") == kWater ? 8 : 7;
         const bool leaving = player && row.at("state") == climbing_out &&
@@ -357,11 +442,13 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             const gd::game::AreaExit exit =
                 gd::game::step_player(*player, pack, *area, objects, input_of(row.at("held")),
                                       input_of(row.at("pressed")));
+            gd::game::step_objects(objects, pack, *area, {player->camera, player->x, player->y},
+                                   clock_of(row));
             const auto next = gd::game::cross_area(
                 pack, static_cast<std::size_t>(area - pack.areas.data()), exit, *player);
             if (next) {
                 area = &pack.areas[*next];
-                objects = gd::game::load_objects(*area, player->camera);
+                objects = gd::game::load_objects(*area, player->camera, {}, objects);
                 loading = true;
             } else {
                 player.reset();
@@ -394,6 +481,10 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                                              .frozen = true,
                                              .sprite = static_cast<std::uint8_t>(row.at("pose"))}};
                     objects = objects_of(row);
+                    objects.yoyo = yoyo_of(row);
+                    if (const auto was = state_of(row.at("previous"), row.at("slip"))) {
+                        player->previous = *was;
+                    }
                     player->energy = static_cast<int>(row.at("health"));
                     player->safety = static_cast<int>(row.at("safety"));
                     if (placed) {
@@ -405,11 +496,44 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         }
         static_cast<void>(gd::game::step_player(
             *player, pack, *area, objects, input_of(row.at("held")), input_of(row.at("pressed"))));
+        gd::game::step_yoyo(*player, objects, pack);
         gd::game::step_objects(objects, pack, *area, {player->camera, player->x, player->y},
                                clock_of(row));
-        // The enemies do not act yet: take them as the original has them after this frame.
+        // The enemies do not act yet: take them as the original has them after this frame, but
+        // with the hit points and marks they had before it.
         load_enemies(objects, row);
-        gd::game::touch_enemies(*player, objects, pack, clock_of(row));
+        std::size_t struck = 0;
+        for (std::size_t slot = gd::game::kFirstDwellerSlot; slot < gd::game::kSlots; ++slot) {
+            const std::string name = "e" + std::to_string(slot);
+            Object &enemy = objects.slots[slot];
+            const long was = previous.at(name + "type") & 0x7F;
+            const long is = row.at(name + "type") & 0x7F;
+            if (was != is && is != static_cast<long>(ObjectType::Dying)) {
+                enemy.type = ObjectType::None; // It came or went on this frame.
+                continue;
+            }
+            if (was != is) {
+                enemy.type = static_cast<ObjectType>(was);
+                enemy.flags = static_cast<std::uint8_t>(previous.at(name + "kind"));
+            }
+            // The original gives a new enemy its points on its first update.
+            const bool unset = previous.at(name + "kind") == 0 && row.at(name + "kind") != 0;
+            enemy.hit_points = static_cast<int>((unset ? row : previous).at(name + "hp"));
+            enemy.struck = (previous.at(name + "struck") & 1) != 0;
+        }
+        const Objects loaded = objects;
+        gd::game::resolve_contacts(*player, objects, pack, clock_of(row));
+        for (std::size_t slot = gd::game::kFirstDwellerSlot; slot < gd::game::kSlots; ++slot) {
+            struck += objects.slots[slot].hit_points < loaded.slots[slot].hit_points ? 1 : 0;
+        }
+        strikes += struck;
+        if (std::string difference =
+                compare_yoyo(objects.yoyo, row) + compare_enemies(objects, row);
+            !difference.empty()) {
+            std::fprintf(stderr, "%s: attack differs at frame %ld: %s\n", path, row.at("frame"),
+                         difference.c_str());
+            return {};
+        }
         if (player->energy != row.at("health") || player->safety != row.at("safety") ||
             (player->safety > 0 && player->blink != row.at("blink"))) {
             std::fprintf(stderr,
@@ -460,9 +584,9 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         ++compared;
     }
     std::printf("%s: %zu of %zu frames match, %zu on a platform, %zu area changes, "
-                "%zu of %zu enemies appear wrongly, %zu hits\n",
+                "%zu of %zu enemies appear wrongly, %zu hits, %zu strikes\n",
                 path, compared, rows.size(), rides, crossings, appearances.wrong, appearances.seen,
-                hits);
+                hits, strikes);
     return {appearances.wrong == 0, compared};
 }
 

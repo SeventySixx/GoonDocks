@@ -73,7 +73,7 @@ def pack_rooms(path):
     """Themes (blocks) and areas (screens as (theme, block ids)) read from the asset pack."""
     data = path.read_bytes()
     number = lambda o, n=2: int.from_bytes(data[o:o + n], "little")
-    assert data[:4] == b"GDAP" and number(4, 4) == 9, "not a version 9 asset pack"
+    assert data[:4] == b"GDAP" and number(4, 4) == 10, "not a version 10 asset pack"
     sections = {data[o:o + 4]: number(o + 4, 4) for o in range(32, 32 + 12 * number(28, 4), 12)}
     pos = sections[b"THEM"] + 2
     themes, limits = [], []

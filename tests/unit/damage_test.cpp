@@ -24,7 +24,9 @@ struct Contact {
                                       .flags = assets::kHarmful};
     }
 
-    void touch(std::uint8_t frame = 0) { touch_enemies(player, objects, pack, {.frame = frame}); }
+    void touch(std::uint8_t frame = 0) {
+        resolve_contacts(player, objects, pack, {.frame = frame});
+    }
 };
 
 } // namespace
@@ -57,4 +59,23 @@ TEST_CASE("an enemy out of reach or harmless does nothing") {
     contact.objects.slots[kSlot].flags = 0;
     contact.touch();
     CHECK(contact.player.energy == kStartEnergy);
+}
+
+TEST_CASE("the yo-yo takes a hit point each time it comes back onto an enemy") {
+    Contact contact;
+    contact.player.x = 0x10 * kSubpixels; // Out of the enemy's reach.
+    contact.pack.yoyo_box = {8, 2};
+    Object &enemy = contact.objects.slots[kSlot];
+    enemy.flags = 0x80 | assets::kHarmful;
+    enemy.hit_points = 2;
+    contact.objects.yoyo = {.stage = Yoyo::Stage::Out, .x = 0x88, .y = 104};
+    contact.touch();
+    contact.touch();
+    CHECK(enemy.hit_points == 1);
+    CHECK(enemy.stun > 0);
+    contact.objects.yoyo.stage = Yoyo::Stage::Gone;
+    contact.touch();
+    contact.objects.yoyo.stage = Yoyo::Stage::Back;
+    contact.touch();
+    CHECK(enemy.type == ObjectType::Dying);
 }

@@ -28,6 +28,8 @@ constexpr std::uint16_t kEnemyFlagTable = 0x86BB; // Two bytes a type: flags, hi
 constexpr std::uint16_t kEnemyDamageTable = 0xB54A;
 constexpr std::uint16_t kEnemyBoxTable = 0xB513;
 constexpr std::uint16_t kPlayerBoxTable = 0xB50B; // Crouching, then standing.
+constexpr int kPlayerBank = 6;
+constexpr std::uint16_t kYoyoPathTable = 0x94B1; // Pointers to the four paths.
 constexpr int kPlatformColumnWidth = 16;
 constexpr std::uint16_t kRangeTable = 0xF564;
 constexpr std::uint16_t kThemeListTable = 0xF1DB;
@@ -64,7 +66,8 @@ constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics 
 constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
 // Of the player: stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive
 // in water. And the moving platform's.
-constexpr std::array<std::uint8_t, 10> kAnimations{0, 1, 2, 3, 4, 7, 9, 12, 22, 49};
+constexpr std::array<std::uint8_t, 15> kAnimations{0, 1,  2,  3,  4,  5,  6, 7,
+                                                   9, 10, 11, 12, 13, 22, 49};
 // Swimming poses beyond the one of the dive; the game cycles them itself.
 constexpr std::array<std::uint8_t, 2> kStrokeSprites{29, 30};
 constexpr std::uint8_t kHoldPose = 0x80;
@@ -305,10 +308,19 @@ bool read_enemy_kinds(std::span<const std::uint8_t> data, assets::AssetPack &pac
         pack.enemies.push_back({.animation = byte(list),
                                 .flags = byte(kEnemyFlagTable + 2 * type),
                                 .damage = byte(kEnemyDamageTable + type),
+                                .hit_points = byte(kEnemyFlagTable + 2 * type + 1),
                                 .box = hit_box(byte(kEnemyBoxTable + type))});
     }
     pack.crouch_box = hit_box(byte(kPlayerBoxTable));
     pack.player_box = hit_box(byte(kPlayerBoxTable + 1U));
+    pack.yoyo_box = hit_box(byte(kPlayerBoxTable + 2U)); // Boxes of weapons follow, by type.
+    for (std::size_t path = 0; path < pack.yoyo_paths.size(); ++path) {
+        const std::uint16_t offsets = bank_word(prg, kPlayerBank, kYoyoPathTable + 2 * path, ok);
+        for (std::size_t pose = 0; pose < assets::kYoyoPoses; ++pose) {
+            pack.yoyo_paths[path][pose] = {bank_byte(prg, kPlayerBank, offsets + 2 * pose, ok),
+                                           bank_byte(prg, kPlayerBank, offsets + 2 * pose + 1, ok)};
+        }
+    }
     return ok;
 }
 

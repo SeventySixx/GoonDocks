@@ -26,7 +26,7 @@
 //         u8 area, u16 x, u8 y, u8 room.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 9;
+inline constexpr std::uint32_t kFormatVersion = 10;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -133,10 +133,23 @@ struct EnemyKind {
     std::uint8_t animation = 0;
     std::uint8_t flags = 0;
     std::uint8_t damage = 0; // Energy taken from the player.
+    std::uint8_t hit_points = 0;
     HitBox box{};
 
     friend bool operator==(const EnemyKind &, const EnemyKind &) = default;
 };
+
+// Where the yo-yo is from the player, ahead of them and down, on each pose.
+struct Offset {
+    std::uint8_t x = 0;
+    std::uint8_t y = 0;
+
+    friend bool operator==(const Offset &, const Offset &) = default;
+};
+
+inline constexpr std::size_t kYoyoPoses = 6;
+// Going out and coming back, standing; then the same two while crouching.
+using YoyoPaths = std::array<std::array<Offset, kYoyoPoses>, 4>;
 
 // A horizontal strip of screens.
 struct Area {
@@ -249,6 +262,8 @@ struct AssetPack {
     std::vector<EnemyKind> enemies; // By type.
     HitBox player_box{};
     HitBox crouch_box{};
+    HitBox yoyo_box{};
+    YoyoPaths yoyo_paths{};
     std::vector<Animation> animations;
     Interiors interiors;
 

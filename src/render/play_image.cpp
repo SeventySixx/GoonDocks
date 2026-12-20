@@ -65,8 +65,13 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
     for (const game::Object &object : objects.slots) {
         if (object.type != game::ObjectType::None && object.type != game::ObjectType::Removed) {
             draw_thing(pack, area, camera, object.animation.sprite, object.x >> 8, object.y, false,
-                       image);
+                       image, object.blink);
         }
+    }
+    const game::Yoyo &yoyo = objects.yoyo;
+    if (yoyo.flying()) {
+        draw_thing(pack, area, camera, yoyo.animation.sprite, yoyo.x, yoyo.y, yoyo.facing_left,
+                   image);
     }
     // The player, in front of the rest.
     draw_thing(pack, area, camera, player.animation.sprite, player.x / game::kSubpixels,

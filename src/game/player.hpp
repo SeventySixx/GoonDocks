@@ -8,7 +8,7 @@
 #include <cstdint>
 
 // Player movement, matching the original frame by frame (tests/replay). Positions and speeds are
-// 8.8 fixed point pixels. Not covered yet: weapons, items, doors.
+// 8.8 fixed point pixels. Not covered yet: other weapons, items, doors.
 namespace gd::game {
 
 inline constexpr int kSubpixels = 256;
@@ -21,7 +21,8 @@ enum class PlayerState : std::uint8_t {
     Jumping,
     Crouching,
     Falling,
-    Hurt, // Knocked back by an enemy.
+    Hurt,      // Knocked back by an enemy.
+    Attacking, // While the yo-yo is out; see `previous`.
     Climbing,
     LeavingLadder,
     EnteringLadder,
@@ -54,9 +55,15 @@ struct Player {
     int blink = 0;        // Changes the colours of the sprite while safe.
     int stroke_delay = 0; // Frames between swimming poses, 8.8: each stroke lasts longer.
     PlayerState state = PlayerState::Standing;
+    PlayerState previous = PlayerState::Standing; // What an attacking player was doing.
     bool facing_left = false;
     Medium medium = Medium::Dry;
     AnimationState animation{};
+
+    // What moving and being touched go by.
+    [[nodiscard]] PlayerState stance() const {
+        return state == PlayerState::Attacking ? previous : state;
+    }
 
     friend bool operator==(const Player &, const Player &) = default;
 };

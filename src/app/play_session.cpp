@@ -4,6 +4,7 @@
 #include "game/damage.hpp"
 #include "game/level.hpp"
 #include "game/world.hpp"
+#include "game/yoyo.hpp"
 #include "render/interior_image.hpp"
 #include "render/play_image.hpp"
 
@@ -110,14 +111,16 @@ void PlaySession::step(InputFrame input) {
     }
     const game::AreaExit exit =
         game::step_player(player_, pack_, pack_.areas[area_], objects_, input, pressed);
+    // The original updates the objects even on the frame the player leaves them behind.
+    game::step_yoyo(player_, objects_, pack_);
+    game::step_objects(objects_, pack_, pack_.areas[area_], {player_.camera, player_.x, player_.y},
+                       clock_);
     if (const auto next = game::cross_area(pack_, area_, exit, player_)) {
         area_ = *next;
-        objects_ = game::load_objects(pack_.areas[area_], player_.camera, clock_);
+        objects_ = game::load_objects(pack_.areas[area_], player_.camera, clock_, objects_);
     } else {
-        game::step_objects(objects_, pack_, pack_.areas[area_],
-                           {player_.camera, player_.x, player_.y}, clock_);
         const int energy = player_.energy;
-        game::touch_enemies(player_, objects_, pack_, clock_);
+        game::resolve_contacts(player_, objects_, pack_, clock_);
         if (player_.energy != energy) {
             // There is no status bar yet.
             std::printf("energy %d/%d\n", player_.energy, game::kStartEnergy);

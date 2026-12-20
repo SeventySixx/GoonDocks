@@ -14,9 +14,14 @@ enum class AnimationId : std::uint8_t {
     Jump = 2,
     Crouch = 3,
     Climb = 4,
+    Attack = 5,
+    CrouchAttack = 6,
     LadderStep = 7,
-    Wade = 9,      // Walking in water.
+    Wade = 9, // Walking in water.
+    YoyoOut = 10,
+    YoyoBack = 11,
     Platform = 12, // A moving platform.
+    Dying = 13,    // An enemy.
     Float = 22,    // Standing in water.
     Stroke = 49,   // Swimming, sinking and diving.
 };

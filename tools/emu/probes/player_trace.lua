@@ -11,11 +11,11 @@ do
         for _, name in ipairs(fields) do out:write(",s" .. slot .. name) end
     end
     for slot = 8, 15 do
-        for _, name in ipairs({ "type", "flags", "x", "y", "delay", "kind" }) do
+        for _, name in ipairs({ "type", "flags", "x", "y", "delay", "kind", "hp", "struck", "tint" }) do
             out:write(",e" .. slot .. name)
         end
     end
-    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard\n")
+    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer\n")
     local count = 0
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
 
@@ -32,8 +32,17 @@ do
             if left == 0 then
                 local choices = { {}, { "right" }, { "right" }, { "left" }, { "left" }, { "up" },
                                   { "down" }, { "a" }, { "a", "right" }, { "a", "left" } }
+                -- Fighting runs also use the yo-yo, often.
+                if TRACE_ATTACK then
+                    for _ = 1, 3 do
+                        for _, more in ipairs({ { "b" }, { "b", "right" }, { "b", "left" },
+                            { "b", "down" }, { "b", "a" } }) do
+                            choices[#choices + 1] = more
+                        end
+                    end
+                end
                 buttons = choices[random(#choices) + 1]
-                left = 1 + random((buttons[1] == "a") and 4 or 60)
+                left = 1 + random((buttons[1] == "a" or buttons[1] == "b") and 4 or 60)
             end
             left = left - 1
             local state = { up = false, down = false, left = false, right = false,
@@ -74,12 +83,15 @@ do
         end
         for i = 8, 15 do
             for _, value in ipairs({ r(0x3C6 + i), r(0x300 + i), r(0x35A + i) * 256 + r(0x36C + i),
-                                     r(0x336 + i), r(0x49E + i), r(0x432 + i) }) do
+                                     r(0x336 + i), r(0x49E + i), r(0x432 + i), r(0x444 + i), r(0x456 + i), r(0x324 + i) }) do
                 out:write("," .. value)
             end
         end
-        out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d\n", r(0x60), r(0x61), r(0x63) * 256 + r(0x62),
+        out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d", r(0x60), r(0x61), r(0x63) * 256 + r(0x62),
                                 r(0x02), r(0x0F), r(0x516), r(0x523), r(0x324), r(0x52F)))
+        -- The player's earlier state and the first weapon slot.
+        out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d\n", r(0x3A2), r(0x3C7), r(0x3EB),
+                                r(0x35B), r(0x337), r(0x40F), r(0x3FD), r(0x313), r(0x445)))
         -- Enemies are not implemented yet: a run can do without them.
         if TRACE_NO_ENEMIES then
             for i = 8, 11 do emu.write(0x3C6 + i, 0, emu.memType.nesDebug) end

@@ -86,8 +86,12 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   removed (`TRACE_NO_ENEMIES`), then play at random. The replay compares the platforms' slots too.
   Walk runs start at the same places with the enemies left in. On every frame of play, the replay
   also runs our spawning from the original's slots and compares the enemies that appear.
-- Last run (2026-12-20): 90216 frames compared, no difference; 147 enemy appearances and 98 hits,
-  all equal.
+  Fight runs (`TRACE_ATTACK`) press B often, four from each of those places. The replay then also
+  checks the yo-yo's slot and the hit points of enemies, and skips the frames the original lags
+  (its frame counter stands still). Without a fight, the yo-yo never gets used.
+- The replay of all traces takes about 40 seconds.
+- Last run (2026-12-20): 237833 frames compared, no difference; 481 enemy appearances, 257 hits on
+  the player and 71 on enemies, all equal.
 
 ## First-person rooms and links between areas
 - `python tools/analysis/compare_interiors.py ROM build/local/tests/gd_render_interior.exe

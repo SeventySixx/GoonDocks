@@ -3,6 +3,7 @@
 #include "core/screen.hpp"
 #include "game/collision.hpp"
 #include "game/level.hpp"
+#include "game/yoyo.hpp"
 
 #include <algorithm>
 #include <array>
@@ -94,14 +95,22 @@ public:
         switch (player_.state) {
         case PlayerState::Standing:
         case PlayerState::Walking:
-            on_ground(held, pressed.held(Button::A), direction);
+            on_ground(held, pressed, direction);
             break;
         case PlayerState::Jumping:
         case PlayerState::Falling:
-            in_air(direction);
+            in_air(direction, pressed);
             break;
         case PlayerState::Crouching:
-            crouch(held);
+            crouch(held, pressed);
+            break;
+        case PlayerState::Attacking:
+            if (player_.previous == PlayerState::Jumping ||
+                player_.previous == PlayerState::Falling) {
+                in_air(direction, pressed);
+            } else {
+                brake();
+            }
             break;
         case PlayerState::Climbing:
             // Leaving the area ends the frame: nothing else happens to the player.
@@ -135,8 +144,20 @@ private:
     }
 
     [[nodiscard]] bool airborne() const {
-        return player_.state == PlayerState::Jumping || player_.state == PlayerState::Falling ||
-               player_.state == PlayerState::Swimming || player_.state == PlayerState::Sinking;
+        const PlayerState stance = player_.stance();
+        return stance == PlayerState::Jumping || stance == PlayerState::Falling ||
+               stance == PlayerState::Swimming || stance == PlayerState::Sinking;
+    }
+
+    // Ground or a platform has been reached. An attack goes on, standing, except in water.
+    void land() {
+        if (player_.state == PlayerState::Attacking && !water_) {
+            player_.previous = PlayerState::Standing;
+            start(AnimationId::Attack);
+        } else {
+            player_.state = PlayerState::Standing;
+            start(water_ ? AnimationId::Float : AnimationId::Stand);
+        }
     }
 
     // On a ladder or in a dive, nothing has to hold the player up.
@@ -210,8 +231,7 @@ private:
             if (rows >= 0 && dropping && rows < kLandingRows) {
                 player_.y = (platform.y - kRiderHeight) * kSubpixels + player_.y % kSubpixels;
                 platform.ridden = true;
-                player_.state = PlayerState::Standing;
-                start(water_ ? AnimationId::Float : AnimationId::Stand);
+                land();
                 return true;
             }
             if (rows < 0 && !dropping && -rows - 1 < kBumpRows) {
@@ -227,7 +247,7 @@ private:
         if (across < kRideReach) {
             player_.speed_x += platform.speed_x;
             const int height =
-                player_.state == PlayerState::Crouching ? kDuckedHeight : kRiderHeight;
+                player_.stance() == PlayerState::Crouching ? kDuckedHeight : kRiderHeight;
             player_.y = ((platform.base_y / kSubpixels - height) & 0xFF) * kSubpixels +
                         player_.y % kSubpixels;
             return;
@@ -262,13 +282,12 @@ private:
         if (held_up() || stand_on_platform() || (airborne() && player_.speed_y >= 0)) {
             return;
         }
-        const int below = player_.state == PlayerState::Crouching ? kFeet / 2 : kFeet;
+        const int below = player_.stance() == PlayerState::Crouching ? kFeet / 2 : kFeet;
         const bool grounded =
             is_solid(probe(-kFootSpread, below)) || is_solid(probe(kFootSpread, below));
         if (airborne() && grounded) {
             snap_to_row(0);
-            player_.state = PlayerState::Standing;
-            start(water_ ? AnimationId::Float : AnimationId::Stand);
+            land();
         } else if (!airborne() && !grounded) {
             walk_off();
         }
@@ -278,7 +297,7 @@ private:
         if (!water_ && airborne() && player_.speed_y < 0) {
             return kRisingHeights; // Negative speed is downwards: the feet are checked too.
         }
-        if (player_.state == PlayerState::Crouching) {
+        if (player_.stance() == PlayerState::Crouching) {
             return kCrouchingHeights;
         }
         return kWalkingHeights;
@@ -376,8 +395,17 @@ private:
         return false;
     }
 
-    void on_ground(InputFrame held, bool jump, int direction) {
-        if (jump) {
+    // Up with B is for the other weapons.
+    void attack(InputFrame held) {
+        if (!held.held(Button::Up)) {
+            throw_yoyo(player_, objects_);
+        }
+    }
+
+    void on_ground(InputFrame held, InputFrame pressed, int direction) {
+        if (pressed.held(Button::B)) {
+            attack(held);
+        } else if (pressed.held(Button::A)) {
             player_.speed_y = kJumpSpeed;
             leave_platform();
             player_.state = PlayerState::Jumping;
@@ -411,9 +439,11 @@ private:
         }
     }
 
-    void crouch(InputFrame held) {
+    void crouch(InputFrame held, InputFrame pressed) {
         brake();
-        if (held.held(Button::Down)) {
+        if (held.held(Button::Down) && pressed.held(Button::B)) {
+            throw_yoyo(player_, objects_);
+        } else if (held.held(Button::Down)) {
             face(held.held(Button::Right) ? 1 : held.held(Button::Left) ? -1 : 0);
         } else {
             player_.y -= kCrouchDrop * kSubpixels;
@@ -426,11 +456,14 @@ private:
                is_solid(probe(0, kHead)) || is_solid(probe(kFootSpread, kHead));
     }
 
-    void in_air(int direction) {
+    void in_air(int direction, InputFrame pressed) {
         if (direction != 0 && slippery_) {
             accelerate(direction);
         } else if (direction != 0 && player_.speed_x != direction * kWalkSpeed) {
             player_.speed_x = direction * kAirSteerSpeed;
+        }
+        if (pressed.held(Button::B)) {
+            throw_yoyo(player_, objects_);
         }
         fall(kGravity);
     }
@@ -505,6 +538,16 @@ private:
                 start_stroke();
             }
             break;
+        case PlayerState::Attacking:
+            if (player_.previous == PlayerState::Swimming) {
+                animate_stroke();
+                fall(kWaterGravity);
+            } else if (player_.previous == PlayerState::Sinking) {
+                player_.animation.sprite = kStrokeSprite;
+            } else {
+                brake();
+            }
+            break;
         default:
             break;
         }
@@ -527,7 +570,9 @@ private:
             return;
         }
         const int direction = held.held(Button::Right) ? 1 : held.held(Button::Left) ? -1 : 0;
-        if (pressed.held(Button::A)) {
+        if (pressed.held(Button::B)) {
+            attack(held);
+        } else if (pressed.held(Button::A)) {
             player_.speed_y = kStrokeSpeed;
             if (direction != 0) {
                 accelerate(direction);

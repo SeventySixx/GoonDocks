@@ -8,7 +8,7 @@
 #include <cstdint>
 
 // The things that move in an area, in fixed slots updated in order, as in the original
-// (decision 18). The platforms move; the enemies appear, leave and hurt, but do not act yet.
+// (decision 18). The platforms move; the enemies appear, leave, hurt and die, but do not act yet.
 namespace gd::game {
 
 inline constexpr std::size_t kSlots = 16; // Slot 0 stands for the player and stays empty.
@@ -24,6 +24,7 @@ enum class ObjectType : std::uint8_t {
     Shuttle = 0x39, // Goes to and fro between walls or the edges of the screen.
     Timed = 0x3A,   // Goes to and fro for a fixed time, with pauses.
     Burster = 0x15, // An enemy with its own delay before coming back.
+    Dying = 0x40,   // An enemy with no hit points left.
     Removed = 0x41, // Frees its slot on the next update.
 };
 
@@ -44,17 +45,38 @@ struct Object {
     bool ridden = false;
     bool hidden = false;    // At the edge of the screen or beyond: cannot be stood on.
     std::uint8_t flags = 0; // Of an enemy, as in its type's table.
-    int delay = 0;          // Checks of the list left before an enemy comes back to this slot.
+    int hit_points = 0;
+    int stun = 0;        // Frames left of the flash of an enemy that was hit.
+    int blink = 0;       // Changes the colours of its sprite.
+    bool struck = false; // The yo-yo is still on it since it last hurt.
+    int delay = 0;       // Checks of the list left before an enemy comes back to this slot.
     AnimationState animation{};
 
     friend bool operator==(const Object &, const Object &) = default;
 };
 
+// The yo-yo, thrown and drawn back by itself (see game/yoyo.hpp).
+struct Yoyo {
+    enum class Stage : std::uint8_t { Gone, Out, Held, Back, Removed };
+    Stage stage = Stage::Gone;
+    int x = 0; // Column and row on screen, whole pixels.
+    int y = 0;
+    int timer = 0;
+    bool facing_left = false;
+    AnimationState animation{};
+
+    [[nodiscard]] bool flying() const { return stage != Stage::Gone && stage != Stage::Removed; }
+
+    friend bool operator==(const Yoyo &, const Yoyo &) = default;
+};
+
 struct Objects {
+    Yoyo yoyo{};
     std::array<Object, kSlots> slots{};
     int first = 0;  // Records of the area's list around the camera: from `first`
     int last = 0;   // up to, not including, `last`.
-    int camera = 0; // World column of the screen's left edge at the last update, whole pixels.
+    int camera = 0; // World column of the screen's left edge at the last update, whole pixels,
+    int scroll = 0; // and the same in 8.8.
     // Where the list of intruders is being read.
     int scrolled = 0;        // How far the camera has gone, up to a limit either way.
     int cursor = 0;          // Next record,
@@ -71,8 +93,10 @@ struct Clock {
     std::uint8_t random = 0;
 };
 
-// The objects of an area just loaded, with the camera (8.8) where it is.
-[[nodiscard]] Objects load_objects(const assets::Area &area, int camera, Clock clock = {});
+// The objects of an area just loaded, with the camera (8.8) where it is. Coming from another
+// area, the platform slots keep the fractions of their positions, as in the original.
+[[nodiscard]] Objects load_objects(const assets::Area &area, int camera, Clock clock = {},
+                                   const Objects &before = {});
 
 // Advances one frame, after the player: camera is 8.8, the player's position on screen too.
 struct Viewer {

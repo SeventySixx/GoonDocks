@@ -174,12 +174,19 @@ Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animat
         put(out, kind.animation, 1);
         put(out, kind.flags, 1);
         put(out, kind.damage, 1);
+        put(out, kind.hit_points, 1);
         put(out, kind.box.x, 1);
         put(out, kind.box.y, 1);
     }
-    for (const HitBox &box : {pack.player_box, pack.crouch_box}) {
+    for (const HitBox &box : {pack.player_box, pack.crouch_box, pack.yoyo_box}) {
         put(out, box.x, 1);
         put(out, box.y, 1);
+    }
+    for (const auto &path : pack.yoyo_paths) {
+        for (const Offset &offset : path) {
+            put(out, offset.x, 1);
+            put(out, offset.y, 1);
+        }
     }
     return out;
 }
@@ -270,13 +277,20 @@ bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Anima
         kind.animation = reader.u8();
         kind.flags = reader.u8();
         kind.damage = reader.u8();
+        kind.hit_points = reader.u8();
         kind.box.x = reader.u8();
         kind.box.y = reader.u8();
         pack.enemies.push_back(kind);
     }
-    for (HitBox *box : {&pack.player_box, &pack.crouch_box}) {
+    for (HitBox *box : {&pack.player_box, &pack.crouch_box, &pack.yoyo_box}) {
         box->x = reader.u8();
         box->y = reader.u8();
+    }
+    for (auto &path : pack.yoyo_paths) {
+        for (Offset &offset : path) {
+            offset.x = reader.u8();
+            offset.y = reader.u8();
+        }
     }
     return reader.finished();
 }

@@ -18,7 +18,7 @@ add_executable(gd_tests
     unit/asset_location_test.cpp
     unit/importer_test.cpp
     unit/level_test.cpp
-    unit/player_test.cpp unit/damage_test.cpp unit/objects_test.cpp
+    unit/player_test.cpp unit/damage_test.cpp unit/yoyo_test.cpp unit/objects_test.cpp
     unit/play_test.cpp
     unit/world_test.cpp
     unit/room_viewer_test.cpp
@@ -71,7 +71,7 @@ if(EXISTS "${GD_TEST_ROM}")
     if(GD_TRACES)
         add_test(NAME replay
             COMMAND gd_replay ${CMAKE_CURRENT_BINARY_DIR}/imported/goondocks.assets ${GD_TRACES})
-        set_tests_properties(replay PROPERTIES FIXTURES_REQUIRED imported_assets TIMEOUT 60)
+        set_tests_properties(replay PROPERTIES FIXTURES_REQUIRED imported_assets TIMEOUT 300)
     else()
         message(STATUS "No traces in local/traces: the replay test is not registered")
     endif()
