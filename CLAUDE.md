@@ -18,6 +18,9 @@ Native C++20 / SDL3 reimplementation of The Goonies II (NES, USA). The user supp
 - Verify before calling something done; mark assumptions as unverified.
 - Ask before installing tools. Document every tool or trick you create (TESTING.md).
 - No features beyond what was asked.
+- Never leave `<WORKSPACE>` (read, write or run anything outside it): ask for authorization
+  first. Scratch files go in `local/` (ignored). Build tools already installed (`<TOOLS_DIR>`) are the
+  only standing exception, to run them, not to modify them.
 
 ## Commands (Windows; `local` preset lives in the ignored CMakeUserPresets.json)
     cmake --preset local
