@@ -6,11 +6,14 @@
 #include "render/room_image.hpp"
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 
 namespace gd {
 
-// One area with the player in it. Start returns to where the player appeared. Exits are not
-// implemented yet, so falling or climbing out of the screen does the same.
+// The player in the world, from a chosen screen. Ladders lead to other areas, and Up at a door to
+// a first-person room: there A chooses GO and a direction takes that way out. Start
+// returns to the chosen screen, and so does falling out of the screen.
 class PlaySession {
 public:
     // The pack must be valid and outlive the session.
@@ -21,16 +24,29 @@ public:
     void step(InputFrame input);
 
     [[nodiscard]] const game::Player &player() const { return player_; }
+    // The number of the first-person room the player is in, if any.
+    [[nodiscard]] std::optional<std::uint8_t> room() const;
     [[nodiscard]] IndexedImage image() const;
 
 private:
+    struct Visit {
+        std::uint8_t room = 0;
+        std::uint8_t character = 0; // Of the view being looked at.
+        bool choosing_way = false;
+        int frames = 0; // Spent in the room.
+    };
+
     void respawn();
+    void settle();
+    void step_visit(InputFrame pressed);
 
     const assets::AssetPack &pack_;
+    std::size_t start_area_ = 0;
     std::size_t area_ = 0;
     std::size_t screen_ = 0;
     game::Player player_;
     InputFrame previous_;
+    std::optional<Visit> visit_;
 };
 
 // Where to put a player entering a screen: standing near its middle, low rather than high. Not

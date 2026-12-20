@@ -54,7 +54,7 @@ public:
     Step(Player &player, const assets::AssetPack &pack, const assets::Area &area)
         : player_(player), pack_(pack), area_(area), slippery_(on_slippery_floor()) {}
 
-    void run(InputFrame held, InputFrame pressed) {
+    AreaExit run(InputFrame held, InputFrame pressed) {
         update_support();
         move_horizontally();
         const int direction = held.held(Button::Right) ? 1 : held.held(Button::Left) ? -1 : 0;
@@ -71,7 +71,10 @@ public:
             crouch(held);
             break;
         case PlayerState::Climbing:
-            climb(held);
+            // Leaving the area ends the frame: nothing else happens to the player.
+            if (const AreaExit exit = climb(held); exit != AreaExit::None) {
+                return exit;
+            }
             break;
         case PlayerState::LeavingLadder:
         case PlayerState::EnteringLadder:
@@ -79,6 +82,7 @@ public:
             break;
         }
         advance_animation();
+        return AreaExit::None;
     }
 
 private:
@@ -315,24 +319,31 @@ private:
         }
     }
 
-    void climb(InputFrame held) {
+    AreaExit climb(InputFrame held) {
         // The climbing animation only runs while the player moves.
         player_.animation.frozen = !held.held(Button::Down) && !held.held(Button::Up);
         if (held.held(Button::Down)) {
             player_.y += kClimbSpeed;
-            if (row() < kBottomLadderRow && is_solid(probe(0, kFeet))) {
+            if (row() >= kBottomLadderRow) {
+                return AreaExit::Below;
+            }
+            if (is_solid(probe(0, kFeet))) {
                 snap_to_row(0);
                 player_.state = PlayerState::Standing;
                 start(PlayerAnimation::Stand);
             }
         } else if (held.held(Button::Up)) {
             player_.y -= kClimbSpeed;
-            if (row() >= kTopLadderRow && probe(0, kLadderEnd) == CellKind::Empty) {
+            if (row() < kTopLadderRow) {
+                return AreaExit::Above;
+            }
+            if (probe(0, kLadderEnd) == CellKind::Empty) {
                 player_.timer = kLeaveLadderFrames;
                 player_.state = PlayerState::LeavingLadder;
                 start(PlayerAnimation::LadderStep);
             }
         }
+        return AreaExit::None;
     }
 
     void finish_ladder_transition() {
@@ -357,9 +368,9 @@ private:
 
 } // namespace
 
-void step_player(Player &player, const assets::AssetPack &pack, const assets::Area &area,
-                 InputFrame held, InputFrame pressed) {
-    Step(player, pack, area).run(held, pressed);
+AreaExit step_player(Player &player, const assets::AssetPack &pack, const assets::Area &area,
+                     InputFrame held, InputFrame pressed) {
+    return Step(player, pack, area).run(held, pressed);
 }
 
 } // namespace gd::game

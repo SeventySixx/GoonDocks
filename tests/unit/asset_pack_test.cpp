@@ -15,6 +15,21 @@ AssetPack sample_pack() {
     pack.palettes = {Palette{6, std::vector<std::uint8_t>(32, 0x0F)}};
     pack.sprites = {Sprite{22, {SpritePiece{-8, -16, 2, 0x40}}}};
     pack.animations = {Animation{1, 8, false, {22}}};
+    Area area;
+    area.screens.resize(1);
+    Theme theme;
+    theme.palette_ids.fill(6);
+    theme.blocks.resize(1);
+    pack.themes = {theme};
+    pack.areas = {area};
+    pack.interiors.screen.assign(kStaticScreenBytes, 1);
+    pack.interiors.blocks.resize(1);
+    RoomView view{.character = 4, .dark = true, .blocks = {}, .exits = {}};
+    view.exits = {Exit{.direction = Direction::Up, .inner = true, .target = 4},
+                  Exit{.direction = Direction::Down, .column = 7, .row = 112}};
+    pack.interiors.views = {view};
+    pack.interiors.rooms = {Room{.palette_id = 6, .character = 4, .faces_viewer = true}};
+    pack.interiors.doors = {Door{.x = 1800, .y = 96}};
     return pack;
 }
 
@@ -54,5 +69,19 @@ TEST_CASE("asset pack rejects out-of-range content") {
 
     pack = sample_pack();
     pack.palettes[0].colors[0] = 64;
+    CHECK_FALSE(deserialize(serialize(pack)).pack);
+}
+
+TEST_CASE("asset pack rejects doors and exits that lead nowhere") {
+    AssetPack pack = sample_pack();
+    pack.interiors.doors[0].room = 1;
+    CHECK_FALSE(deserialize(serialize(pack)).pack);
+
+    pack = sample_pack();
+    pack.interiors.views[0].exits[0].target = 5;
+    CHECK_FALSE(deserialize(serialize(pack)).pack);
+
+    pack = sample_pack();
+    pack.interiors.views[0].exits[1].area = 3;
     CHECK_FALSE(deserialize(serialize(pack)).pack);
 }

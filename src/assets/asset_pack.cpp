@@ -12,6 +12,7 @@ constexpr std::string_view kPaletteTag = "PALS";
 constexpr std::string_view kThemeTag = "THEM";
 constexpr std::string_view kAreaTag = "AREA";
 constexpr std::string_view kSpriteTag = "SPRT";
+constexpr std::string_view kRoomTag = "ROOM";
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -151,6 +152,52 @@ Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animat
     return out;
 }
 
+template <class T> std::uint32_t count_of(const std::vector<T> &values) {
+    return static_cast<std::uint32_t>(values.size());
+}
+
+Bytes write_interiors(const Interiors &interiors) {
+    Bytes out;
+    put(out, count_of(interiors.screen), 2);
+    out.insert(out.end(), interiors.screen.begin(), interiors.screen.end());
+    put(out, count_of(interiors.blocks), 2);
+    for (const Block &block : interiors.blocks) {
+        put(out, block.attribute, 1);
+        out.insert(out.end(), block.tiles.begin(), block.tiles.end());
+    }
+    put(out, count_of(interiors.views), 2);
+    for (const RoomView &view : interiors.views) {
+        put(out, view.character, 1);
+        put(out, view.dark ? 1 : 0, 1);
+        out.insert(out.end(), view.blocks.begin(), view.blocks.end());
+        put(out, count_of(view.exits), 1);
+        for (const Exit &exit : view.exits) {
+            put(out, static_cast<std::uint32_t>(exit.direction), 1);
+            put(out, exit.inner ? 1 : 0, 1);
+            put(out, exit.target, 1);
+            put(out, exit.area, 1);
+            put(out, exit.column, 1);
+            put(out, exit.row, 1);
+        }
+    }
+    put(out, count_of(interiors.rooms), 2);
+    for (const Room &room : interiors.rooms) {
+        put(out, room.graphics_set, 1);
+        put(out, room.palette_id, 1);
+        put(out, room.character, 1);
+        put(out, room.faces_viewer ? 1 : 0, 1);
+    }
+    put(out, count_of(interiors.doors), 2);
+    for (const Door &door : interiors.doors) {
+        put(out, door.layer, 1);
+        put(out, door.area, 1);
+        put(out, door.x, 2);
+        put(out, door.y, 1);
+        put(out, door.room, 1);
+    }
+    return out;
+}
+
 bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Animation> &animations) {
     const int sprite_count = reader.u16();
     for (int i = 0; i < sprite_count && reader.ok(); ++i) {
@@ -230,6 +277,101 @@ bool read_areas(Reader reader, std::vector<Area> &areas) {
         areas.push_back(std::move(area));
     }
     return reader.finished();
+}
+
+bool read_interiors(Reader reader, Interiors &interiors) {
+    const auto screen = reader.bytes(reader.u16());
+    if (!screen.empty() && screen.size() != kStaticScreenBytes) {
+        return false;
+    }
+    interiors.screen.assign(screen.begin(), screen.end());
+    const int blocks = reader.u16();
+    for (int i = 0; i < blocks && reader.ok(); ++i) {
+        Block block;
+        block.attribute = reader.u8();
+        read_array(reader, block.tiles);
+        interiors.blocks.push_back(block);
+    }
+    const int views = reader.u16();
+    for (int i = 0; i < views && reader.ok(); ++i) {
+        RoomView view;
+        view.character = reader.u8();
+        view.dark = reader.u8() != 0;
+        read_array(reader, view.blocks);
+        const int exits = reader.u8();
+        for (int e = 0; e < exits && reader.ok(); ++e) {
+            Exit exit;
+            const std::uint8_t direction = reader.u8();
+            if (direction >= kDirections) {
+                return false;
+            }
+            exit.direction = static_cast<Direction>(direction);
+            exit.inner = reader.u8() != 0;
+            exit.target = reader.u8();
+            exit.area = reader.u8();
+            exit.column = reader.u8();
+            exit.row = reader.u8();
+            view.exits.push_back(exit);
+        }
+        interiors.views.push_back(std::move(view));
+    }
+    const int rooms = reader.u16();
+    for (int i = 0; i < rooms && reader.ok(); ++i) {
+        Room room;
+        room.graphics_set = reader.u8();
+        room.palette_id = reader.u8();
+        room.character = reader.u8();
+        room.faces_viewer = reader.u8() != 0;
+        interiors.rooms.push_back(room);
+    }
+    const int doors = reader.u16();
+    for (int i = 0; i < doors && reader.ok(); ++i) {
+        Door door;
+        door.layer = reader.u8();
+        door.area = reader.u8();
+        door.x = reader.u16();
+        door.y = reader.u8();
+        door.room = reader.u8();
+        interiors.doors.push_back(door);
+    }
+    return reader.finished();
+}
+
+bool interiors_are_valid(const AssetPack &pack) {
+    const Interiors &interiors = pack.interiors;
+    const auto has_view = [&interiors](std::uint8_t character) {
+        return std::any_of(interiors.views.begin(), interiors.views.end(),
+                           [character](const RoomView &v) { return v.character == character; });
+    };
+    for (const RoomView &view : interiors.views) {
+        for (const std::uint8_t id : view.blocks) {
+            if (id >= interiors.blocks.size()) {
+                return false;
+            }
+        }
+        for (const Exit &exit : view.exits) {
+            const bool known =
+                exit.inner
+                    ? has_view(exit.target)
+                    : std::any_of(pack.areas.begin(), pack.areas.end(), [&exit](const Area &a) {
+                          return a.layer == exit.target && a.index == exit.area;
+                      });
+            if (!known) {
+                return false;
+            }
+        }
+    }
+    for (const Room &room : interiors.rooms) {
+        const bool palette =
+            std::any_of(pack.palettes.begin(), pack.palettes.end(),
+                        [&room](const Palette &p) { return p.id == room.palette_id; });
+        if (room.graphics_set >= pack.graphics_sets.size() || !palette ||
+            !has_view(room.character)) {
+            return false;
+        }
+    }
+    return std::all_of(interiors.doors.begin(), interiors.doors.end(),
+                       [&interiors](const Door &d) { return d.room < interiors.rooms.size(); });
 }
 
 // Every reference between sections must resolve, so that users of a pack need no further checks.
@@ -321,12 +463,13 @@ LoadResult reject(std::string message) {
 } // namespace
 
 std::vector<std::uint8_t> serialize(const AssetPack &pack) {
-    const std::array<std::pair<std::string_view, Bytes>, 5> sections{{
+    const std::array<std::pair<std::string_view, Bytes>, 6> sections{{
         {kGraphicsTag, write_graphics(pack.graphics_sets)},
         {kPaletteTag, write_palettes(pack.palettes)},
         {kThemeTag, write_themes(pack.themes)},
         {kAreaTag, write_areas(pack.areas)},
         {kSpriteTag, write_sprites(pack.sprites, pack.animations)},
+        {kRoomTag, write_interiors(pack.interiors)},
     }};
     Bytes out;
     put_text(out, kMagic);
@@ -363,6 +506,7 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
     bool has_themes = false;
     bool has_areas = false;
     bool has_sprites = false;
+    bool has_interiors = false;
     const std::uint32_t section_count = header.number(4);
     for (std::uint32_t i = 0; i < section_count && header.ok(); ++i) {
         const auto tag = header.bytes(4);
@@ -383,10 +527,13 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
             has_areas = read_areas(body, pack.areas);
         } else if (name == kSpriteTag && !has_sprites) {
             has_sprites = read_sprites(body, pack.sprites, pack.animations);
+        } else if (name == kRoomTag && !has_interiors) {
+            has_interiors = read_interiors(body, pack.interiors);
         }
     }
     if (!header.ok() || !has_graphics || !has_palettes || !has_themes || !has_areas ||
-        !has_sprites || !references_are_valid(pack)) {
+        !has_sprites || !has_interiors || !references_are_valid(pack) ||
+        !interiors_are_valid(pack)) {
         return reject("corrupted asset pack");
     }
     return {std::move(pack), {}};

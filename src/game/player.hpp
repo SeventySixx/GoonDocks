@@ -6,7 +6,7 @@
 #include <cstdint>
 
 // Player movement, matching the original frame by frame (tests/replay). Positions and speeds are
-// 8.8 fixed point pixels. Not covered yet: water, damage, weapons, items, objects, area exits.
+// 8.8 fixed point pixels. Not covered yet: water, damage, weapons, items, objects, doors.
 namespace gd::game {
 
 inline constexpr int kSubpixels = 256;
@@ -32,6 +32,9 @@ enum class PlayerAnimation : std::uint8_t {
     Climb = 4,
     LadderStep = 7,
 };
+
+// The edge of the area a player has climbed past.
+enum class AreaExit : std::uint8_t { None, Above, Below };
 
 struct AnimationState {
     PlayerAnimation id = PlayerAnimation::Stand;
@@ -60,8 +63,9 @@ struct Player {
 };
 
 // Advances one frame. `pressed` holds the buttons that went down on this frame. Requires a valid
-// pack and one of its areas.
-void step_player(Player &player, const assets::AssetPack &pack, const assets::Area &area,
-                 InputFrame held, InputFrame pressed);
+// pack and one of its areas. When the result is not None, the player has left the area: see
+// game/world.hpp.
+[[nodiscard]] AreaExit step_player(Player &player, const assets::AssetPack &pack,
+                                   const assets::Area &area, InputFrame held, InputFrame pressed);
 
 } // namespace gd::game

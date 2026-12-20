@@ -28,7 +28,8 @@ or to your user data directory if that folder is read-only.
                                       [--ntsc-aspect] [--assets DIR]
 
 The current build lets you move the player around one area (`--area`, starting at `--screen`):
-walk, jump, crouch and climb. There are no enemies, items, water or exits yet. Start puts the
+walk, jump, crouch and climb; ladders lead to other areas and Up at a door enters a room. There,
+A chooses GO and a direction takes that way out. There are no enemies, items or water yet. Start puts the
 player back; so does falling out of the screen.
 
 Keyboard: arrows to move, X = jump (A), Z = B, Enter = Start, Right Shift = Select. Gamepads work

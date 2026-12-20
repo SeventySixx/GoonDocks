@@ -72,14 +72,24 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
 - `probes/player_trace.lua` writes `player.csv`: buttons and player state of every frame. Define
   `TRACE_SEED` (file passed before it) for reproducible random play, and `FORCE_LAYER`/
   `FORCE_AREA` with `force_area.lua` for other areas.
-- `tools/emu/record_traces.py ROM` records the 18 standard traces into `local/traces/` (eight
+- `tools/emu/record_traces.py ROM` records the standard traces into `local/traces/` (eight
   emulators in parallel). Configure again to register the CTest test `replay`.
 - `tests/replay/player_replay.cpp` (`gd_replay PACK TRACE...`) replays the buttons on the game
   and requires camera, position, state and speed in the air to match. Frames the game does not
   cover (hurt, loading, object contact, water, items, attacks) are skipped, and it restarts when
   the player stands still.
 - `probes/ram_log.lua` saves the RAM of every frame, to find variables.
-- Last run (2026-12-20): 37075 of 54000 frames compared, no difference. Water and speed items
+- Forced runs put the player near a ladder's end to cross into another area and back.
+- Last run (2026-12-20): 38045 frames compared, no difference.
+
+## First-person rooms and links between areas
+- `python tools/analysis/compare_interiors.py ROM build/local/tests/gd_render_interior.exe
+  build/local/bin/goondocks.assets` draws all 76 rooms and compares them with the emulator (it
+  changes the room number as a door opens). Output in `local/interiors/`. Expected differences,
+  until milestone 6: occupants and objects in the view, dialogue text, and the cursor and arrows
+  missing while someone talks. Last run (2026-12-20): nothing differs outside those.
+- `python tools/analysis/reachability.py ROM` lists the areas no ladder, door or exit leads to. It
+  fails until milestone 4 is complete. Water and speed items
   never occurred; entering and leaving ladders are thinly covered (64 frames).
 
 ### Checking how the player is drawn

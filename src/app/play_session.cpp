@@ -2,7 +2,13 @@
 
 #include "game/collision.hpp"
 #include "game/level.hpp"
+#include "game/world.hpp"
+#include "render/interior_image.hpp"
 #include "render/play_image.hpp"
+
+#include <algorithm>
+#include <array>
+#include <utility>
 
 namespace gd {
 namespace {
@@ -14,6 +20,7 @@ constexpr int kHighestRow = 0x40;
 constexpr int kFeet = 16;
 constexpr int kFootSpread = 6;
 constexpr int kOutOfScreenRow = 0xE0;
+constexpr int kFramesPerStep = 30; // Of the player walking on the spot in a room.
 
 bool can_stand(const assets::AssetPack &pack, const assets::Area &area, int world_x, int y) {
     const auto solid = [&](int dx, int dy) {
@@ -61,7 +68,7 @@ bool PlaySession::select(int layer, int area, int screen) {
         const assets::Area &candidate = pack_.areas[i];
         if (candidate.layer == layer && candidate.index == area && screen >= 0 &&
             static_cast<std::size_t>(screen) < candidate.screens.size()) {
-            area_ = i;
+            start_area_ = i;
             screen_ = static_cast<std::size_t>(screen);
             respawn();
             return true;
@@ -77,19 +84,85 @@ void PlaySession::step(InputFrame input) {
         respawn();
         return;
     }
-    game::step_player(player_, pack_, pack_.areas[area_], input, pressed);
+    if (visit_) {
+        step_visit(pressed);
+        return;
+    }
+    if (player_.state == game::PlayerState::Standing && pressed.held(Button::Up) &&
+        !input.held(Button::A) && !input.held(Button::B)) {
+        if (const auto room = game::find_door(pack_, area_, player_)) {
+            visit_ = Visit{*room, pack_.interiors.rooms[*room].character, false};
+            return;
+        }
+    }
+    const game::AreaExit exit =
+        game::step_player(player_, pack_, pack_.areas[area_], input, pressed);
+    if (const auto next = game::cross_area(pack_, area_, exit, player_)) {
+        area_ = *next;
+    }
     if (player_.y / game::kSubpixels >= kOutOfScreenRow) {
         respawn();
     }
 }
 
+void PlaySession::step_visit(InputFrame pressed) {
+    ++visit_->frames;
+    // Once chosen, GO cannot be given up: a way has to be taken.
+    visit_->choosing_way = visit_->choosing_way || pressed.held(Button::A);
+    const assets::RoomView *view = game::find_view(pack_, visit_->character);
+    if (!visit_->choosing_way || view == nullptr) {
+        return;
+    }
+    constexpr std::array<std::pair<Button, assets::Direction>, assets::kDirections> kWays{{
+        {Button::Right, assets::Direction::Right},
+        {Button::Left, assets::Direction::Left},
+        {Button::Down, assets::Direction::Down},
+        {Button::Up, assets::Direction::Up},
+    }};
+    for (const assets::Exit &exit : view->exits) {
+        const bool chosen = std::any_of(kWays.begin(), kWays.end(), [&](const auto &way) {
+            return way.second == exit.direction && pressed.held(way.first);
+        });
+        if (!chosen) {
+            continue;
+        }
+        if (exit.inner) {
+            visit_->character = exit.target;
+            visit_->choosing_way = false;
+        } else if (const auto arrival = game::leave_room(pack_, exit)) {
+            area_ = arrival->area;
+            player_ = arrival->player;
+            visit_.reset();
+            settle();
+        }
+        return;
+    }
+}
+
+std::optional<std::uint8_t> PlaySession::room() const {
+    return visit_ ? std::optional(visit_->room) : std::nullopt;
+}
+
 void PlaySession::respawn() {
+    visit_.reset();
+    area_ = start_area_;
     player_ = spawn_player(pack_, pack_.areas[area_], screen_);
-    // The first step picks the standing sprite, so that there is one to draw at once.
-    game::step_player(player_, pack_, pack_.areas[area_], {}, {});
+    settle();
+}
+
+// The first step picks the standing sprite, so that there is one to draw at once.
+void PlaySession::settle() {
+    // Standing still, the player cannot leave the area.
+    static_cast<void>(game::step_player(player_, pack_, pack_.areas[area_], {}, {}));
 }
 
 IndexedImage PlaySession::image() const {
+    if (visit_) {
+        if (const auto *view = game::find_view(pack_, visit_->character)) {
+            const bool other_foot = visit_->frames / kFramesPerStep % 2 != 0;
+            return draw_interior(pack_, visit_->room, *view, visit_->choosing_way, other_foot);
+        }
+    }
     return draw_play(pack_, pack_.areas[area_], player_);
 }
 

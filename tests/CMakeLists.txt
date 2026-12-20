@@ -20,6 +20,7 @@ add_executable(gd_tests
     unit/level_test.cpp
     unit/player_test.cpp
     unit/play_test.cpp
+    unit/world_test.cpp
     unit/room_viewer_test.cpp
     ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp
     ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp)
@@ -35,6 +36,11 @@ target_link_libraries(gd_replay PRIVATE gd_game)
 add_executable(gd_render_state replay/render_state.cpp)
 target_link_libraries(gd_render_state PRIVATE gd_render)
 gd_copy_runtime_dlls(gd_render_state)
+
+# Draws every first-person room (tools/analysis/compare_interiors.py).
+add_executable(gd_render_interior replay/render_interior.cpp)
+target_link_libraries(gd_render_interior PRIVATE gd_render)
+gd_copy_runtime_dlls(gd_render_interior)
 
 # Starts the real executable without a display and renders a few frames.
 add_test(NAME smoke

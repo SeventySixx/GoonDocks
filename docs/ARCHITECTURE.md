@@ -8,7 +8,7 @@
     config     launch options (later: settings file)
     audio      (M7) consumes sound events
     save       (M8) save files
-    game       level queries, collision, player movement; M4+: entities, rules
+    game       level queries, collision, player movement, area links; M4+: entities, rules
     assets     internal resource format: serialization and validation
     core       screen constants, InputFrame, fixed timestep, viewport (later: fixed-point, RNG)
     platform   RAII wrappers for SDL

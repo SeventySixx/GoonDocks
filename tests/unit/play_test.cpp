@@ -80,3 +80,38 @@ TEST_CASE("a session puts the player on the floor and brings them back with Star
     CHECK(session.select(0, 0, 1));
     CHECK(session.player().camera == 256 * game::kSubpixels);
 }
+
+TEST_CASE("Up at a door leads into a room, and GO leads out of it") {
+    assets::AssetPack pack = floor_pack();
+    // The player appears at (128, 176): the door for that place has its corner 16 up and left.
+    pack.interiors.doors = {{.x = 112, .y = 160}};
+    pack.interiors.rooms = {{.character = 3}};
+    assets::RoomView hall{.character = 3, .dark = false, .blocks = {}, .exits = {}};
+    hall.exits = {{.direction = assets::Direction::Right, .inner = true, .target = 9}};
+    assets::RoomView back{.character = 9, .dark = false, .blocks = {}, .exits = {}};
+    back.exits = {{.direction = assets::Direction::Down, .column = 20, .row = 176}};
+    pack.interiors.views = {hall, back};
+
+    PlaySession session(pack);
+    const auto tap = [&session](Button button) {
+        InputFrame input;
+        input.press(button);
+        session.step(input);
+        session.step({});
+    };
+    tap(Button::Up);
+    REQUIRE(session.room() == 0);
+    tap(Button::Right); // GO has not been chosen yet.
+    tap(Button::A);
+    tap(Button::Down); // Not a way out of the first view.
+    CHECK(session.room() == 0);
+    tap(Button::Right);
+    CHECK(session.room() == 0);
+    tap(Button::A);
+    tap(Button::Down);
+    CHECK_FALSE(session.room());
+    // Column 20 is 320 pixels into the world: the camera centres it.
+    CHECK(session.player().camera == 192 * game::kSubpixels);
+    CHECK(session.player().x == 128 * game::kSubpixels);
+    CHECK(session.player().y == 176 * game::kSubpixels);
+}

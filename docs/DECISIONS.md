@@ -37,3 +37,5 @@
     comparison.
 16. **Fidelity is checked by replay (approved):** traces of the original stay in `local/`; the
     repository holds only tests on synthetic rooms. No tolerance in the comparison.
+17. First-person rooms come in milestone 4 (only what is needed to move: the room, GO, the exits),
+    because areas are reached through them. Until items exist, every door is open (2026-12-20).

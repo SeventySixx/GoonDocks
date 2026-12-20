@@ -20,7 +20,29 @@ constexpr std::uint16_t kRangeTable = 0xF564;
 constexpr std::uint16_t kThemeListTable = 0xF1DB;
 constexpr std::uint16_t kAnimationTablePointer = 0xF071;
 constexpr int kSpriteBank = 2;
-constexpr std::uint16_t kSpriteTable = 0xA4F9; // Sprites below 128; the others are not used yet.
+constexpr std::uint16_t kSpriteTable = 0xA4F9;
+// The player as shown in first-person rooms: from the front and from behind.
+constexpr std::array<std::uint8_t, 2> kFigureSprites{224, 225};
+constexpr std::uint16_t kFacingRooms = 0x8ED8; // The rooms that show the front.
+constexpr std::size_t kFacingRoomCount = 19;
+constexpr int kRoomBank = 1; // First-person rooms.
+constexpr int kRoomCount = 76;
+constexpr std::uint16_t kObjectTable = 0xF359; // Per layer, the door list of each area.
+constexpr std::uint16_t kRoomKindTable = 0xF18F;
+constexpr std::uint16_t kViewMapTable = 0xF25B; // Fixed bank, by character; maps are in bank 1.
+constexpr std::uint16_t kScreenStrips = 0x8BFF;
+constexpr int kStripCount = 4;
+constexpr std::uint8_t kRunMarker = 0x34;
+constexpr std::uint8_t kStripEnd = 0x39;
+constexpr std::uint16_t kViewBlockTable = 0xB058;
+constexpr std::uint16_t kViewAttributes = 0xAFA1;
+constexpr std::uint16_t kRoomCharacters = 0x9C8F;
+constexpr std::uint16_t kCharacterRecords = 0xA381;
+constexpr std::uint16_t kExitTable = 0xA67B;
+constexpr std::uint8_t kDarkFlag = 0x10;
+constexpr std::uint8_t kInnerExit = 0xFF;
+constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics set.
+constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
 // Stand, walk, jump, crouch, climb, step on or off a ladder.
 constexpr std::array<std::uint8_t, 6> kPlayerAnimations{0, 1, 2, 3, 4, 7};
 constexpr std::uint8_t kHoldPose = 0x80;
@@ -195,7 +217,7 @@ bool convert_themes(std::span<const std::uint8_t> data, std::vector<assets::Them
 std::optional<assets::Sprite> convert_sprite(std::span<const std::uint8_t> data, std::uint8_t id) {
     const Prg prg(data);
     const auto pointer = prg.word(prg_offset(kSpriteBank, kSpriteTable) + std::size_t{id} * 2);
-    if (!pointer || id >= 128) {
+    if (!pointer) {
         return std::nullopt;
     }
     std::size_t at = prg_offset(kSpriteBank, *pointer);
@@ -262,6 +284,165 @@ bool convert_animations(std::span<const std::uint8_t> data, assets::AssetPack &p
         pack.animations.push_back(std::move(animation));
     }
     return ok;
+}
+
+// The player animations bring their own sprites; these are shown on their own.
+bool convert_figures(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+    for (const std::uint8_t id : kFigureSprites) {
+        auto sprite = convert_sprite(data, id);
+        if (!sprite) {
+            return false;
+        }
+        pack.sprites.push_back(std::move(*sprite));
+    }
+    return true;
+}
+
+// Reads a byte of a switchable bank by CPU address; clears ok when out of range.
+std::uint8_t bank_byte(const Prg &prg, int bank, std::size_t address, bool &ok) {
+    const auto value = prg.byte(prg_offset(bank, 0) + address - 0x8000);
+    ok = ok && value.has_value();
+    return value.value_or(0);
+}
+
+std::uint16_t bank_word(const Prg &prg, int bank, std::size_t address, bool &ok) {
+    const std::uint8_t low = bank_byte(prg, bank, address, ok);
+    return static_cast<std::uint16_t>(low | bank_byte(prg, bank, address + 1, ok) << 8);
+}
+
+// Four strips of tiles, each compressed with runs, together a screen and its attributes.
+bool convert_room_screen(const Prg &prg, std::vector<std::uint8_t> &screen) {
+    bool ok = true;
+    for (int strip = 0; strip < kStripCount; ++strip) {
+        std::size_t at =
+            bank_word(prg, kRoomBank, kScreenStrips + 2 * static_cast<std::size_t>(strip), ok);
+        while (ok && screen.size() <= assets::kStaticScreenBytes) {
+            const std::uint8_t value = bank_byte(prg, kRoomBank, at++, ok);
+            if (value == kStripEnd) {
+                break;
+            }
+            if (value == kRunMarker) {
+                const int count = bank_byte(prg, kRoomBank, at++, ok);
+                const std::uint8_t repeated = bank_byte(prg, kRoomBank, at++, ok);
+                screen.insert(screen.end(), static_cast<std::size_t>(count), repeated);
+            } else {
+                screen.push_back(value);
+            }
+        }
+    }
+    return ok && screen.size() == assets::kStaticScreenBytes;
+}
+
+// The view of a character, adding the views its inner exits lead to.
+bool convert_view(const Prg &prg, std::uint8_t character, assets::Interiors &out) {
+    if (std::any_of(out.views.begin(), out.views.end(),
+                    [character](const auto &v) { return v.character == character; })) {
+        return true;
+    }
+    bool ok = true;
+    assets::RoomView view;
+    view.character = character;
+    const std::size_t entry = std::size_t{character} * 2;
+    const std::uint16_t record = bank_word(prg, kRoomBank, kCharacterRecords + entry, ok);
+    view.dark = (bank_byte(prg, kRoomBank, record + 2, ok) & kDarkFlag) != 0;
+    const std::uint16_t map = fixed_word(prg, kViewMapTable + entry, ok);
+    for (std::size_t i = 0; i < view.blocks.size(); ++i) {
+        view.blocks[i] = bank_byte(prg, kRoomBank, map + i, ok);
+    }
+    // A mask of directions, then one entry for each. The high bits of the mask are other flags.
+    std::size_t at = bank_word(prg, kRoomBank, kExitTable + entry, ok);
+    const std::uint8_t mask = bank_byte(prg, kRoomBank, at++, ok);
+    std::vector<std::uint8_t> inner;
+    for (int direction = 0; direction < assets::kDirections; ++direction) {
+        if ((mask >> direction & 1) == 0) {
+            continue;
+        }
+        const std::uint8_t place = bank_byte(prg, kRoomBank, at++, ok);
+        const std::uint8_t column = bank_byte(prg, kRoomBank, at++, ok);
+        const std::uint8_t row = bank_byte(prg, kRoomBank, at++, ok);
+        assets::Exit exit;
+        exit.direction = static_cast<assets::Direction>(direction);
+        exit.inner = column == kInnerExit;
+        if (exit.inner) {
+            exit.target = row;
+            inner.push_back(row);
+        } else {
+            exit.target = place & 0x0F;
+            exit.area = place >> 4;
+            exit.column = column;
+            exit.row = row;
+        }
+        view.exits.push_back(exit);
+    }
+    if (!ok) {
+        return false;
+    }
+    out.views.push_back(std::move(view));
+    return std::all_of(inner.begin(), inner.end(),
+                       [&prg, &out](std::uint8_t next) { return convert_view(prg, next, out); });
+}
+
+// Door records are "room and high bit of x, x and y, lock", in a list per area ended by $FF. Locks
+// are not converted: they need items.
+bool convert_doors(const Prg &prg, const std::vector<assets::Area> &areas,
+                   std::vector<assets::Door> &doors) {
+    bool ok = true;
+    for (const assets::Area &area : areas) {
+        const std::uint16_t lists = fixed_word(prg, kObjectTable + area.layer * 2, ok);
+        std::size_t at = fixed_word(prg, lists + area.index * 2, ok);
+        for (; ok && fixed_byte(prg, at, ok) != kEndOfList; at += 3) {
+            const std::uint8_t first = fixed_byte(prg, at, ok);
+            const std::uint8_t second = fixed_byte(prg, at + 1, ok);
+            assets::Door door;
+            door.layer = area.layer;
+            door.area = area.index;
+            door.x = static_cast<std::uint16_t>((first & 1) * 1024 + (second & 0xF8) * 4);
+            door.y = static_cast<std::uint8_t>((second & 0x07) * 32);
+            door.room = first >> 1;
+            doors.push_back(door);
+        }
+    }
+    return ok;
+}
+
+bool convert_interiors(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+    const Prg prg(data);
+    assets::Interiors &out = pack.interiors;
+    bool ok = convert_room_screen(prg, out.screen);
+    for (int number = 0; ok && number < kRoomCount; ++number) {
+        const int kind = fixed_byte(prg, kRoomKindTable + static_cast<std::size_t>(number), ok);
+        if (kind < kFirstRoomKind ||
+            kind - kFirstRoomKind >= static_cast<int>(kRoomPalettes.size())) {
+            return false;
+        }
+        assets::Room room;
+        room.graphics_set = static_cast<std::uint8_t>(kind);
+        room.palette_id = kRoomPalettes[static_cast<std::size_t>(kind - kFirstRoomKind)];
+        room.character =
+            bank_byte(prg, kRoomBank, kRoomCharacters + static_cast<std::size_t>(number), ok);
+        for (std::size_t i = 0; i < kFacingRoomCount; ++i) {
+            room.faces_viewer =
+                room.faces_viewer || bank_byte(prg, kRoomBank, kFacingRooms + i, ok) == number;
+        }
+        out.rooms.push_back(room);
+        ok = ok && convert_view(prg, room.character, out);
+    }
+    std::size_t blocks = 0;
+    for (const assets::RoomView &view : out.views) {
+        for (const std::uint8_t id : view.blocks) {
+            blocks = std::max(blocks, std::size_t{id} + 1);
+        }
+    }
+    for (std::size_t id = 0; ok && id < blocks; ++id) {
+        assets::Block block;
+        block.attribute = bank_byte(prg, kRoomBank, kViewAttributes + id, ok);
+        for (std::size_t tile = 0; tile < block.tiles.size(); ++tile) {
+            block.tiles[tile] =
+                bank_byte(prg, kRoomBank, kViewBlockTable + id * block.tiles.size() + tile, ok);
+        }
+        out.blocks.push_back(block);
+    }
+    return ok && convert_doors(prg, pack.areas, out.doors);
 }
 
 // A theme list is one theme, or $80 followed by (last block column, theme) pairs.
@@ -390,8 +571,11 @@ ConvertResult convert(const Rom &rom) {
     if (!convert_themes(rom.prg, pack.themes) || !convert_areas(rom.prg, pack.areas)) {
         return fail("invalid room data");
     }
-    if (!convert_animations(rom.prg, pack)) {
+    if (!convert_animations(rom.prg, pack) || !convert_figures(rom.prg, pack)) {
         return fail("invalid sprite data");
+    }
+    if (!convert_interiors(rom.prg, pack)) {
+        return fail("invalid first-person room data");
     }
     // The loader also checks every reference between themes, areas and graphics.
     if (!assets::deserialize(assets::serialize(pack)).pack) {

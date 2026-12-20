@@ -19,18 +19,27 @@
 //   SPRT: u16 sprites; per sprite u8 id, u8 pieces, per piece i8 x, i8 y, u16 tile,
 //         u8 attributes. Then u16 animations; per animation u8 id, u8 duration, u8 holds,
 //         u8 poses, sprite ids.
+//   ROOM: the first-person rooms. u16 screen bytes, the screen. u16 blocks, as in THEM. u16
+//         views; per view u8 character, u8 dark, 16 block ids, u8 exits, per exit u8 direction,
+//         u8 kind, u8 character or layer, u8 area, u8 column, u8 row. u16 rooms; per room u8
+//         graphics set, u8 palette id, u8 character, u8 faces viewer. u16 doors; per door u8 layer,
+//         u8 area, u16 x, u8 y, u8 room.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 4;
+inline constexpr std::uint32_t kFormatVersion = 5;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
-inline constexpr int kTileCount = 512;   // Two pattern tables of 256 tiles.
-inline constexpr int kColorValues = 4;   // A tile pixel selects one of four colours.
-inline constexpr int kMasterColors = 64; // Size of the NES master palette.
-inline constexpr int kLayers = 4;        // Independent sets of areas in the world.
-inline constexpr int kBlockTiles = 4;    // A block is 4x4 tiles.
-inline constexpr int kScreenColumns = 8; // Blocks across a screen.
-inline constexpr int kScreenRows = 6;    // Block rows of the playfield.
+inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
+inline constexpr int kColorValues = 4;    // A tile pixel selects one of four colours.
+inline constexpr int kMasterColors = 64;  // Size of the NES master palette.
+inline constexpr int kLayers = 4;         // Independent sets of areas in the world.
+inline constexpr int kBlockTiles = 4;     // A block is 4x4 tiles.
+inline constexpr int kScreenColumns = 8;  // Blocks across a screen.
+inline constexpr int kScreenRows = 6;     // Block rows of the playfield.
+inline constexpr int kViewBlocks = 4 * 4; // A first-person view is this many blocks, row by row.
+inline constexpr int kDirections = 4;
+// A whole screen of tile ids, followed by its attribute table.
+inline constexpr std::size_t kStaticScreenBytes = 1024;
 
 using Tile = std::array<std::uint8_t, kTilePixels>; // Row by row, values below kColorValues.
 using SourceHash = std::array<std::uint8_t, 20>;
@@ -118,6 +127,60 @@ struct Animation {
     friend bool operator==(const Animation &, const Animation &) = default;
 };
 
+// Where a door stands in an area, and the first-person room behind it.
+struct Door {
+    std::uint8_t layer = 0;
+    std::uint8_t area = 0; // Area number in the layer.
+    std::uint16_t x = 0;   // Left edge, in world pixels.
+    std::uint8_t y = 0;    // Top, in screen pixels.
+    std::uint8_t room = 0;
+
+    friend bool operator==(const Door &, const Door &) = default;
+};
+
+enum class Direction : std::uint8_t { Right, Left, Down, Up };
+
+// A way out of a first-person view: to another view of the same room, or back to the world.
+struct Exit {
+    Direction direction = Direction::Right;
+    bool inner = false;
+    std::uint8_t target = 0; // The character of the next view, or the layer.
+    std::uint8_t area = 0;   // The rest is for the world only: area number in the layer,
+    std::uint8_t column = 0; // world column in steps of 16 pixels,
+    std::uint8_t row = 0;    // and screen row of the player.
+
+    friend bool operator==(const Exit &, const Exit &) = default;
+};
+
+// What a room contains, named after its occupant in the original.
+struct RoomView {
+    std::uint8_t character = 0;
+    bool dark = false;
+    std::array<std::uint8_t, kViewBlocks> blocks{};
+    std::vector<Exit> exits;
+
+    friend bool operator==(const RoomView &, const RoomView &) = default;
+};
+
+struct Room {
+    std::uint8_t graphics_set = 0;
+    std::uint8_t palette_id = 0;
+    std::uint8_t character = 0;
+    bool faces_viewer = false; // The player is seen from the front there, not from behind.
+
+    friend bool operator==(const Room &, const Room &) = default;
+};
+
+struct Interiors {
+    std::vector<std::uint8_t> screen; // What surrounds the view: kStaticScreenBytes, or none.
+    std::vector<Block> blocks;
+    std::vector<RoomView> views;
+    std::vector<Room> rooms;
+    std::vector<Door> doors;
+
+    friend bool operator==(const Interiors &, const Interiors &) = default;
+};
+
 struct AssetPack {
     SourceHash source_hash{};
     std::vector<GraphicsSet> graphics_sets;
@@ -126,6 +189,7 @@ struct AssetPack {
     std::vector<Area> areas;
     std::vector<Sprite> sprites;
     std::vector<Animation> animations;
+    Interiors interiors;
 
     friend bool operator==(const AssetPack &, const AssetPack &) = default;
 };

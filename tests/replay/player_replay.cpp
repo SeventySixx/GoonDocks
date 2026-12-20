@@ -6,8 +6,10 @@
 //
 // Frames where the original does something not implemented (hurt, loading, object contact,
 // water, items, attacks) are skipped; comparison restarts when the player stands still again.
+// Climbing into another area is followed: the original's loading frames are skipped.
 #include "assets/asset_pack.hpp"
 #include "game/player.hpp"
+#include "game/world.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -108,7 +110,7 @@ bool comparable(const Row &row) {
     return state_of(row.at("state")) && (row.at("pressed") & kAttackButton) == 0 &&
            row.at("mode") == kPlayingMode && row.at("object") == 0 && row.at("speed") == 0 &&
            row.at("slip") < 2 && row.at("x") >= 0x1000 && row.at("y") >= 0x2800 &&
-           row.at("y") < 0xD400;
+           row.at("y") < 0xD500;
 }
 
 // Nothing is left over from earlier frames: two identical frames standing on the ground.
@@ -133,15 +135,55 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
     std::optional<Player> player;
     const gd::assets::Area *area = nullptr;
     std::size_t compared = 0;
+    std::size_t crossings = 0;
+    bool loading = false; // The original is loading the area the player climbed into.
     for (std::size_t i = 1; i < rows.size(); ++i) {
         const Row &row = rows[i];
         const Row &previous = rows[i - 1];
-        const bool same_run = player && comparable(row) &&
+        if (loading) {
+            if (row.at("mode") != kPlayingMode) {
+                continue;
+            }
+            loading = false;
+            if (row.at("layer") != area->layer || row.at("area") != area->index ||
+                row.at("camera") != player->camera || row.at("x") != player->x ||
+                row.at("y") != player->y) {
+                std::fprintf(stderr,
+                             "%s: arrives differently at frame %ld\n"
+                             "  ours:     area %d:%d camera %d x %d y %d\n"
+                             "  original: area %ld:%ld camera %ld x %ld y %ld\n",
+                             path, row.at("frame"), area->layer, area->index, player->camera,
+                             player->x, player->y, row.at("layer"), row.at("area"),
+                             row.at("camera"), row.at("x"), row.at("y"));
+                return {};
+            }
+            ++crossings;
+            continue;
+        }
+        // On the frame the original starts loading, the player is still ours to move.
+        const bool leaving = player && row.at("state") == 7 && row.at("mode") != kPlayingMode &&
+                             previous.at("mode") == kPlayingMode;
+        if (leaving) {
+            const gd::game::AreaExit exit = gd::game::step_player(
+                *player, pack, *area, input_of(row.at("held")), input_of(row.at("pressed")));
+            const auto next = gd::game::cross_area(
+                pack, static_cast<std::size_t>(area - pack.areas.data()), exit, *player);
+            if (next) {
+                area = &pack.areas[*next];
+                loading = true;
+            } else {
+                player.reset();
+            }
+            continue;
+        }
+        const bool same_run = player && comparable(row) && row.at("placed") == 0 &&
                               row.at("health") == previous.at("health") &&
                               row.at("layer") == area->layer && row.at("area") == area->index;
         if (!same_run) {
             player.reset();
-            if (comparable(row) && settled(previous, row)) {
+            // A probe can move the original somewhere else; it says so.
+            const bool placed = row.at("placed") != 0;
+            if (comparable(row) && (placed || settled(previous, row))) {
                 area = find_area(pack, row.at("layer"), row.at("area"));
                 if (area != nullptr) {
                     player =
@@ -154,12 +196,15 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                                .animation = {.pose = 1,
                                              .frozen = true,
                                              .sprite = static_cast<std::uint8_t>(row.at("pose"))}};
+                    if (placed) {
+                        player->state = *state_of(row.at("state"));
+                    }
                 }
             }
             continue;
         }
-        gd::game::step_player(*player, pack, *area, input_of(row.at("held")),
-                              input_of(row.at("pressed")));
+        static_cast<void>(gd::game::step_player(*player, pack, *area, input_of(row.at("held")),
+                                                input_of(row.at("pressed"))));
         const bool airborne =
             player->state == PlayerState::Jumping || player->state == PlayerState::Falling;
         // The original keeps the last vertical speed after landing: compare it in the air only.
@@ -181,7 +226,8 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         }
         ++compared;
     }
-    std::printf("%s: %zu of %zu frames match\n", path, compared, rows.size());
+    std::printf("%s: %zu of %zu frames match, %zu area changes\n", path, compared, rows.size(),
+                crossings);
     return {true, compared};
 }
 

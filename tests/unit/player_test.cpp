@@ -21,6 +21,7 @@ constexpr std::uint8_t kWall = 2;
 struct Room {
     assets::AssetPack pack;
     assets::Area area;
+    mutable AreaExit exit = AreaExit::None; // Of the last frame run.
 
     explicit Room(std::size_t screens = 1, std::uint8_t theme = 0) {
         assets::Theme blocks;
@@ -56,7 +57,7 @@ struct Room {
             pressed.press(button);
         }
         for (int i = 0; i < frames; ++i) {
-            step_player(player, pack, area, held, pressed);
+            exit = step_player(player, pack, area, held, pressed);
             pressed = {};
         }
     }
@@ -147,6 +148,20 @@ TEST_CASE("climbing a ladder to its top") {
     room.run(player, 16);
     CHECK(player.state == PlayerState::Standing);
     CHECK(player.y == top - 8 * kSubpixels);
+}
+
+TEST_CASE("climbing past an edge leaves the area") {
+    Room room;
+    for (std::size_t row = 0; row < 5; ++row) { // the floor stays
+        room.block(4, row, kLadder);
+    }
+    Player player = standing_at(140);
+    room.run(player, 1, {Button::Up});
+    for (int i = 0; i < 400 && room.exit == AreaExit::None; ++i) {
+        room.run(player, 1, {Button::Up});
+    }
+    CHECK(room.exit == AreaExit::Above);
+    CHECK(player.y < 0x28 * kSubpixels);
 }
 
 TEST_CASE("the camera follows the player and stops at the ends of the area") {
