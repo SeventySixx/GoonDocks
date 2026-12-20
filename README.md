@@ -1,0 +1,24 @@
+# GoonDocks
+
+A native PC port of the NES platformer The Goonies II, written from scratch in C++20 with SDL3,
+for the preservation of the game. **Early development: not playable yet.**
+
+You need your own dump of the original cartridge. This project distributes no ROM, graphics,
+music or other proprietary material, and is not affiliated with or endorsed by Konami, Warner Bros.
+or Nintendo.
+
+## Requirements
+- CMake 3.25+, Ninja, Git (the first configure downloads doctest)
+- A C++20 compiler: Clang (llvm-mingw) on Windows, GCC or Clang on Linux
+- SDL 3.2+ development files (Ubuntu 26.04: `libsdl3-dev`)
+
+## Build and test
+    cmake --preset windows-debug -DCMAKE_PREFIX_PATH=<SDL3 install dir>    # or linux-debug
+    cmake --build --preset windows-debug
+    ctest --preset windows-debug
+
+## Run
+    build/windows-debug/src/goondocks [--scale N] [--ntsc-aspect]
+
+The current build shows a test screen that lights one box per NES button.
+Keyboard: arrows, X = A, Z = B, Enter = Start, Right Shift = Select. Gamepads work too.

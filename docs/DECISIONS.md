@@ -1,0 +1,25 @@
+# Decisions
+
+1. **Functional reimplementation.** No static recompilation, no 6502 emulation at runtime.
+2. **Target ROM: USA (NTSC) only, at first.** 131088 bytes, mapper 2, 128 KiB PRG, CHR-RAM.
+   SHA-1 of file: `0a5b8fd5e46f56203f8bf12e888f4f2ea1616aa8`;
+   SHA-1 without the 16-byte header: `637d894a3704099f8519d1b048219395f14c6bb7`.
+   Other regions have different addresses.
+3. **Simulation at 60.0988 Hz** (NES NTSC). On 60 Hz displays one frame repeats about every 10 s.
+4. **Faithful behaviour, without hardware limits** (no sprite flicker or lag frames).
+   Enhancements come later, as options.
+5. **SDL_Renderer**, isolated in `render`; SDL_GPU only if shaders are wanted.
+6. **Behaviour in C++, data tables imported** from the ROM.
+7. **doctest** for tests; SDL3 is the only dependency of the program.
+8. **Clang (llvm-mingw) on Windows**, matching the installed SDL3 build. MSVC check later.
+9. **Official Mesen 2 driven by Lua** for analysis, instead of a third-party MCP fork: it already
+   gives input, RAM and screenshots. The MCP forks found (Dec 2026) have little usage and were not
+   audited; `Azarem/mesen2-mcp` is the candidate if interactive debugging (breakpoints, trace)
+   becomes necessary, after asking the user.
+10. **Private repository, no license yet.** To be chosen before publishing.
+11. **Publishing targets: RecompLauncher and Quiver Launcher.** Design constraints:
+    - portable archives, no installer; e.g. `GoonDocks-v1.0.0-Windows-x64.zip`,
+      `GoonDocks-v1.0.0-Linux-x64.AppImage` plus a `.tar.gz` of the same folder;
+    - the launcher passes the user's ROM path on the command line, so import must be scriptable;
+    - `recomplauncher.json` at the top of the archive (spec: recomplauncher.com/sdk).
+    Quiver's submission rules could not be read. Re-check both before M9.

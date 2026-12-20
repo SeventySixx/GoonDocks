@@ -1,0 +1,27 @@
+#pragma once
+
+#include "core/viewport.hpp"
+
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace gd {
+
+struct LaunchOptions {
+    int window_scale = 3;
+    PixelAspect pixel_aspect = PixelAspect::Square;
+    std::optional<int> frame_limit; // Run exactly this many simulation steps, then exit.
+    std::string screenshot_path;    // BMP of the last logical frame; needs frame_limit.
+};
+
+struct ParseResult {
+    std::optional<LaunchOptions> options; // Empty when parsing failed.
+    std::string error;
+};
+
+// Arguments exclude the program name.
+[[nodiscard]] ParseResult parse_command_line(std::span<const std::string_view> arguments);
+
+} // namespace gd

@@ -1,0 +1,10 @@
+/build/
+/local/
+/CMakeUserPresets.json
+/.idea/
+__pycache__/
+
+# Proprietary input must never be committed, wherever it is dropped.
+*.nes
+*.fds
+*.sav

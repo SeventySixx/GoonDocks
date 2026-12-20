@@ -1,0 +1,35 @@
+# Testing
+
+## Automated
+`ctest --preset local` (Windows) or `--preset linux-debug` (WSL):
+- `unit`: doctest suite in `tests/unit`;
+- `smoke`: starts the real executable with SDL's dummy video driver and renders 3 frames.
+
+Run on both systems before closing a milestone. Regression tests go in `tests/regression` once
+there is game behaviour to protect. Tests needing ROM data must skip when it is absent.
+
+## Useful switches
+`goondocks --frames N --screenshot out.bmp` renders N deterministic steps and saves the 256x240
+frame. Set `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software` to run without a window.
+
+## Observing the original (`tools/emu/run_mesen.py`)
+Runs Mesen 2 headless (`winget install SourMesen.Mesen2`; override with `MESEN_EXE`), a few
+seconds per run, from power-on, so runs are reproducible. Output goes to `local/emu/`.
+
+    python tools/emu/run_mesen.py "../resources/Goonies II, The (USA).nes" --frames 2100 \
+        --input 300-310:start --input 700-710:start --input 1100-1110:start \
+        --input 1900-2100:right --screenshot 1500,2100 --watch 0x22,0x503 --dump 1500
+
+- `--input FIRST-LAST:buttons` holds buttons on those frames (comma separated).
+- `--watch` writes `trace.csv` with those RAM bytes every frame; `--dump` saves the 2 KiB RAM.
+- The inputs above reach gameplay: title, START/CONTINUE menu, in game by frame 1500.
+- Script errors are not shown: exit code 7 means success, anything else is a failure.
+- Mesen keeps its settings in `Documents/Mesen2`; I/O access for scripts is enabled per run.
+- The script writes PNG files, readable directly for visual checks.
+
+RAM addresses confirmed so far: `$0022` lives, `$0503` health.
+Partial map: datacrystal.tcrf.net/wiki/The_Goonies_II/RAM_map
+
+## Fidelity method (from M3)
+Same input script on the original and on the engine, then compare per-frame values.
+Lag frames in the original must be identified and excluded from the comparison.

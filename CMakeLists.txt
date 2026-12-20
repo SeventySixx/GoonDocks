@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.25)
+project(GoonDocks VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(GD_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(GD_BUILD_TESTS "Build unit tests" ON)
+
+find_package(SDL3 3.2 REQUIRED CONFIG)
+
+# Shared compile settings for all first-party targets.
+add_library(gd_options INTERFACE)
+target_include_directories(gd_options INTERFACE ${PROJECT_SOURCE_DIR}/src)
+if(MSVC)
+    target_compile_options(gd_options INTERFACE /W4 /permissive-
+        $<$<BOOL:${GD_WARNINGS_AS_ERRORS}>:/WX>)
+else()
+    target_compile_options(gd_options INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wshadow
+        $<$<BOOL:${GD_WARNINGS_AS_ERRORS}>:-Werror>)
+endif()
+
+# MinGW: link the C++ runtime statically so the executables run without toolchain DLLs.
+if(MINGW)
+    add_link_options(-static)
+endif()
+
+add_subdirectory(src)
+
+if(GD_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
