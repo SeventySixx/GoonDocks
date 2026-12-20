@@ -26,7 +26,7 @@
 //         u8 area, u16 x, u8 y, u8 room.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 5;
+inline constexpr std::uint32_t kFormatVersion = 6;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -140,6 +140,13 @@ struct Door {
 
 enum class Direction : std::uint8_t { Right, Left, Down, Up };
 
+// What the original asks for before a way can be taken. The game asks for nothing yet.
+enum class Opening : std::uint8_t {
+    Always,
+    Hidden, // A way up that has to be uncovered.
+    Pool,   // Water in the floor, entered with the diving suit.
+};
+
 // A way out of a first-person view: to another view of the same room, or back to the world.
 struct Exit {
     Direction direction = Direction::Right;
@@ -148,6 +155,7 @@ struct Exit {
     std::uint8_t area = 0;   // The rest is for the world only: area number in the layer,
     std::uint8_t column = 0; // world column in steps of 16 pixels,
     std::uint8_t row = 0;    // and screen row of the player.
+    Opening opening = Opening::Always;
 
     friend bool operator==(const Exit &, const Exit &) = default;
 };

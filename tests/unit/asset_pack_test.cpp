@@ -25,8 +25,9 @@ AssetPack sample_pack() {
     pack.interiors.screen.assign(kStaticScreenBytes, 1);
     pack.interiors.blocks.resize(1);
     RoomView view{.character = 4, .dark = true, .blocks = {}, .exits = {}};
-    view.exits = {Exit{.direction = Direction::Up, .inner = true, .target = 4},
-                  Exit{.direction = Direction::Down, .column = 7, .row = 112}};
+    view.exits = {
+        Exit{.direction = Direction::Up, .inner = true, .target = 4, .opening = Opening::Hidden},
+        Exit{.direction = Direction::Down, .column = 7, .row = 112}};
     pack.interiors.views = {view};
     pack.interiors.rooms = {Room{.palette_id = 6, .character = 4, .faces_viewer = true}};
     pack.interiors.doors = {Door{.x = 1800, .y = 96}};
@@ -83,5 +84,9 @@ TEST_CASE("asset pack rejects doors and exits that lead nowhere") {
 
     pack = sample_pack();
     pack.interiors.views[0].exits[1].area = 3;
+    CHECK_FALSE(deserialize(serialize(pack)).pack);
+
+    pack = sample_pack();
+    pack.interiors.views[0].exits[1].opening = static_cast<Opening>(3);
     CHECK_FALSE(deserialize(serialize(pack)).pack);
 }

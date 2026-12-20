@@ -41,6 +41,12 @@ constexpr std::uint16_t kCharacterRecords = 0xA381;
 constexpr std::uint16_t kExitTable = 0xA67B;
 constexpr std::uint8_t kDarkFlag = 0x10;
 constexpr std::uint8_t kInnerExit = 0xFF;
+// Ways up beyond the mask: hidden ones are told by the mask's high bits or by the low bits of the
+// third byte of the character's record; rooms with a pool are listed.
+constexpr std::uint8_t kHiddenMaskBits = 0xC0;
+constexpr std::uint8_t kHiddenRecordBits = 0x03;
+constexpr std::uint16_t kPoolCharacters = 0x9C84;
+constexpr std::size_t kPoolCharacterCount = 11;
 constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics set.
 constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
 // Stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive in water.
@@ -353,12 +359,20 @@ bool convert_view(const Prg &prg, std::uint8_t character, assets::Interiors &out
     for (std::size_t i = 0; i < view.blocks.size(); ++i) {
         view.blocks[i] = bank_byte(prg, kRoomBank, map + i, ok);
     }
-    // A mask of directions, then one entry for each. The high bits of the mask are other flags.
+    const bool hidden_up = (bank_byte(prg, kRoomBank, record + 2, ok) & kHiddenRecordBits) != 0;
+    bool pool = false;
+    for (std::size_t i = 0; i < kPoolCharacterCount; ++i) {
+        pool = pool || bank_byte(prg, kRoomBank, kPoolCharacters + i, ok) == character;
+    }
+    // A mask of directions, then one entry for each. A way up that has to be opened, or leads
+    // through a pool, has its entry even if its direction bit is clear.
     std::size_t at = bank_word(prg, kRoomBank, kExitTable + entry, ok);
     const std::uint8_t mask = bank_byte(prg, kRoomBank, at++, ok);
     std::vector<std::uint8_t> inner;
     for (int direction = 0; direction < assets::kDirections; ++direction) {
-        if ((mask >> direction & 1) == 0) {
+        const bool up = direction == static_cast<int>(assets::Direction::Up);
+        const bool hidden = up && (hidden_up || (mask & kHiddenMaskBits) != 0);
+        if ((mask >> direction & 1) == 0 && !hidden && !(up && pool)) {
             continue;
         }
         const std::uint8_t place = bank_byte(prg, kRoomBank, at++, ok);
@@ -367,6 +381,11 @@ bool convert_view(const Prg &prg, std::uint8_t character, assets::Interiors &out
         assets::Exit exit;
         exit.direction = static_cast<assets::Direction>(direction);
         exit.inner = column == kInnerExit;
+        if (hidden) {
+            exit.opening = assets::Opening::Hidden;
+        } else if (up && pool) {
+            exit.opening = assets::Opening::Pool;
+        }
         if (exit.inner) {
             exit.target = row;
             inner.push_back(row);

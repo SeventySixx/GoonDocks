@@ -178,6 +178,7 @@ Bytes write_interiors(const Interiors &interiors) {
             put(out, exit.area, 1);
             put(out, exit.column, 1);
             put(out, exit.row, 1);
+            put(out, static_cast<std::uint32_t>(exit.opening), 1);
         }
     }
     put(out, count_of(interiors.rooms), 2);
@@ -311,6 +312,11 @@ bool read_interiors(Reader reader, Interiors &interiors) {
             exit.area = reader.u8();
             exit.column = reader.u8();
             exit.row = reader.u8();
+            const std::uint8_t opening = reader.u8();
+            if (opening > static_cast<std::uint8_t>(Opening::Pool)) {
+                return false;
+            }
+            exit.opening = static_cast<Opening>(opening);
             view.exits.push_back(exit);
         }
         interiors.views.push_back(std::move(view));

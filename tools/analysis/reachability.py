@@ -4,7 +4,7 @@
   reachability.py ROM
 
 Follows ladders, gaps between flooded areas, doors and the exits of first-person rooms, with every
-door open. An area counts as a whole, except that the flooded part of a half flooded one is apart
+door and hidden way open. An area counts as a whole, except that the flooded part of a half flooded one is apart
 (a wall separates them): whether the player can walk or swim from one place of an area to another
 is not checked, so this finds missing links, not all of them.
 """
@@ -118,6 +118,13 @@ def room_exits(prg, room):
         at = room_word(prg, 0xA67B + 2 * character)
         mask = room_byte(prg, at)
         at += 1
+        # Ways up that have to be opened have their record already: bits 6 and 7 of the mask, or
+        # the flags of the room's contents, say there is one.
+        flags = room_byte(prg, room_word(prg, 0xA381 + 2 * character) + 2)
+        # A room with a pool has one too, taken with the diving suit (1:9C84 lists them).
+        pool = character in [room_byte(prg, 0x9C84 + i) for i in range(11)]
+        if mask & 0xC0 or flags & 3 or pool:
+            mask |= 0x08
         for direction in range(4):
             if mask >> direction & 1:
                 place, column, row = (room_byte(prg, at + i) for i in range(3))
@@ -143,6 +150,11 @@ def main():
     parser.add_argument("rom")
     prg = load_prg(parser.parse_args().rom)
     areas = {(a["layer"], a["index"]): a for a in rooms.areas(prg)}
+    # An area that shares its map with the next one of its layer is a second entry for it.
+    for layer, index in list(areas):
+        after = areas.get((layer, index + 1))
+        if after and after["map"] == areas[layer, index]["map"]:
+            del areas[layer, index]
     links = [link for find in (ladder_links, gap_links, door_links) for link in find(prg, areas)]
     reached, pending = {START}, [START]
     while pending:
