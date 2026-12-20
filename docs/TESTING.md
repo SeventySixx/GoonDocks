@@ -3,7 +3,9 @@
 ## Automated
 `ctest --preset local` (Windows) or `--preset linux-debug` (WSL):
 - `unit`: doctest suite in `tests/unit`;
-- `smoke`: starts the real executable with SDL's dummy video driver and renders 3 frames.
+- `smoke`: starts the real executable with SDL's dummy video driver and renders 3 frames;
+- `import_rom`: imports the real ROM; registered only if `GD_TEST_ROM` exists (default
+  `../resources/`). Unit tests use synthetic data only.
 
 Run on both systems before closing a milestone. Regression tests go in `tests/regression` once
 there is game behaviour to protect. Tests needing ROM data must skip when it is absent.
@@ -29,6 +31,26 @@ seconds per run, from power-on, so runs are reproducible. Output goes to `local/
 
 RAM addresses confirmed so far: `$0022` lives, `$0503` health.
 Partial map: datacrystal.tcrf.net/wiki/The_Goonies_II/RAM_map
+
+### Probes and analysis scripts
+- `--probe FILE.lua` appends Lua to the driver; add clean-up code to `finalizers`.
+  `tools/emu/probes/gfx_uploads.lua` logs set loads and saves CHR-RAM and palette RAM.
+- Memory callbacks: keep the address range narrow. `emu.getState()` on every PRG read makes runs
+  exceed the 100 s limit (they then fail with exit code -1).
+- `tools/analysis/dis6502.py`: disassembler and JSR/JMP finder (output goes in `local/`).
+- `tools/analysis/gfx_sets.py`: decodes graphics sets; `--check` compares with a probe run,
+  `--sheet` draws them (needs Pillow). Run it after changing the decoder:
+
+      python tools/emu/run_mesen.py ROM --frames 1600 --input 300-310:start \
+          --input 700-710:start --input 1100-1110:start \
+          --probe tools/emu/probes/gfx_uploads.lua --out local/probe/gfx
+      python tools/analysis/gfx_sets.py ROM --check local/probe/gfx
+
+### Verifying the asset pack
+`gfx_sets.py ROM --pack FILE [--check RUN]` compares the pack with an independent Python decoding,
+and composes its tiles to compare with emulator CHR-RAM. To check a set whose area you cannot
+reach, write `FORCE_SET = n` to a file in `local/` and pass it, `probes/force_set.lua` and
+`probes/gfx_uploads.lua` (in this order) as `--probe`. Last full run (2026-12-20): sets 0-19 exact.
 
 ## Fidelity method (from M3)
 Same input script on the original and on the engine, then compare per-frame values.

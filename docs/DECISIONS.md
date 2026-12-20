@@ -23,3 +23,9 @@
     - the launcher passes the user's ROM path on the command line, so import must be scriptable;
     - `recomplauncher.json` at the top of the archive (spec: recomplauncher.com/sdk).
     Quiver's submission rules could not be read. Re-check both before M9.
+12. **Asset format (approved):** one versioned binary pack, `goondocks.assets`, holding the ROM
+    hash and a section table (layout in `src/assets/asset_pack.hpp`). Graphics are kept as per-set
+    tile patches, one byte per pixel; palettes as NES colour indices (the RGB table will live in
+    `render`). Rejected: loose PNG/JSON files (two more dependencies, more failure cases).
+13. **Asset location (approved):** next to the executable if writable, else the per-user data
+    directory; a command-line option overrides it.

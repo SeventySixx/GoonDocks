@@ -17,6 +17,12 @@ or Nintendo.
     cmake --build --preset windows-debug
     ctest --preset windows-debug
 
+## Import your ROM
+    build/windows-debug/importer/goondocks-import "Goonies II, The (USA).nes" [--output DIR]
+
+Only the USA release is supported. Without `--output` the assets are written next to the importer,
+or to your user data directory if that folder is read-only.
+
 ## Run
     build/windows-debug/src/goondocks [--scale N] [--ntsc-aspect]
 

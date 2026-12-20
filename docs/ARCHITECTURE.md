@@ -9,10 +9,10 @@
     audio      (M7) consumes sound events
     save       (M8) save files
     game       (M3+) simulation: level, entities, collision, animation, rules
-    assets     (M1) internal resource formats and loading
+    assets     internal resource format: serialization and validation
     core       screen constants, InputFrame, fixed timestep, viewport (later: fixed-point, RNG)
     platform   RAII wrappers for SDL
-    importer   (M1) separate executable: ROM -> internal assets; uses assets and core only
+    importer   separate executable `goondocks-import` (top-level directory): ROM -> asset pack
 
 `app` may use every module. `render`, `audio`, `input`, `config`, `save` may use `game` (read-only),
 `assets` and `core`. `game` uses `assets` and `core` only, never SDL. Modules marked (Mn) do not
@@ -27,7 +27,10 @@ runs exactly one step per iteration, independent of wall-clock time.
 `step(InputFrame)` in; read-only state and a list of events (sounds, ...) out. Entities are explicit
 types in simple containers, no general ECS. Integer / fixed-point maths and an owned RNG.
 
-## Resources (planned)
-The runtime reads only the versioned internal format written by the importer, never the ROM.
-The importer validates the file, identifies it by hash, converts it and reports unsupported input.
-Generated assets live outside the source tree.
+## Resources
+The runtime reads only the versioned pack written by the importer, never the ROM. The importer
+validates the container, identifies the game by the hash of its program data, converts, and writes
+through a temporary file. Its conversion code (`gd_import`) depends on `assets` only; the
+executable also uses `config` for the output location and SDL for system paths.
+The game does not load the pack yet (M2): it must look in the override, then next to the
+executable, then in the user data directory.

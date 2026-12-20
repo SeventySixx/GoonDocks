@@ -1,0 +1,207 @@
+#include "assets/asset_pack.hpp"
+
+#include <algorithm>
+#include <string_view>
+
+namespace gd::assets {
+namespace {
+
+constexpr std::string_view kMagic = "GDAP";
+constexpr std::string_view kGraphicsTag = "GFXS";
+constexpr std::string_view kPaletteTag = "PALS";
+
+using Bytes = std::vector<std::uint8_t>;
+
+void put(Bytes &out, std::uint32_t value, int size) {
+    for (int i = 0; i < size; ++i) {
+        out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    }
+}
+
+void put_text(Bytes &out, std::string_view text) {
+    out.insert(out.end(), text.begin(), text.end());
+}
+
+// Bounds-checked reader. After the first overrun every read yields zero and ok() is false.
+class Reader {
+public:
+    explicit Reader(std::span<const std::uint8_t> data) : data_(data) {}
+
+    std::span<const std::uint8_t> bytes(std::size_t count) {
+        if (!ok_ || count > data_.size() - position_) {
+            ok_ = false;
+            return {};
+        }
+        const auto result = data_.subspan(position_, count);
+        position_ += count;
+        return result;
+    }
+
+    std::uint32_t number(int size) {
+        std::uint32_t value = 0;
+        int shift = 0;
+        for (const std::uint8_t byte : bytes(static_cast<std::size_t>(size))) {
+            value |= static_cast<std::uint32_t>(byte) << shift;
+            shift += 8;
+        }
+        return value;
+    }
+
+    std::uint16_t u16() { return static_cast<std::uint16_t>(number(2)); }
+    std::uint8_t u8() { return static_cast<std::uint8_t>(number(1)); }
+
+    bool text_is(std::string_view expected) {
+        const auto actual = bytes(expected.size());
+        return std::equal(actual.begin(), actual.end(), expected.begin(), expected.end(),
+                          [](std::uint8_t a, char b) { return a == static_cast<std::uint8_t>(b); });
+    }
+
+    [[nodiscard]] bool ok() const { return ok_; }
+    [[nodiscard]] bool finished() const { return ok_ && position_ == data_.size(); }
+
+private:
+    std::span<const std::uint8_t> data_;
+    std::size_t position_ = 0;
+    bool ok_ = true;
+};
+
+Bytes write_graphics(const std::vector<GraphicsSet> &sets) {
+    Bytes out;
+    put(out, static_cast<std::uint32_t>(sets.size()), 2);
+    for (const GraphicsSet &set : sets) {
+        put(out, static_cast<std::uint32_t>(set.patches.size()), 2);
+        for (const TilePatch &patch : set.patches) {
+            put(out, patch.first_tile, 2);
+            put(out, static_cast<std::uint32_t>(patch.tiles.size()), 2);
+            for (const Tile &tile : patch.tiles) {
+                out.insert(out.end(), tile.begin(), tile.end());
+            }
+        }
+    }
+    return out;
+}
+
+Bytes write_palettes(const std::vector<Palette> &palettes) {
+    Bytes out;
+    put(out, static_cast<std::uint32_t>(palettes.size()), 2);
+    for (const Palette &palette : palettes) {
+        put(out, palette.id, 1);
+        put(out, static_cast<std::uint32_t>(palette.colors.size()), 1);
+        out.insert(out.end(), palette.colors.begin(), palette.colors.end());
+    }
+    return out;
+}
+
+bool read_graphics(Reader reader, std::vector<GraphicsSet> &sets) {
+    const int set_count = reader.u16();
+    for (int s = 0; s < set_count && reader.ok(); ++s) {
+        GraphicsSet set;
+        const int patch_count = reader.u16();
+        for (int p = 0; p < patch_count && reader.ok(); ++p) {
+            TilePatch patch;
+            patch.first_tile = reader.u16();
+            const int tile_count = reader.u16();
+            if (patch.first_tile + tile_count > kTileCount) {
+                return false;
+            }
+            for (int t = 0; t < tile_count && reader.ok(); ++t) {
+                const auto pixels = reader.bytes(kTilePixels);
+                if (!std::all_of(pixels.begin(), pixels.end(),
+                                 [](std::uint8_t v) { return v < kColorValues; })) {
+                    return false;
+                }
+                Tile tile{};
+                std::copy(pixels.begin(), pixels.end(), tile.begin());
+                patch.tiles.push_back(tile);
+            }
+            set.patches.push_back(std::move(patch));
+        }
+        sets.push_back(std::move(set));
+    }
+    return reader.finished();
+}
+
+bool read_palettes(Reader reader, std::vector<Palette> &palettes) {
+    const int count = reader.u16();
+    for (int i = 0; i < count && reader.ok(); ++i) {
+        Palette palette;
+        palette.id = reader.u8();
+        const int size = reader.u8();
+        const auto colors = reader.bytes(static_cast<std::size_t>(size));
+        if ((size != 16 && size != 32) ||
+            !std::all_of(colors.begin(), colors.end(),
+                         [](std::uint8_t c) { return c < kMasterColors; })) {
+            return false;
+        }
+        palette.colors.assign(colors.begin(), colors.end());
+        palettes.push_back(std::move(palette));
+    }
+    return reader.finished();
+}
+
+LoadResult reject(std::string message) {
+    return {std::nullopt, std::move(message)};
+}
+
+} // namespace
+
+std::vector<std::uint8_t> serialize(const AssetPack &pack) {
+    const std::array<std::pair<std::string_view, Bytes>, 2> sections{{
+        {kGraphicsTag, write_graphics(pack.graphics_sets)},
+        {kPaletteTag, write_palettes(pack.palettes)},
+    }};
+    Bytes out;
+    put_text(out, kMagic);
+    put(out, kFormatVersion, 4);
+    out.insert(out.end(), pack.source_hash.begin(), pack.source_hash.end());
+    put(out, static_cast<std::uint32_t>(sections.size()), 4);
+    std::size_t offset = out.size() + sections.size() * 12;
+    for (const auto &[tag, body] : sections) {
+        put_text(out, tag);
+        put(out, static_cast<std::uint32_t>(offset), 4);
+        put(out, static_cast<std::uint32_t>(body.size()), 4);
+        offset += body.size();
+    }
+    for (const auto &section : sections) {
+        out.insert(out.end(), section.second.begin(), section.second.end());
+    }
+    return out;
+}
+
+LoadResult deserialize(std::span<const std::uint8_t> data) {
+    Reader header(data);
+    if (!header.text_is(kMagic)) {
+        return reject("not a GoonDocks asset pack");
+    }
+    if (header.number(4) != kFormatVersion) {
+        return reject("unsupported asset pack version: run the importer again");
+    }
+    AssetPack pack;
+    const auto hash = header.bytes(pack.source_hash.size());
+    std::copy(hash.begin(), hash.end(), pack.source_hash.begin());
+
+    bool has_graphics = false;
+    bool has_palettes = false;
+    const std::uint32_t section_count = header.number(4);
+    for (std::uint32_t i = 0; i < section_count && header.ok(); ++i) {
+        const auto tag = header.bytes(4);
+        const std::size_t offset = header.number(4);
+        const std::size_t size = header.number(4);
+        if (!header.ok() || offset > data.size() || size > data.size() - offset) {
+            return reject("corrupted asset pack");
+        }
+        const std::string_view name(reinterpret_cast<const char *>(tag.data()), tag.size());
+        const Reader body(data.subspan(offset, size));
+        if (name == kGraphicsTag && !has_graphics) {
+            has_graphics = read_graphics(body, pack.graphics_sets);
+        } else if (name == kPaletteTag && !has_palettes) {
+            has_palettes = read_palettes(body, pack.palettes);
+        }
+    }
+    if (!header.ok() || !has_graphics || !has_palettes) {
+        return reject("corrupted asset pack");
+    }
+    return {std::move(pack), {}};
+}
+
+} // namespace gd::assets

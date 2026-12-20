@@ -17,7 +17,9 @@ std::optional<int> parse_positive(std::string_view text) {
     return value;
 }
 
-ParseResult fail(std::string message) { return {std::nullopt, std::move(message)}; }
+ParseResult fail(std::string message) {
+    return {std::nullopt, std::move(message)};
+}
 
 } // namespace
 

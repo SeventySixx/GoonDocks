@@ -11,13 +11,12 @@ add_executable(gd_tests
     unit/fixed_timestep_test.cpp
     unit/viewport_test.cpp
     unit/command_line_test.cpp
-    unit/input_mapping_test.cpp)
-target_link_libraries(gd_tests PRIVATE gd_config gd_input doctest::doctest)
-if(WIN32)
-    add_custom_command(TARGET gd_tests POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:gd_tests> $<TARGET_FILE_DIR:gd_tests>
-        COMMAND_EXPAND_LISTS)
-endif()
+    unit/input_mapping_test.cpp
+    unit/asset_pack_test.cpp
+    unit/asset_location_test.cpp
+    unit/importer_test.cpp)
+target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import doctest::doctest)
+gd_copy_runtime_dlls(gd_tests)
 add_test(NAME unit COMMAND gd_tests)
 
 # Starts the real executable without a display and renders a few frames.
@@ -26,3 +25,14 @@ add_test(NAME smoke
 set_tests_properties(smoke PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
     TIMEOUT 30)
+
+# Imports the user's own ROM. Only registered where one is available.
+set(GD_TEST_ROM "${PROJECT_SOURCE_DIR}/../resources/Goonies II, The (USA).nes"
+    CACHE FILEPATH "ROM used by the import test")
+if(EXISTS "${GD_TEST_ROM}")
+    add_test(NAME import_rom
+        COMMAND goondocks-import ${GD_TEST_ROM} --output ${CMAKE_CURRENT_BINARY_DIR}/imported)
+    set_tests_properties(import_rom PROPERTIES TIMEOUT 30)
+else()
+    message(STATUS "GD_TEST_ROM not found: the ROM import test is not registered")
+endif()

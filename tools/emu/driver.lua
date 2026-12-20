@@ -1,6 +1,7 @@
 -- Executed by Mesen 2 in test-runner mode. run_mesen.py prepends the CONFIG table.
 local frame = 0
 local trace
+local finalizers = {} -- Probes append functions to run before the emulator stops.
 
 local function write_file(name, data)
     local file = assert(io.open(CONFIG.out .. "/" .. name, "wb"))
@@ -41,6 +42,7 @@ local function on_end_frame()
     end
     if frame >= CONFIG.frames then
         if trace then trace:close() end
+        for _, finalize in ipairs(finalizers) do finalize() end
         emu.stop(CONFIG.success)
     end
 end

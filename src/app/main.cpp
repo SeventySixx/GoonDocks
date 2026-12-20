@@ -100,9 +100,8 @@ int main(int argc, char *argv[]) {
     while (process_events(gamepads)) {
         const Uint64 now = SDL_GetTicksNS();
         // With a frame limit, run one step per iteration so that runs are reproducible.
-        const int steps = options.frame_limit
-                              ? 1
-                              : timestep.advance(std::chrono::nanoseconds(now - previous));
+        const int steps =
+            options.frame_limit ? 1 : timestep.advance(std::chrono::nanoseconds(now - previous));
         previous = now;
 
         for (int i = 0; i < steps; ++i) {

@@ -6,8 +6,8 @@ namespace gd {
 
 Renderer::Renderer(int window_scale, PixelAspect aspect) : aspect_(aspect) {
     // A wide bounding box makes the height the limit, so the window fits the screen exactly.
-    const Viewport size = compute_viewport(kScreenWidth * 2 * window_scale,
-                                           kScreenHeight * window_scale, aspect);
+    const Viewport size =
+        compute_viewport(kScreenWidth * 2 * window_scale, kScreenHeight * window_scale, aspect);
     window_.reset(SDL_CreateWindow("GoonDocks", size.width, size.height, SDL_WINDOW_RESIZABLE));
     if (!window_) {
         return;

@@ -70,6 +70,8 @@ def main():
     parser.add_argument("--screenshot", type=int_list, default=[], help="frames to capture as PNG")
     parser.add_argument("--dump", type=int_list, default=[], help="frames to dump the 2 KiB RAM")
     parser.add_argument("--watch", type=int_list, default=[], help="addresses traced every frame")
+    parser.add_argument("--probe", type=Path, action="append", default=[],
+                        help="Lua file appended to the driver, repeatable")
     parser.add_argument("--out", type=Path, default=REPO / "local" / "emu")
     args = parser.parse_args()
 
@@ -81,7 +83,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     script = out / "run.lua"
     driver = (Path(__file__).parent / "driver.lua").read_text(encoding="utf-8")
-    script.write_text(lua_config(args, out) + driver, encoding="utf-8")
+    probes = "".join(p.read_text(encoding="utf-8") for p in args.probe)
+    script.write_text(lua_config(args, out) + driver + probes, encoding="utf-8")
 
     result = subprocess.run(
         [find_mesen(), "--testrunner", str(args.rom.resolve()), str(script), "--timeout=100",

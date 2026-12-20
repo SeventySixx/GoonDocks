@@ -4,7 +4,7 @@ Native C++20 / SDL3 reimplementation of The Goonies II (NES, USA). The user supp
 
 ## Read first
 `docs/STATUS.md` (where we are, next steps), then as needed: `docs/ARCHITECTURE.md`,
-`docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/TESTING.md` (tests and emulator tooling).
+`docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/ROM_NOTES.md` (addresses and formats), `docs/TESTING.md` (tests and emulator tooling).
 
 ## Rules
 - Talk to the user in Italian. Code, comments and documentation in English.
