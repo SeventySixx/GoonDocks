@@ -71,8 +71,8 @@ constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics 
 constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
 // Of the player: stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive
 // in water. And the moving platform's.
-constexpr std::array<std::uint8_t, 15> kAnimations{0, 1,  2,  3,  4,  5,  6, 7,
-                                                   9, 10, 11, 12, 13, 22, 49};
+constexpr std::array<std::uint8_t, 16> kAnimations{0, 1,  2,  3,  4,  5,  6,  7,
+                                                   9, 10, 11, 12, 13, 22, 49, 61};
 // Swimming poses beyond the one of the dive; the game cycles them itself.
 constexpr std::array<std::uint8_t, 2> kStrokeSprites{29, 30};
 constexpr std::uint8_t kHoldPose = 0x80;

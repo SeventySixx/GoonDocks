@@ -81,6 +81,13 @@ constexpr int kBruteJump = 0x300;    // A jump at a wall.
 constexpr int kBruteSame = 5;        // Back where it jumped, within this.
 constexpr int kBruteBack = 0x30;
 constexpr int kBruteCooldown = 0x40;
+constexpr int kThrowSpeed = 0x500; // Types 20 to 22 are thrown up this fast,
+constexpr int kScatterSpeed = 0x1C0;
+constexpr int kGravityBase = 0x24;
+constexpr int kDebrisMinWait = 4;
+constexpr int kDripGravity = 0x40;
+constexpr int kDripLanded = 0x3D; // and the animation of what lies on the ground.
+constexpr std::size_t kFirstFallerSlot = 9;
 constexpr int kHomeWait = 0x20;    // Types 15 and 30 stand this long,
 constexpr int kHomeWaitMin = 0x10; // at least this long after the first time,
 constexpr int kHomeRange = 6;      // and walk back to within this many steps of home.
@@ -606,7 +613,7 @@ void patrol(Object &enemy, const Surroundings &world) {
 }
 
 // 95E6: a shooter aims and fires, then goes back to walking.
-std::optional<Object> shoot(Object &enemy, const Surroundings &world) {
+std::optional<Made> shoot(Object &enemy, const Surroundings &world) {
     go_towards_player(enemy, world);
     if (count_down(enemy.shot)) {
         const int random = world.clock.random;
@@ -616,13 +623,13 @@ std::optional<Object> shoot(Object &enemy, const Surroundings &world) {
         return std::nullopt;
     }
     if (enemy.shot == kShotFire && !outside(enemy)) {
-        return make_shot(enemy, world);
+        return Made{make_shot(enemy, world), kAnySlot};
     }
     return std::nullopt;
 }
 
 // Type 6: a walker that shoots.
-std::optional<Object> shooter(Object &enemy, const Surroundings &world) {
+std::optional<Made> shooter(Object &enemy, const Surroundings &world) {
     switch (enemy.state) {
     case 2:
         enemy.shot = kShotFirst;
@@ -1109,6 +1116,137 @@ void brute(Object &enemy, const Surroundings &world) {
     }
 }
 
+// AC06: a random nudge to a speed.
+void nudge_speed_y(Object &enemy, const Surroundings &world) {
+    const int nudge = (world.clock.random & 0x80) != 0 ? 1 : 0;
+    enemy.speed_y = wrap16(enemy.speed_y - nudge * 0x101);
+}
+
+// ABFC: thrown up.
+void throw_up(Object &enemy, const Surroundings &world) {
+    enemy.speed_y = -kThrowSpeed;
+    nudge_speed_y(enemy, world);
+}
+
+// AC27: and pulled down by a gravity of its own.
+void roll_gravity(Object &enemy, const Surroundings &world) {
+    enemy.gravity = (world.clock.random & 0x0F) + kGravityBase;
+}
+
+// ABC5: a speed in both ways, going left in the odd slots and right in the even ones.
+void scatter(Object &enemy, const Surroundings &world, std::size_t slot) {
+    enemy.speed_y = kScatterSpeed;
+    nudge_speed_y(enemy, world);
+    enemy.direction = static_cast<int>(slot & 1);
+    enemy.speed_x = enemy.direction != 0 ? wrap16(-enemy.speed_y) : enemy.speed_y;
+}
+
+// AA9F: after a wait it flies and falls.
+void projectile_physics(Object &enemy) {
+    if (enemy.aux != 0) {
+        enemy.aux = (enemy.aux - 1) & 0xFF;
+        return;
+    }
+    enemy.speed_y = wrap16(enemy.speed_y + enemy.gravity);
+    move_x(enemy);
+    move_y(enemy);
+}
+
+// AA7B: type 20 is thrown up after a wait.
+void debris(Object &enemy, const Surroundings &world) {
+    if (enemy.state == 0) {
+        start_chaser_flags(enemy, world);
+        enemy.speed_x = 0;
+        const int wait = world.clock.random & 0x3F;
+        enemy.aux = wait == 0 ? kDebrisMinWait : wait;
+        animate(enemy, world, 0);
+        throw_up(enemy, world);
+        roll_gravity(enemy, world);
+        next_state(enemy);
+    } else {
+        projectile_physics(enemy);
+    }
+}
+
+// AAC2: types 21 and 22 start where they are, which they remember.
+void start_faller(Object &enemy, const Surroundings &world) {
+    start_chaser_flags(enemy, world);
+    enemy.phase = area_column(enemy, world);
+    enemy.shot = enemy.y;
+    scatter(enemy, world, world.slot);
+    enemy.aux = 0;
+    animate(enemy, world, 0);
+    throw_up(enemy, world);
+    roll_gravity(enemy, world);
+    next_state(enemy);
+}
+
+// AAE4 to AB7F: a faller makes another like itself in one of four slots, at the place where the
+// first one began, if that is on the screen.
+std::optional<Made> make_faller(const Object &parent, const Surroundings &world) {
+    const std::size_t slot =
+        static_cast<std::size_t>(((world.clock.frame >> 3) & 3) + kFirstFallerSlot);
+    if (world.slots[slot].type != ObjectType::None) {
+        return std::nullopt;
+    }
+    const int across = parent.phase * 8 - world.camera;
+    if (across < 0 || across > 0xFF) {
+        return std::nullopt;
+    }
+    // What the slot held before stays where nothing sets it.
+    Object child = world.slots[slot];
+    child.type = parent.type;
+    child.state = 1;
+    child.hidden = false;
+    animate(child, world, 0);
+    start_chaser_flags(child, world);
+    child.x = across * 256 + (parent.x & 0xFF);
+    child.y = parent.shot;
+    child.direction = parent.direction;
+    scatter(child, world, slot);
+    throw_up(child, world);
+    roll_gravity(child, world);
+    return Made{child, slot};
+}
+
+// Type 21 makes more, in slot 8 only.
+std::optional<Made> burster(Object &enemy, const Surroundings &world) {
+    if (enemy.state == 0) {
+        start_faller(enemy, world);
+        return std::nullopt;
+    }
+    projectile_physics(enemy);
+    return world.slot == kFirstDwellerSlot ? make_faller(enemy, world) : std::nullopt;
+}
+
+// Type 22 falls like type 21, lands, and stays a while.
+std::optional<Made> dripper(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        start_faller(enemy, world);
+        return std::nullopt;
+    case 1:
+        projectile_physics(enemy);
+        if (enemy.speed_y >= 0 && !look_ahead(enemy, world).no_ground_ahead) {
+            enemy.gravity = kDripGravity;
+            settle(enemy, world);
+            start_animation(enemy.animation, static_cast<AnimationId>(kDripLanded));
+            next_state(enemy);
+            return std::nullopt;
+        }
+        if (enemy.speed_y >= 0 && world.slot == kFirstDwellerSlot) {
+            return std::nullopt;
+        }
+        return make_faller(enemy, world);
+    default:
+        if (count_down(enemy.aux)) {
+            enemy.type = ObjectType::Removed;
+            return std::nullopt;
+        }
+        return make_faller(enemy, world);
+    }
+}
+
 } // namespace
 
 bool has_behaviour(ObjectType type) {
@@ -1121,6 +1259,9 @@ bool has_behaviour(ObjectType type) {
     case 8:
     case 0x0F:
     case 0x13:
+    case 0x14:
+    case 0x15:
+    case 0x16:
     case 0x1E:
     case 0x23:
     case 0x21:
@@ -1132,14 +1273,15 @@ bool has_behaviour(ObjectType type) {
     }
 }
 
-std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
+std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
     const int type = static_cast<int>(enemy.type);
     if (static_cast<std::size_t>(type) >= world.pack.enemies.size()) {
         return std::nullopt; // A pack without that type.
     }
     // Most begin with a puff of smoke.
-    if (enemy.state < 2 && type != 0x13 && type != 0x23 && type != 7 && type != 8 && type != 0x0F &&
-        type != 0x1E && type != kShotType) {
+    if (enemy.state < 2 && type != 0x13 && type != 0x14 && type != 0x15 && type != 0x16 &&
+        type != 0x23 && type != 7 && type != 8 && type != 0x0F && type != 0x1E &&
+        type != kShotType) {
         appear(enemy, world);
         return std::nullopt;
     }
@@ -1163,6 +1305,13 @@ std::optional<Object> step_enemy(Object &enemy, const Surroundings &world) {
     case 0x23:
         brute(enemy, world);
         break;
+    case 0x14:
+        debris(enemy, world);
+        break;
+    case 0x15:
+        return burster(enemy, world);
+    case 0x16:
+        return dripper(enemy, world);
     case 7:
         ghost(enemy, world);
         break;

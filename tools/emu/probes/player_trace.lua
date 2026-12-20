@@ -16,7 +16,7 @@ do
             out:write(",e" .. slot .. name)
         end
     end
-    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh\n")
+    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh,noenemies\n")
     local count = 0
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
 
@@ -100,9 +100,10 @@ do
         out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d", r(0x60), r(0x61), r(0x63) * 256 + r(0x62),
                                 r(0x02), r(0x0F), r(0x516), r(0x523), r(0x324), r(0x52F)))
         -- The player's earlier state and the first weapon slot.
-        out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", r(0x3A2), r(0x3C7), r(0x3EB),
+        out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", r(0x3A2), r(0x3C7), r(0x3EB),
                                 r(0x35B), r(0x337), r(0x40F), r(0x3FD), r(0x313), r(0x445), logic_random,
-                                r(0x4E), r(0x4F), r(0x31), r(0x32), r(0x2F), r(0x30)))
+                                r(0x4E), r(0x4F), r(0x31), r(0x32), r(0x2F), r(0x30),
+                                TRACE_NO_ENEMIES and 1 or 0))
         -- Enemies are not implemented yet: a run can do without them.
         if TRACE_NO_ENEMIES then
             for i = 8, 11 do emu.write(0x3C6 + i, 0, emu.memType.nesDebug) end

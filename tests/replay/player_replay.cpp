@@ -218,6 +218,16 @@ void load_enemies(Objects &objects, const Row &row) {
     objects.cursor = static_cast<int>(row.at("cursor") & 0x7F);
     objects.rightwards = (row.at("cursor") & 0x80) != 0;
     objects.checked_camera = static_cast<int>(row.at("checked"));
+    // The probe empties the dwellers' slots at the end of every frame of such a run, which the
+    // list does not know: they stay taken, by something that does nothing.
+    constexpr int kInert = 0x7F;
+    if (row.at("noenemies") != 0) {
+        for (std::size_t i = gd::game::kFirstDwellerSlot; i < gd::game::kFirstIntruderSlot; ++i) {
+            if (objects.slots[i].type != ObjectType::None) {
+                objects.slots[i].type = static_cast<ObjectType>(kInert);
+            }
+        }
+    }
 }
 
 struct Appearances {
