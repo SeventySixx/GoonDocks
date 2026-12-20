@@ -16,6 +16,8 @@ constexpr std::uint16_t kBlockTableList = 0xF4E0;
 constexpr std::uint16_t kThemePaletteTable = 0xF520;
 constexpr std::uint16_t kAreaTable = 0xF5B8;
 constexpr std::uint16_t kAreaListsEnd = 0xF658;
+constexpr std::uint8_t kListEnd = 0xFF;
+constexpr int kPlatformColumnWidth = 16;
 constexpr std::uint16_t kRangeTable = 0xF564;
 constexpr std::uint16_t kThemeListTable = 0xF1DB;
 constexpr std::uint16_t kAnimationTablePointer = 0xF071;
@@ -49,8 +51,9 @@ constexpr std::uint16_t kPoolCharacters = 0x9C84;
 constexpr std::size_t kPoolCharacterCount = 11;
 constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics set.
 constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
-// Stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive in water.
-constexpr std::array<std::uint8_t, 9> kPlayerAnimations{0, 1, 2, 3, 4, 7, 9, 22, 49};
+// Of the player: stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive
+// in water. And the moving platform's.
+constexpr std::array<std::uint8_t, 10> kAnimations{0, 1, 2, 3, 4, 7, 9, 12, 22, 49};
 // Swimming poses beyond the one of the dive; the game cycles them itself.
 constexpr std::array<std::uint8_t, 2> kStrokeSprites{29, 30};
 constexpr std::uint8_t kHoldPose = 0x80;
@@ -266,7 +269,7 @@ bool convert_animations(std::span<const std::uint8_t> data, assets::AssetPack &p
     const Prg prg(data);
     bool ok = true;
     const std::uint16_t table = fixed_word(prg, kAnimationTablePointer, ok);
-    for (const std::uint8_t id : kPlayerAnimations) {
+    for (const std::uint8_t id : kAnimations) {
         const std::size_t entry = table + std::size_t{id} * 3;
         const int last = fixed_byte(prg, entry, ok);
         const int first = fixed_byte(prg, entry + 1, ok);
@@ -480,6 +483,26 @@ std::uint8_t theme_of_screen(const Prg &prg, std::size_t list, int screen, bool 
     return fixed_byte(prg, entry + 1, ok);
 }
 
+// A list of "column, row, type" records, ended by $FF, in the fixed bank.
+bool convert_platforms(const Prg &prg, std::uint16_t at, assets::Area &area) {
+    bool ok = true;
+    for (;; at = static_cast<std::uint16_t>(at + 3)) {
+        const std::uint8_t column = fixed_byte(prg, at, ok);
+        if (!ok || column == kListEnd) {
+            return ok;
+        }
+        assets::PlatformSpawn platform;
+        platform.x = static_cast<std::uint16_t>(column * kPlatformColumnWidth);
+        platform.y = fixed_byte(prg, at + 1U, ok);
+        platform.type = fixed_byte(prg, at + 2U, ok);
+        if (platform.type < assets::kFirstPlatformType ||
+            platform.type > assets::kLastPlatformType) {
+            return false;
+        }
+        area.platforms.push_back(platform);
+    }
+}
+
 bool convert_areas(std::span<const std::uint8_t> data, std::vector<assets::Area> &out) {
     const Prg prg(data);
     bool ok = true;
@@ -519,6 +542,9 @@ bool convert_areas(std::span<const std::uint8_t> data, std::vector<assets::Area>
                     screen.blocks[cell] = *value;
                 }
                 area.screens.push_back(screen);
+            }
+            if (!convert_platforms(prg, fixed_word(prg, first + 4 * i + 2, ok), area)) {
+                return false;
             }
             out.push_back(std::move(area));
         }

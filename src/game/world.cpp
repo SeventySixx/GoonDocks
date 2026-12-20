@@ -80,7 +80,7 @@ std::optional<std::size_t> cross_area(const assets::AssetPack &pack, std::size_t
             }
             player.y =
                 (down ? kEntryFromAbove : kEntryFromBelow) * kSubpixels + player.y % kSubpixels;
-            player.animation = {.id = PlayerAnimation::Climb, .sprite = player.animation.sprite};
+            player.animation = {.id = AnimationId::Climb, .sprite = player.animation.sprite};
             return i;
         }
     }

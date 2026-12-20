@@ -1,12 +1,12 @@
 // Replays traces of the original (tools/emu/probes/player_trace.lua) on the game's player
-// movement and requires camera, position, state, speed in the air, sprite and facing to match
-// exactly.
+// movement and moving platforms and requires camera, position, state, speed in the air, sprite and
+// facing of the player, and type, position and sprite of each platform, to match exactly.
 //
 //   gd_replay ASSET_PACK TRACE.csv...
 //
-// Frames where the original does something not implemented (hurt, loading, object contact,
-// items, attacks) are skipped; comparison restarts when the player stands still again.
-// Climbing into another area is followed: the original's loading frames are skipped.
+// Frames where the original does something not implemented (hurt, loading, items, attacks) are
+// skipped; comparison restarts when the player stands still again. Climbing into another area is
+// followed: the original's loading frames are skipped.
 #include "assets/asset_pack.hpp"
 #include "game/player.hpp"
 #include "game/world.hpp"
@@ -25,6 +25,9 @@
 namespace {
 
 using gd::game::Medium;
+using gd::game::Object;
+using gd::game::Objects;
+using gd::game::ObjectType;
 using gd::game::Player;
 using gd::game::PlayerState;
 
@@ -128,8 +131,76 @@ bool comparable(const Row &row) {
     const bool in_rows = row.at("slip") == kWater ? row.at("y") < 0xE000 || row.at("state") >= 7
                                                   : row.at("y") >= 0x2800 && row.at("y") < 0xD500;
     return state_of(row.at("state"), row.at("slip")) && (row.at("pressed") & kAttackButton) == 0 &&
-           row.at("mode") == kPlayingMode && row.at("object") == 0 && row.at("speed") == 0 &&
-           row.at("x") >= 0x1000 && in_rows;
+           row.at("mode") == kPlayingMode && row.at("speed") == 0 && row.at("x") >= 0x1000 &&
+           in_rows;
+}
+
+// The column on screen of a slot; the flag says it is a screen away.
+int object_column(long x, long flags) {
+    const int low = static_cast<int>(x >> 8);
+    return (flags & 1) == 0 ? low : low >= 128 ? low - 256 : low + 256;
+}
+
+std::string slot_field(std::size_t slot, const char *name) {
+    return "s" + std::to_string(slot) + name;
+}
+
+Objects objects_of(const Row &row) {
+    Objects objects;
+    objects.camera = static_cast<int>(row.at("camera")) / gd::game::kSubpixels;
+    objects.first = static_cast<int>(row.at("first"));
+    objects.last = static_cast<int>(row.at("last"));
+    for (std::size_t i = gd::game::kFirstPlatformSlot;
+         i < gd::game::kFirstPlatformSlot + gd::game::kPlatformSlots; ++i) {
+        const auto at = [&](const char *name) {
+            return static_cast<int>(row.at(slot_field(i, name)));
+        };
+        const long x = row.at(slot_field(i, "x"));
+        const long flags = row.at(slot_field(i, "flags"));
+        objects.slots[i] = Object{.type = static_cast<ObjectType>(at("type")),
+                                  .state = static_cast<std::uint8_t>(at("state")),
+                                  .entry = static_cast<std::uint8_t>(at("entry")),
+                                  .x = object_column(x, flags) * 256 + static_cast<int>(x & 0xFF),
+                                  .y = at("y"),
+                                  .base_y = at("base"),
+                                  .center_y = at("center"),
+                                  .speed_x = signed_speed(at("ovx")),
+                                  .speed_y = signed_speed(at("ovy")),
+                                  .timer = at("timer"),
+                                  .direction = at("dir"),
+                                  .cooldown = at("cooldown"),
+                                  .ridden = at("ridden") != 0,
+                                  .hidden = flags != 0,
+                                  .animation = {.id = gd::game::AnimationId::Platform,
+                                                .pose = at("pose"),
+                                                .delay = at("delay") & 0x7F,
+                                                .frozen = (at("delay") & 0x80) != 0,
+                                                .sprite = static_cast<std::uint8_t>(at("sprite"))}};
+    }
+    return objects;
+}
+
+// Empty when the platforms match, or else what differs.
+std::string compare_objects(const Objects &objects, const Row &row) {
+    for (std::size_t i = gd::game::kFirstPlatformSlot;
+         i < gd::game::kFirstPlatformSlot + gd::game::kPlatformSlots; ++i) {
+        const Object &ours = objects.slots[i];
+        const long type = row.at(slot_field(i, "type"));
+        const long x = row.at(slot_field(i, "x"));
+        const long flags = row.at(slot_field(i, "flags"));
+        const long theirs = object_column(x, flags) * 256L + (x & 0xFF);
+        const bool there = type != 0 && type != static_cast<long>(ObjectType::Removed);
+        if (static_cast<long>(ours.type) != type ||
+            (there && (ours.x != theirs || ours.y != row.at(slot_field(i, "y")) ||
+                       ours.animation.sprite != row.at(slot_field(i, "sprite"))))) {
+            return "slot " + std::to_string(i) + ": ours type " +
+                   std::to_string(static_cast<int>(ours.type)) + " x " + std::to_string(ours.x) +
+                   " y " + std::to_string(ours.y) + ", original type " + std::to_string(type) +
+                   " x " + std::to_string(theirs) + " y " +
+                   std::to_string(row.at(slot_field(i, "y")));
+        }
+    }
+    return {};
 }
 
 // Nothing is left over from earlier frames: two identical frames standing on the ground.
@@ -152,6 +223,8 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         return {};
     }
     std::optional<Player> player;
+    Objects objects;
+    std::size_t rides = 0;
     const gd::assets::Area *area = nullptr;
     std::size_t compared = 0;
     std::size_t crossings = 0;
@@ -184,12 +257,14 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         const bool leaving = player && row.at("state") == climbing_out &&
                              row.at("mode") != kPlayingMode && previous.at("mode") == kPlayingMode;
         if (leaving) {
-            const gd::game::AreaExit exit = gd::game::step_player(
-                *player, pack, *area, input_of(row.at("held")), input_of(row.at("pressed")));
+            const gd::game::AreaExit exit =
+                gd::game::step_player(*player, pack, *area, objects, input_of(row.at("held")),
+                                      input_of(row.at("pressed")));
             const auto next = gd::game::cross_area(
                 pack, static_cast<std::size_t>(area - pack.areas.data()), exit, *player);
             if (next) {
                 area = &pack.areas[*next];
+                objects = gd::game::load_objects(*area, player->camera);
                 loading = true;
             } else {
                 player.reset();
@@ -218,6 +293,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                                .animation = {.pose = 1,
                                              .frozen = true,
                                              .sprite = static_cast<std::uint8_t>(row.at("pose"))}};
+                    objects = objects_of(row);
                     if (placed) {
                         player->state = *state_of(row.at("state"), row.at("slip"));
                     }
@@ -225,8 +301,18 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             }
             continue;
         }
-        static_cast<void>(gd::game::step_player(*player, pack, *area, input_of(row.at("held")),
-                                                input_of(row.at("pressed"))));
+        static_cast<void>(gd::game::step_player(
+            *player, pack, *area, objects, input_of(row.at("held")), input_of(row.at("pressed"))));
+        gd::game::step_objects(objects, pack, *area, player->camera);
+        if (const std::string difference = compare_objects(objects, row); !difference.empty()) {
+            std::fprintf(stderr, "%s: platforms differ at frame %ld (area %ld:%ld)\n  %s\n", path,
+                         row.at("frame"), row.at("layer"), row.at("area"), difference.c_str());
+            return {};
+        }
+        const auto ridden = [](const Object &object) {
+            return object.ridden && object.type != ObjectType::None;
+        };
+        rides += std::any_of(objects.slots.begin(), objects.slots.end(), ridden) ? 1 : 0;
         // Out of water the original keeps the last vertical speed after landing: compare it in the
         // air only. In water it matters on the ground too.
         const bool airborne = player->medium == Medium::Water ||
@@ -252,8 +338,8 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         }
         ++compared;
     }
-    std::printf("%s: %zu of %zu frames match, %zu area changes\n", path, compared, rows.size(),
-                crossings);
+    std::printf("%s: %zu of %zu frames match, %zu on a platform, %zu area changes\n", path,
+                compared, rows.size(), rides, crossings);
     return {true, compared};
 }
 

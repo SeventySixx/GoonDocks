@@ -82,7 +82,9 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
 - Forced runs put the player near a ladder's end to cross into another area and back.
 - Dive runs send the player into water the way a room exit does, then swim
   through a gap and back.
-- Last run (2026-12-20): 49139 frames compared, dive runs included, no difference.
+  Ride runs drop the player onto a platform of each kind in several areas, with the enemies
+  removed (`TRACE_NO_ENEMIES`), then play at random. The replay compares the platforms' slots too.
+- Last run (2026-12-20): 61463 frames compared, dive and ride runs included, no difference.
 
 ## First-person rooms and links between areas
 - `python tools/analysis/compare_interiors.py ROM build/local/tests/gd_render_interior.exe

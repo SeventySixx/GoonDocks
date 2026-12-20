@@ -22,6 +22,7 @@ struct Room {
     assets::AssetPack pack;
     assets::Area area;
     mutable AreaExit exit = AreaExit::None; // Of the last frame run.
+    mutable Objects objects{};
 
     explicit Room(std::size_t screens = 1, std::uint8_t theme = 0) {
         assets::Theme blocks;
@@ -57,7 +58,7 @@ struct Room {
             pressed.press(button);
         }
         for (int i = 0; i < frames; ++i) {
-            exit = step_player(player, pack, area, held, pressed);
+            exit = step_player(player, pack, area, objects, held, pressed);
             pressed = {};
         }
     }
@@ -217,4 +218,39 @@ TEST_CASE("sinking onto a gap in the floor leads to the area below") {
     CHECK(room.exit == AreaExit::Below);
     CHECK(player.state == PlayerState::Loading);
     CHECK(player.y / kSubpixels == 0x44);
+}
+
+TEST_CASE("a falling player lands on a platform and is carried by it") {
+    const Room room;
+    Object &platform = room.objects.slots[kFirstPlatformSlot];
+    platform = {
+        .type = ObjectType::Shuttle, .x = 100 * kSubpixels, .y = 150, .base_y = 150 * kSubpixels};
+    Player player{.x = 100 * kSubpixels, .y = 100 * kSubpixels, .state = PlayerState::Falling};
+    for (int i = 0; i < 40 && player.state == PlayerState::Falling; ++i) {
+        room.run(player, 1);
+    }
+    CHECK(player.state == PlayerState::Standing);
+    CHECK(player.y / kSubpixels == 150 - 24);
+    CHECK(platform.ridden);
+
+    platform.speed_x = 0xC0;
+    room.run(player, 1);
+    CHECK(player.x == 100 * kSubpixels + 0xC0);
+
+    platform.x = 200 * kSubpixels; // Gone from under his feet.
+    room.run(player, 1);
+    CHECK(player.state == PlayerState::Falling);
+    CHECK_FALSE(platform.ridden);
+}
+
+TEST_CASE("a jump into a platform from below stops at it") {
+    const Room room;
+    room.objects.slots[kFirstPlatformSlot] = {
+        .type = ObjectType::Shuttle, .x = 100 * kSubpixels, .y = 150};
+    Player player{.x = 100 * kSubpixels,
+                  .y = 155 * kSubpixels,
+                  .speed_y = 0x200,
+                  .state = PlayerState::Jumping};
+    room.run(player, 1);
+    CHECK(player.speed_y == -30); // Stopped, then one frame of gravity.
 }

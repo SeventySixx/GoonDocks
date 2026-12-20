@@ -33,37 +33,43 @@ void draw_background(const assets::AssetPack &pack, const assets::Area &area, in
     }
 }
 
-void draw_player(const assets::AssetPack &pack, const assets::Area &area,
-                 const game::Player &player, IndexedImage &image) {
-    const int column = player.x / game::kSubpixels;
-    const int world = player.camera / game::kSubpixels + column;
+// Draws a sprite at a screen position, with the colours and tiles of the theme found there.
+void draw_thing(const assets::AssetPack &pack, const assets::Area &area, int camera,
+                std::uint8_t id, int column, int row, bool mirrored, IndexedImage &image) {
+    const int world = camera + column;
     const int screen = std::clamp(world / kScreenWidth - area.first_screen, 0,
                                   static_cast<int>(area.screens.size()) - 1);
     const assets::Theme &theme = pack.themes[area.screens[static_cast<std::size_t>(screen)].theme];
     const assets::Palette *palette = game::find_palette(pack, theme.palette_ids[area.layer]);
-    const auto sprite =
-        std::find_if(pack.sprites.begin(), pack.sprites.end(), [&player](const assets::Sprite &s) {
-            return s.id == player.animation.sprite;
-        });
+    const auto sprite = std::find_if(pack.sprites.begin(), pack.sprites.end(),
+                                     [id](const assets::Sprite &s) { return s.id == id; });
     // Palettes without the second half have no sprite colours.
     if (palette == nullptr || palette->colors.size() < kSpriteColors ||
         sprite == pack.sprites.end()) {
         return;
     }
-    const auto tiles = game::compose_tiles(pack, theme);
     // The hardware shows a sprite one row below its position.
-    const int row = player.y / game::kSubpixels + 1;
-    draw_sprite(*sprite, tiles, *palette, column, row, player.facing_left, image);
+    draw_sprite(*sprite, game::compose_tiles(pack, theme), *palette, column, row + 1, mirrored,
+                image);
 }
 
 } // namespace
 
 IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
-                       const game::Player &player) {
+                       const game::Player &player, const game::Objects &objects) {
     constexpr std::uint8_t kBlack = 0x0F;
     IndexedImage image(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
-    draw_background(pack, area, player.camera / game::kSubpixels, image);
-    draw_player(pack, area, player, image);
+    const int camera = player.camera / game::kSubpixels;
+    draw_background(pack, area, camera, image);
+    for (const game::Object &object : objects.slots) {
+        if (object.type != game::ObjectType::None && object.type != game::ObjectType::Removed) {
+            draw_thing(pack, area, camera, object.animation.sprite, object.x >> 8, object.y, false,
+                       image);
+        }
+    }
+    // The player, in front of the rest.
+    draw_thing(pack, area, camera, player.animation.sprite, player.x / game::kSubpixels,
+               player.y / game::kSubpixels, player.facing_left, image);
     return image;
 }
 

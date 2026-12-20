@@ -2,6 +2,7 @@
 
 #include "assets/asset_pack.hpp"
 #include "core/input_frame.hpp"
+#include "game/objects.hpp"
 #include "game/player.hpp"
 #include "render/room_image.hpp"
 
@@ -45,6 +46,7 @@ private:
     std::size_t area_ = 0;
     std::size_t screen_ = 0;
     game::Player player_;
+    game::Objects objects_;
     InputFrame previous_;
     bool up_used_ = false;
     std::optional<Visit> visit_;

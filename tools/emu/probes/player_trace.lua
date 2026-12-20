@@ -4,7 +4,13 @@
 do
     local first = TRACE_FIRST or 1500
     local out = assert(io.open(CONFIG.out .. "/player.csv", "w"))
-    out:write("frame,held,pressed,camera,x,y,vy,state,layer,area,health,mode,slip,speed,object,pose,facing,placed,vx\n")
+    out:write("frame,held,pressed,camera,x,y,vy,state,layer,area,health,mode,slip,speed,object,pose,facing,placed,vx,first,last")
+    local fields = { "type", "flags", "x", "y", "state", "timer", "center", "dir", "cooldown",
+                     "base", "ovx", "ovy", "ridden", "entry", "sprite", "pose", "delay" }
+    for slot = 5, 7 do
+        for _, name in ipairs(fields) do out:write(",s" .. slot .. name) end
+    end
+    out:write("\n")
     local count = 0
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
 
@@ -17,7 +23,7 @@ do
             return seed % n
         end
         emu.addEventCallback(function()
-            if count + 1 <= first then return end
+            if count + 1 <= (TRACE_SEED_FROM or first) then return end
             if left == 0 then
                 local choices = { {}, { "right" }, { "right" }, { "left" }, { "left" }, { "up" },
                                   { "down" }, { "a" }, { "a", "right" }, { "a", "left" } }
@@ -47,9 +53,25 @@ do
         local camera = r(0x30) * 65536 + r(0x2F) * 256 + r(0x2E) -- world, 8.8
         local x = r(0x35A) * 256 + r(0x36C) -- on screen, 8.8
         local vy = r(0x37E) * 256 + r(0x390)
-        out:write(string.format("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", count, r(0x06), r(0x04), camera, x,
+        out:write(string.format("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", count, r(0x06), r(0x04), camera, x,
             r(0x336) * 256 + r(0x348), vy, r(0x3EA), r(0x20), r(0x3D), r(0x503), r(0x1C), r(0x49), r(0x50C), object, r(0x312), r(0x3D8),
-            TRACE_PLACED or 0, r(0x3F) * 256 + r(0x3E)))
+            TRACE_PLACED or 0, r(0x3F) * 256 + r(0x3E), r(0x50), r(0x51)))
+        for i = 5, 7 do
+            for _, value in ipairs({ r(0x3C6 + i), r(0x300 + i), r(0x35A + i) * 256 + r(0x36C + i),
+                                     r(0x336 + i), r(0x3EA + i), r(0x444 + i), r(0x432 + i),
+                                     r(0x48C + i), r(0x47A + i),
+                                     r(0x49E + i) * 256 + r(0x348 + i),
+                                     r(0x3A2 + i) * 256 + r(0x3B4 + i),
+                                     r(0x37E + i) * 256 + r(0x390 + i), r(0x468 + i),
+                                     r(0x456 + i), r(0x312 + i), r(0x40E + i), r(0x3FC + i) }) do
+                out:write("," .. value)
+            end
+        end
+        out:write("\n")
+        -- Enemies are not implemented yet: a run can do without them.
+        if TRACE_NO_ENEMIES then
+            for i = 8, 11 do emu.write(0x3C6 + i, 0, emu.memType.nesDebug) end
+        end
         TRACE_PLACED = 0
         object = 0
     end, emu.eventType.endFrame)

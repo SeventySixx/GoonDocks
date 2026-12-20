@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <span>
 
 namespace gd::game {
@@ -58,6 +59,16 @@ constexpr int kCeilingRow = 0x26;
 constexpr int kTopLadderRow = 0x28;
 constexpr int kBottomLadderRow = 0xD4;
 
+// Standing on a platform, relative to its position.
+constexpr int kRiderHeight = 0x18; // Rows from the player down to the platform,
+constexpr int kDuckedHeight = 0x10;
+constexpr int kRideReach = 0x16; // the columns to each side on which he stays,
+constexpr int kSideReach = 0x18; // and those at which he bumps into it, within these rows.
+constexpr int kSideRows = 0x14;
+constexpr int kBumpRows = 8; // How far above it his head can hit it.
+constexpr int kLandingRows = 0x18;
+constexpr int kRemountFrames = 8; // After walking off it.
+
 constexpr int kEnterLadderFrames = 8;
 constexpr int kLeaveLadderFrames = 16;
 
@@ -68,9 +79,9 @@ constexpr std::array<int, 2> kCrouchingHeights{-8, 0};
 
 class Step {
 public:
-    Step(Player &player, const assets::AssetPack &pack, const assets::Area &area)
-        : player_(player), pack_(pack), area_(area), slippery_(player.medium == Medium::Ice),
-          water_(player.medium == Medium::Water) {}
+    Step(Player &player, const assets::AssetPack &pack, const assets::Area &area, Objects &objects)
+        : player_(player), pack_(pack), area_(area), objects_(objects),
+          slippery_(player.medium == Medium::Ice), water_(player.medium == Medium::Water) {}
 
     AreaExit run(InputFrame held, InputFrame pressed) {
         update_support();
@@ -104,7 +115,7 @@ public:
         default: // The states of water.
             break;
         }
-        advance_animation();
+        advance_animation(player_.animation, pack_);
         return AreaExit::None;
     }
 
@@ -142,9 +153,89 @@ private:
     // Moves to the top of the tile row `offset` pixels below, dropping the fraction.
     void snap_to_row(int offset) { player_.y = ((row() + offset) & 0xF8) * kSubpixels; }
 
+    // Lands on a platform or stays on one. True if that settles what holds the player up.
+    bool stand_on_platform() {
+        for (std::size_t i = kFirstPlatformSlot; i < kFirstPlatformSlot + kPlatformSlots; ++i) {
+            Object &platform = objects_.slots[i];
+            if (platform.type == ObjectType::None || platform.type == ObjectType::Removed ||
+                platform.hidden) {
+                continue;
+            }
+            const int across = player_.x / kSubpixels - (platform.x >> 8);
+            if (!airborne()) {
+                if (platform.ridden) {
+                    ride(platform, std::abs(across));
+                    return true;
+                }
+                continue;
+            }
+            if (platform.cooldown > 0 || std::abs(across) >= kSideReach) {
+                continue;
+            }
+            const int rows = platform.y - row();
+            if (std::abs(across) >= kRideReach) {
+                // Running into its side stops the player, who goes on to the background.
+                if ((across >= 0) == player_.facing_left && std::abs(rows) < kSideRows) {
+                    player_.speed_x = 0;
+                    return false;
+                }
+                continue;
+            }
+            // Whether the two are closing in from above.
+            const bool dropping = player_.speed_y + platform.speed_y < 0;
+            if (rows >= 0 && dropping && rows < kLandingRows) {
+                player_.y = (platform.y - kRiderHeight) * kSubpixels + player_.y % kSubpixels;
+                platform.ridden = true;
+                player_.state = PlayerState::Standing;
+                start(water_ ? AnimationId::Float : AnimationId::Stand);
+                return true;
+            }
+            if (rows < 0 && !dropping && -rows - 1 < kBumpRows) {
+                player_.speed_y = 0;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Carries the player along, until he has walked off the side.
+    void ride(Object &platform, int across) {
+        if (across < kRideReach) {
+            player_.speed_x += platform.speed_x;
+            const int height =
+                player_.state == PlayerState::Crouching ? kDuckedHeight : kRiderHeight;
+            player_.y = ((platform.base_y / kSubpixels - height) & 0xFF) * kSubpixels +
+                        player_.y % kSubpixels;
+            return;
+        }
+        platform.ridden = false;
+        platform.cooldown = kRemountFrames;
+        walk_off();
+    }
+
+    // Jumping off a moving platform adds half of its speed to the jump.
+    void leave_platform() {
+        for (Object &platform : objects_.slots) {
+            if (platform.ridden) {
+                player_.speed_y -= platform.speed_y >> 1;
+                platform.ridden = false;
+                return;
+            }
+        }
+    }
+
+    // The ground, or a platform, is gone from under the player.
+    void walk_off() {
+        if (player_.medium == Medium::Dry) {
+            player_.speed_x = 0;
+        }
+        player_.speed_y = 0;
+        player_.state = water_ ? PlayerState::Sinking : PlayerState::Falling;
+    }
+
     // Lands a descending player, or starts a fall when the ground is gone.
     void update_support() {
-        if (held_up() || (airborne() && player_.speed_y >= 0)) {
+        if (held_up() || stand_on_platform() || (airborne() && player_.speed_y >= 0)) {
             return;
         }
         const int below = player_.state == PlayerState::Crouching ? kFeet / 2 : kFeet;
@@ -153,13 +244,9 @@ private:
         if (airborne() && grounded) {
             snap_to_row(0);
             player_.state = PlayerState::Standing;
-            start(water_ ? PlayerAnimation::Float : PlayerAnimation::Stand);
+            start(water_ ? AnimationId::Float : AnimationId::Stand);
         } else if (!airborne() && !grounded) {
-            if (player_.medium == Medium::Dry) {
-                player_.speed_x = 0;
-            }
-            player_.speed_y = 0;
-            player_.state = water_ ? PlayerState::Sinking : PlayerState::Falling;
+            walk_off();
         }
     }
 
@@ -237,33 +324,7 @@ private:
         }
     }
 
-    // Restarts an animation: its first pose shows at the end of this frame.
-    void start(PlayerAnimation id) {
-        player_.animation = {.id = id, .sprite = player_.animation.sprite};
-    }
-
-    void advance_animation() {
-        AnimationState &state = player_.animation;
-        if (state.frozen) {
-            return;
-        }
-        if (state.delay > 0) {
-            --state.delay;
-            return;
-        }
-        for (const assets::Animation &animation : pack_.animations) {
-            if (animation.id == static_cast<std::uint8_t>(state.id)) {
-                if (state.pose >= static_cast<int>(animation.sprites.size())) {
-                    state.pose = 0;
-                }
-                state.sprite = animation.sprites[static_cast<std::size_t>(state.pose)];
-                state.delay = animation.duration;
-                state.frozen = animation.holds;
-                ++state.pose;
-                return;
-            }
-        }
-    }
+    void start(AnimationId id) { start_animation(player_.animation, id); }
 
     void face(int direction) {
         if (direction != 0) {
@@ -280,8 +341,11 @@ private:
                 player_.x = (aligned & 0xFF) * kSubpixels + player_.x % kSubpixels;
                 player_.speed_x = 0;
                 player_.state = state;
-                start(state == PlayerState::Climbing ? PlayerAnimation::Climb
-                                                     : PlayerAnimation::LadderStep);
+                for (Object &object : objects_.slots) {
+                    object.ridden = false;
+                }
+                start(state == PlayerState::Climbing ? AnimationId::Climb
+                                                     : AnimationId::LadderStep);
                 return true;
             }
         }
@@ -291,8 +355,9 @@ private:
     void on_ground(InputFrame held, bool jump, int direction) {
         if (jump) {
             player_.speed_y = kJumpSpeed;
+            leave_platform();
             player_.state = PlayerState::Jumping;
-            start(PlayerAnimation::Jump);
+            start(AnimationId::Jump);
             face(direction);
             if (direction != 0 && !slippery_) {
                 player_.speed_x = direction * kWalkSpeed;
@@ -301,7 +366,7 @@ private:
             accelerate(direction);
             face(direction);
             if (player_.state == PlayerState::Standing) {
-                start(PlayerAnimation::Walk);
+                start(AnimationId::Walk);
             }
             player_.state = PlayerState::Walking;
         } else if (held.held(Button::Down)) {
@@ -313,12 +378,12 @@ private:
             } else {
                 player_.speed_x = 0;
                 player_.state = PlayerState::Crouching;
-                start(PlayerAnimation::Crouch);
+                start(AnimationId::Crouch);
             }
         } else if (!(held.held(Button::Up) && grab_ladder(kHead, PlayerState::Climbing))) {
             brake();
             player_.state = PlayerState::Standing;
-            start(PlayerAnimation::Stand);
+            start(AnimationId::Stand);
         }
     }
 
@@ -370,7 +435,7 @@ private:
             if (is_solid(probe(0, kFeet))) {
                 snap_to_row(0);
                 player_.state = PlayerState::Standing;
-                start(PlayerAnimation::Stand);
+                start(AnimationId::Stand);
             }
         } else if (held.held(Button::Up)) {
             player_.y -= kClimbSpeed;
@@ -380,7 +445,7 @@ private:
             if (probe(0, kLadderEnd) == CellKind::Empty) {
                 player_.timer = kLeaveLadderFrames;
                 player_.state = PlayerState::LeavingLadder;
-                start(PlayerAnimation::LadderStep);
+                start(AnimationId::LadderStep);
             }
         }
         return AreaExit::None;
@@ -394,7 +459,7 @@ private:
             break;
         case PlayerState::Sinking:
             player_.animation = {
-                .id = PlayerAnimation::Stroke, .frozen = true, .sprite = kStrokeSprite};
+                .id = AnimationId::Stroke, .frozen = true, .sprite = kStrokeSprite};
             fall(kWaterGravity);
             break;
         case PlayerState::Diving:
@@ -429,7 +494,7 @@ private:
         default:
             break;
         }
-        advance_animation();
+        advance_animation(player_.animation, pack_);
         return AreaExit::None;
     }
 
@@ -449,14 +514,14 @@ private:
             accelerate(direction);
             face(direction);
             if (player_.state == PlayerState::Standing) {
-                start(PlayerAnimation::Wade);
+                start(AnimationId::Wade);
             }
             if (!airborne()) {
                 player_.state = PlayerState::Walking;
             }
         } else {
             if (!airborne()) {
-                start(PlayerAnimation::Float);
+                start(AnimationId::Float);
                 player_.state = PlayerState::Standing;
             }
             brake();
@@ -473,8 +538,8 @@ private:
         player_.speed_x = 0;
         player_.timer = kDiveFrames;
         player_.state = PlayerState::Diving;
-        start(PlayerAnimation::Stroke);
-        advance_animation();
+        start(AnimationId::Stroke);
+        advance_animation(player_.animation, pack_);
         return true;
     }
 
@@ -492,7 +557,7 @@ private:
     void start_stroke() {
         player_.state = PlayerState::Swimming;
         player_.stroke_delay = kStrokeFirstDelay;
-        player_.animation = {.id = PlayerAnimation::Stroke,
+        player_.animation = {.id = AnimationId::Stroke,
                              .delay = kStrokeFirstDelay / kSubpixels,
                              .frozen = true,
                              .sprite = player_.animation.sprite};
@@ -516,16 +581,17 @@ private:
         if (player_.state == PlayerState::LeavingLadder) {
             player_.y -= kCrouchDrop * kSubpixels;
             player_.state = PlayerState::Standing;
-            start(PlayerAnimation::Stand);
+            start(AnimationId::Stand);
         } else {
             player_.state = PlayerState::Climbing;
-            start(PlayerAnimation::Climb);
+            start(AnimationId::Climb);
         }
     }
 
     Player &player_;
     const assets::AssetPack &pack_;
     const assets::Area &area_;
+    Objects &objects_;
     const bool slippery_;
     const bool water_;
 };
@@ -533,8 +599,8 @@ private:
 } // namespace
 
 AreaExit step_player(Player &player, const assets::AssetPack &pack, const assets::Area &area,
-                     InputFrame held, InputFrame pressed) {
-    return Step(player, pack, area).run(held, pressed);
+                     Objects &objects, InputFrame held, InputFrame pressed) {
+    return Step(player, pack, area, objects).run(held, pressed);
 }
 
 } // namespace gd::game

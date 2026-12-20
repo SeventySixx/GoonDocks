@@ -29,7 +29,10 @@ void draw_piece(const assets::SpritePiece &piece,
             const int value = tile[static_cast<std::size_t>(
                 source_y % game::kTileSize * game::kTileSize + source_x)];
             // The screen wraps around horizontally, as sprite columns are a single byte.
-            const int column = (left + x) & 0xFF;
+            const int column = left + x;
+            if (column < 0 || column >= kScreenWidth) {
+                continue;
+            }
             const int row = top + y;
             if (value != 0 && row >= 0 && row < kScreenHeight) {
                 image[static_cast<std::size_t>(row * kScreenWidth + column)] =

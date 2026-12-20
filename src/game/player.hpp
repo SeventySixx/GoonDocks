@@ -2,11 +2,13 @@
 
 #include "assets/asset_pack.hpp"
 #include "core/input_frame.hpp"
+#include "game/animation.hpp"
+#include "game/objects.hpp"
 
 #include <cstdint>
 
 // Player movement, matching the original frame by frame (tests/replay). Positions and speeds are
-// 8.8 fixed point pixels. Not covered yet: damage, weapons, items, objects, doors.
+// 8.8 fixed point pixels. Not covered yet: damage, weapons, items, doors.
 namespace gd::game {
 
 inline constexpr int kSubpixels = 256;
@@ -33,31 +35,8 @@ enum class PlayerState : std::uint8_t {
 // and keeps it until the next load.
 enum class Medium : std::uint8_t { Dry, Ice, Water };
 
-// Animation numbers of the original, as found in the asset pack.
-enum class PlayerAnimation : std::uint8_t {
-    Stand = 0,
-    Walk = 1,
-    Jump = 2,
-    Crouch = 3,
-    Climb = 4,
-    LadderStep = 7,
-    Wade = 9,    // Walking in water.
-    Float = 22,  // Standing in water.
-    Stroke = 49, // Swimming, sinking and diving.
-};
-
 // The edge of the area a player has climbed past.
 enum class AreaExit : std::uint8_t { None, Above, Below };
-
-struct AnimationState {
-    PlayerAnimation id = PlayerAnimation::Stand;
-    int pose = 0;        // Next pose to show.
-    int delay = 0;       // Frames before showing it.
-    bool frozen = false; // Keeps the current pose.
-    std::uint8_t sprite = 0;
-
-    friend bool operator==(const AnimationState &, const AnimationState &) = default;
-};
 
 struct Player {
     // The camera is part of the simulation: where it stops at the ends of an area changes the
@@ -80,7 +59,9 @@ struct Player {
 // Advances one frame. `pressed` holds the buttons that went down on this frame. Requires a valid
 // pack and one of its areas. When the result is not None, the player has left the area: see
 // game/world.hpp.
+// The objects of the area can be stood on, and are told so.
 [[nodiscard]] AreaExit step_player(Player &player, const assets::AssetPack &pack,
-                                   const assets::Area &area, InputFrame held, InputFrame pressed);
+                                   const assets::Area &area, Objects &objects, InputFrame held,
+                                   InputFrame pressed);
 
 } // namespace gd::game

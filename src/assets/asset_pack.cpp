@@ -124,6 +124,12 @@ Bytes write_areas(const std::vector<Area> &areas) {
             put(out, screen.theme, 1);
             out.insert(out.end(), screen.blocks.begin(), screen.blocks.end());
         }
+        put(out, static_cast<std::uint32_t>(area.platforms.size()), 1);
+        for (const PlatformSpawn &platform : area.platforms) {
+            put(out, platform.x, 2);
+            put(out, platform.y, 1);
+            put(out, platform.type, 1);
+        }
     }
     return out;
 }
@@ -271,6 +277,17 @@ bool read_areas(Reader reader, std::vector<Area> &areas) {
             screen.theme = reader.u8();
             read_array(reader, screen.blocks);
             area.screens.push_back(screen);
+        }
+        const int platforms = reader.u8();
+        for (int p = 0; p < platforms && reader.ok(); ++p) {
+            PlatformSpawn platform;
+            platform.x = reader.u16();
+            platform.y = reader.u8();
+            platform.type = reader.u8();
+            if (platform.type < kFirstPlatformType || platform.type > kLastPlatformType) {
+                return false;
+            }
+            area.platforms.push_back(platform);
         }
         if (area.layer >= kLayers || area.screens.empty()) {
             return false;

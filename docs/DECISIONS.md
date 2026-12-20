@@ -39,3 +39,6 @@
     repository holds only tests on synthetic rooms. No tolerance in the comparison.
 17. First-person rooms come in milestone 4 (only what is needed to move: the room, GO, the exits),
     because areas are reached through them. Until items exist, every door is open (2026-12-20).
+18. **Objects in fixed slots, as in the original (approved):** 16 slots updated in order, one C++
+    behaviour per type. Same limits and order as the original, so that replay stays exact; free
+    entities with a class per type were the alternative (2026-12-20).

@@ -105,9 +105,12 @@ void PlaySession::step(InputFrame input) {
         }
     }
     const game::AreaExit exit =
-        game::step_player(player_, pack_, pack_.areas[area_], input, pressed);
+        game::step_player(player_, pack_, pack_.areas[area_], objects_, input, pressed);
     if (const auto next = game::cross_area(pack_, area_, exit, player_)) {
         area_ = *next;
+        objects_ = game::load_objects(pack_.areas[area_], player_.camera);
+    } else {
+        game::step_objects(objects_, pack_, pack_.areas[area_], player_.camera);
     }
     // A dive goes past the edges of the screen.
     const bool diving = player_.state >= game::PlayerState::Diving;
@@ -165,7 +168,9 @@ void PlaySession::respawn() {
 // The first step picks the standing sprite, so that there is one to draw at once.
 void PlaySession::settle() {
     // Standing still, the player cannot leave the area.
-    static_cast<void>(game::step_player(player_, pack_, pack_.areas[area_], {}, {}));
+    objects_ = game::load_objects(pack_.areas[area_], player_.camera);
+    static_cast<void>(game::step_player(player_, pack_, pack_.areas[area_], objects_, {}, {}));
+    game::step_objects(objects_, pack_, pack_.areas[area_], player_.camera);
 }
 
 IndexedImage PlaySession::image() const {
@@ -175,7 +180,7 @@ IndexedImage PlaySession::image() const {
             return draw_interior(pack_, visit_->room, *view, visit_->choosing_way, other_foot);
         }
     }
-    return draw_play(pack_, pack_.areas[area_], player_);
+    return draw_play(pack_, pack_.areas[area_], player_, objects_);
 }
 
 } // namespace gd

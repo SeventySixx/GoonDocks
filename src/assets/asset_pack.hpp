@@ -26,7 +26,7 @@
 //         u8 area, u16 x, u8 y, u8 room.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 6;
+inline constexpr std::uint32_t kFormatVersion = 7;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -91,12 +91,26 @@ struct Screen {
     friend bool operator==(const Screen &, const Screen &) = default;
 };
 
+// The kinds of moving platform, by the original's numbers.
+inline constexpr std::uint8_t kFirstPlatformType = 0x38;
+inline constexpr std::uint8_t kLastPlatformType = 0x3A;
+
+// A moving platform that appears when its place comes into view.
+struct PlatformSpawn {
+    std::uint16_t x = 0;   // World column.
+    std::uint8_t y = 0;    // Screen row.
+    std::uint8_t type = 0; // kFirstPlatformType to kLastPlatformType.
+
+    friend bool operator==(const PlatformSpawn &, const PlatformSpawn &) = default;
+};
+
 // A horizontal strip of screens.
 struct Area {
     std::uint8_t layer = 0;
     std::uint8_t index = 0;
     std::uint8_t first_screen = 0; // Position of the first screen in the world.
     std::vector<Screen> screens;
+    std::vector<PlatformSpawn> platforms{}; // In order of column.
 
     friend bool operator==(const Area &, const Area &) = default;
 };

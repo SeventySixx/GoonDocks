@@ -21,6 +21,7 @@ AssetPack sample_pack() {
     theme.palette_ids.fill(6);
     theme.blocks.resize(1);
     pack.themes = {theme};
+    area.platforms = {PlatformSpawn{.x = 700, .y = 96, .type = kFirstPlatformType}};
     pack.areas = {area};
     pack.interiors.screen.assign(kStaticScreenBytes, 1);
     pack.interiors.blocks.resize(1);
@@ -70,6 +71,12 @@ TEST_CASE("asset pack rejects out-of-range content") {
 
     pack = sample_pack();
     pack.palettes[0].colors[0] = 64;
+    CHECK_FALSE(deserialize(serialize(pack)).pack);
+}
+
+TEST_CASE("asset pack rejects an unknown kind of platform") {
+    AssetPack pack = sample_pack();
+    pack.areas[0].platforms[0].type = 0x37;
     CHECK_FALSE(deserialize(serialize(pack)).pack);
 }
 

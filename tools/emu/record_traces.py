@@ -103,6 +103,33 @@ def record_dive(rom, number, place):
     return ok
 
 
+# Above a moving platform of each kind and place: layer, area, world column / 16, row. The player
+# drops onto it and then walks and jumps about at random.
+RIDES = [
+    (0, 3, 12, 0x38), (0, 4, 41, 0x38), (0, 5, 23, 0x60), (0, 6, 89, 0x38),  # bobbing, shuttle
+    (1, 4, 52, 0x80), (1, 5, 65, 0x60), (1, 6, 33, 0x70), (1, 6, 67, 0x90),
+    (2, 3, 82, 0x80), (2, 4, 23, 0x80), (2, 9, 83, 0x31), (2, 10, 116, 0x40),
+    (3, 3, 50, 0x60), (3, 3, 115, 0x80),
+]
+
+
+def record_ride(rom, number, place):
+    out = TRACES / "ride{}".format(number)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "settings.lua").write_text(
+        WARP.format(*place) + "TRACE_NO_ENEMIES = true\nTRACE_FIRST = 1500\n"
+        "TRACE_SEED = {}\nTRACE_SEED_FROM = 1640\n".format(100 + number))
+    command = [sys.executable, str(EMU / "run_mesen.py"), rom, "--frames", "3000",
+               "--out", str(out)]
+    for item in START_GAME:
+        command += ["--input", item]
+    for probe in (out / "settings.lua", EMU / "probes" / "player_trace.lua"):
+        command += ["--probe", str(probe)]
+    ok = subprocess.run(command, stdout=subprocess.DEVNULL).returncode == 0
+    print(out.name, "done" if ok else "FAILED")
+    return ok
+
+
 def record(rom, name, seed, area=None):
     out = TRACES / name
     out.mkdir(parents=True, exist_ok=True)
@@ -136,6 +163,7 @@ def main():
         results += pool.map(lambda item: record_ladder(args.rom, *item),
                             [(n, *ladder) for n, ladder in enumerate(LADDERS, 1)])
         results += pool.map(lambda item: record_dive(args.rom, *item), enumerate(DIVES, 1))
+        results += pool.map(lambda item: record_ride(args.rom, *item), enumerate(RIDES, 1))
     sys.exit(0 if all(results) else 1)
 
 

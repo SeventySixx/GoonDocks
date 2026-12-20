@@ -47,13 +47,13 @@ TEST_CASE("the sprite is drawn one row below the player, mirrored when facing le
     const assets::AssetPack pack = floor_pack();
     game::Player player{.x = 100 * game::kSubpixels, .y = 100 * game::kSubpixels};
     player.animation.sprite = 7;
-    IndexedImage image = draw_play(pack, pack.areas[0], player);
+    IndexedImage image = draw_play(pack, pack.areas[0], player, {});
     CHECK(at(image, 100, 101) == kSprite);
     CHECK(at(image, 100, 100) == kBackground);
     CHECK(at(image, 100, 10) == kBlack); // status bar rows
 
     player.facing_left = true;
-    image = draw_play(pack, pack.areas[0], player);
+    image = draw_play(pack, pack.areas[0], player, {});
     CHECK(at(image, 99, 101) == kSprite);
 }
 

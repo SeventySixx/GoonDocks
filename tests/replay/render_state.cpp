@@ -42,7 +42,7 @@ int main(int argc, char *argv[]) {
         if (area == loaded.pack->areas.end()) {
             return 1;
         }
-        const gd::IndexedImage image = gd::draw_play(*loaded.pack, *area, player);
+        const gd::IndexedImage image = gd::draw_play(*loaded.pack, *area, player, {});
         std::ofstream out(path, std::ios::binary);
         out << "P6\n" << gd::kScreenWidth << ' ' << gd::kScreenHeight << "\n255\n";
         for (const std::uint8_t color : image) {
