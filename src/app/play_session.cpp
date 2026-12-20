@@ -1,6 +1,7 @@
 #include "app/play_session.hpp"
 
 #include "game/collision.hpp"
+#include "game/damage.hpp"
 #include "game/level.hpp"
 #include "game/world.hpp"
 #include "render/interior_image.hpp"
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <utility>
 
 namespace gd {
@@ -114,6 +116,18 @@ void PlaySession::step(InputFrame input) {
     } else {
         game::step_objects(objects_, pack_, pack_.areas[area_],
                            {player_.camera, player_.x, player_.y}, clock_);
+        const int energy = player_.energy;
+        game::touch_enemies(player_, objects_, pack_, clock_);
+        if (player_.energy != energy) {
+            // There is no status bar yet.
+            std::printf("energy %d/%d\n", player_.energy, game::kStartEnergy);
+            std::fflush(stdout);
+        }
+        // Nor dying: start again.
+        if (player_.energy == 0) {
+            respawn();
+            return;
+        }
     }
     // A dive goes past the edges of the screen.
     const bool diving = player_.state >= game::PlayerState::Diving;

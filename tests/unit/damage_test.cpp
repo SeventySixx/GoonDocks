@@ -1,0 +1,60 @@
+#include "game/damage.hpp"
+
+#include <doctest/doctest.h>
+
+using namespace gd;
+using namespace gd::game;
+
+namespace {
+
+constexpr std::size_t kSlot = kFirstDwellerSlot; // Checked when the frame divides by four.
+
+struct Contact {
+    assets::AssetPack pack;
+    Objects objects;
+    Player player{.x = 0x80 * kSubpixels, .y = 100 * kSubpixels};
+
+    Contact() {
+        pack.enemies = {{}, {.flags = assets::kHarmful, .damage = 4, .box = {8, 8}}};
+        pack.player_box = {5, 9};
+        pack.crouch_box = {5, 6};
+        objects.slots[kSlot] = Object{.type = static_cast<ObjectType>(1),
+                                      .x = 0x88 * kSubpixels,
+                                      .y = 104,
+                                      .flags = assets::kHarmful};
+    }
+
+    void touch(std::uint8_t frame = 0) { touch_enemies(player, objects, pack, {.frame = frame}); }
+};
+
+} // namespace
+
+TEST_CASE("an enemy takes energy and knocks a walking player back") {
+    Contact contact;
+    contact.touch(1);
+    CHECK(contact.player.energy == kStartEnergy);
+    contact.touch();
+    CHECK(contact.player.energy == kStartEnergy - 4);
+    CHECK(contact.player.state == PlayerState::Hurt);
+    CHECK(contact.player.speed_x == -0x180);
+    contact.touch();
+    CHECK(contact.player.energy == kStartEnergy - 4); // Safe for a while.
+}
+
+TEST_CASE("a player in the air is hurt but not knocked back") {
+    Contact contact;
+    contact.player.state = PlayerState::Jumping;
+    contact.touch();
+    CHECK(contact.player.energy == kStartEnergy - 4);
+    CHECK(contact.player.state == PlayerState::Jumping);
+}
+
+TEST_CASE("an enemy out of reach or harmless does nothing") {
+    Contact contact;
+    contact.objects.slots[kSlot].x = (0x80 + 13) * kSubpixels;
+    contact.touch();
+    contact.objects.slots[kSlot].x = 0x80 * kSubpixels;
+    contact.objects.slots[kSlot].flags = 0;
+    contact.touch();
+    CHECK(contact.player.energy == kStartEnergy);
+}

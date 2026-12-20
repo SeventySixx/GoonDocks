@@ -1,14 +1,15 @@
 // Replays traces of the original (tools/emu/probes/player_trace.lua) on the game's player
 // movement and moving platforms and requires camera, position, state, speed in the air, sprite and
-// facing of the player, and type, position and sprite of each platform, to match exactly. Enemies
-// do not act yet: only their appearance is compared, one frame at a time.
+// facing of the player, his energy, and type, position and sprite of each platform, to match
+// exactly. Enemies do not act yet: only their appearance is compared, one frame at a time.
 //
 //   gd_replay ASSET_PACK TRACE.csv...
 //
-// Frames where the original does something not implemented (hurt, loading, items, attacks) are
-// skipped; comparison restarts when the player stands still again. Climbing into another area is
-// followed: the original's loading frames are skipped.
+// Frames where the original does something not implemented (loading, items, attacks, healing,
+// dying) are skipped; comparison restarts when the player stands still again. Climbing into another
+// area is followed: the original's loading frames are skipped.
 #include "assets/asset_pack.hpp"
+#include "game/damage.hpp"
 #include "game/player.hpp"
 #include "game/world.hpp"
 
@@ -38,9 +39,9 @@ constexpr long kPlayingMode = 3; // The original's game state while a room is be
 
 // The original's numbers for the states the game implements.
 constexpr std::pair<long, PlayerState> kStates[]{
-    {0, PlayerState::Standing},      {1, PlayerState::Walking},        {2, PlayerState::Jumping},
-    {3, PlayerState::Crouching},     {5, PlayerState::Falling},        {7, PlayerState::Climbing},
-    {8, PlayerState::LeavingLadder}, {9, PlayerState::EnteringLadder},
+    {0, PlayerState::Standing},  {1, PlayerState::Walking},       {2, PlayerState::Jumping},
+    {3, PlayerState::Crouching}, {5, PlayerState::Falling},       {6, PlayerState::Hurt},
+    {7, PlayerState::Climbing},  {8, PlayerState::LeavingLadder}, {9, PlayerState::EnteringLadder},
 };
 
 constexpr std::pair<long, PlayerState> kWaterStates[]{
@@ -163,6 +164,8 @@ void load_enemies(Objects &objects, const Row &row) {
             Object{.type = static_cast<ObjectType>(type),
                    .x = object_column(x, at("flags")) * 256 + static_cast<int>(x & 0xFF),
                    .y = at("y"),
+                   // Bit 7 of the position\'s flags hides the enemy.
+                   .flags = static_cast<std::uint8_t>((at("flags") & 0x80) != 0 ? 0 : at("kind")),
                    .delay = static_cast<std::int8_t>(at("delay"))};
     }
     objects.scrolled = static_cast<std::int8_t>(row.at("scrolled"));
@@ -304,6 +307,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
     std::optional<Player> player;
     Objects objects;
     std::size_t rides = 0;
+    std::size_t hits = 0;
     Appearances appearances;
     const gd::assets::Area *area = nullptr;
     std::size_t compared = 0;
@@ -364,9 +368,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             }
             continue;
         }
-        const bool same_run = player && comparable(row) && row.at("placed") == 0 &&
-                              row.at("health") == previous.at("health") &&
-                              row.at("layer") == area->layer && row.at("area") == area->index;
+        const bool same_run =
+            player && comparable(row) && row.at("placed") == 0 &&
+            // Healing and the falling hazards are not implemented.
+            row.at("health") <= previous.at("health") &&
+            (previous.at("hazard") == 0 || row.at("health") == previous.at("health")) &&
+            row.at("layer") == area->layer && row.at("area") == area->index;
         if (!same_run) {
             player.reset();
             // A probe can move the original somewhere else; it says so.
@@ -387,6 +394,8 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                                              .frozen = true,
                                              .sprite = static_cast<std::uint8_t>(row.at("pose"))}};
                     objects = objects_of(row);
+                    player->energy = static_cast<int>(row.at("health"));
+                    player->safety = static_cast<int>(row.at("safety"));
                     if (placed) {
                         player->state = *state_of(row.at("state"), row.at("slip"));
                     }
@@ -398,6 +407,24 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             *player, pack, *area, objects, input_of(row.at("held")), input_of(row.at("pressed"))));
         gd::game::step_objects(objects, pack, *area, {player->camera, player->x, player->y},
                                clock_of(row));
+        // The enemies do not act yet: take them as the original has them after this frame.
+        load_enemies(objects, row);
+        gd::game::touch_enemies(*player, objects, pack, clock_of(row));
+        if (player->energy != row.at("health") || player->safety != row.at("safety") ||
+            (player->safety > 0 && player->blink != row.at("blink"))) {
+            std::fprintf(stderr,
+                         "%s: hurt differs at frame %ld: ours energy %d safety %d blink %d, "
+                         "original %ld %ld %ld\n",
+                         path, row.at("frame"), player->energy, player->safety, player->blink,
+                         row.at("health"), row.at("safety"), row.at("blink"));
+            return {};
+        }
+        hits += player->safety == 60 ? 1 : 0;
+        if (player->energy == 0) {
+            player.reset(); // Dying is not implemented.
+            ++compared;
+            continue;
+        }
         if (const std::string difference = compare_objects(objects, row); !difference.empty()) {
             std::fprintf(stderr, "%s: platforms differ at frame %ld (area %ld:%ld)\n  %s\n", path,
                          row.at("frame"), row.at("layer"), row.at("area"), difference.c_str());
@@ -433,8 +460,9 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         ++compared;
     }
     std::printf("%s: %zu of %zu frames match, %zu on a platform, %zu area changes, "
-                "%zu of %zu enemies appear wrongly\n",
-                path, compared, rows.size(), rides, crossings, appearances.wrong, appearances.seen);
+                "%zu of %zu enemies appear wrongly, %zu hits\n",
+                path, compared, rows.size(), rides, crossings, appearances.wrong, appearances.seen,
+                hits);
     return {appearances.wrong == 0, compared};
 }
 

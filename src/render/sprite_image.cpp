@@ -16,10 +16,11 @@ constexpr std::uint8_t kMirrorDown = 0x80;
 void draw_piece(const assets::SpritePiece &piece,
                 const std::array<assets::Tile, assets::kTileCount> &tiles,
                 const assets::Palette &palette, int left, int top, bool mirrored,
-                IndexedImage &image) {
+                IndexedImage &image, int tint) {
     const bool across = mirrored != ((piece.attributes & kMirrorAcross) != 0);
     const bool down = (piece.attributes & kMirrorDown) != 0;
-    const int base = kSpritePaletteBase + (piece.attributes & kPaletteMask) * kColorsPerPalette;
+    const int base =
+        kSpritePaletteBase + ((piece.attributes | tint) & kPaletteMask) * kColorsPerPalette;
     for (int y = 0; y < kPieceHeight; ++y) {
         for (int x = 0; x < game::kTileSize; ++x) {
             const int source_x = across ? game::kTileSize - 1 - x : x;
@@ -46,11 +47,12 @@ void draw_piece(const assets::SpritePiece &piece,
 
 void draw_sprite(const assets::Sprite &sprite,
                  const std::array<assets::Tile, assets::kTileCount> &tiles,
-                 const assets::Palette &palette, int x, int y, bool mirrored, IndexedImage &image) {
+                 const assets::Palette &palette, int x, int y, bool mirrored, IndexedImage &image,
+                 int tint) {
     // Earlier pieces are in front, so they are drawn last.
     for (auto piece = sprite.pieces.rbegin(); piece != sprite.pieces.rend(); ++piece) {
         const int offset = mirrored ? -(piece->x + game::kTileSize) : piece->x;
-        draw_piece(*piece, tiles, palette, x + offset, y + piece->y, mirrored, image);
+        draw_piece(*piece, tiles, palette, x + offset, y + piece->y, mirrored, image, tint);
     }
 }
 

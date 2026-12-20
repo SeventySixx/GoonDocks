@@ -35,7 +35,8 @@ void draw_background(const assets::AssetPack &pack, const assets::Area &area, in
 
 // Draws a sprite at a screen position, with the colours and tiles of the theme found there.
 void draw_thing(const assets::AssetPack &pack, const assets::Area &area, int camera,
-                std::uint8_t id, int column, int row, bool mirrored, IndexedImage &image) {
+                std::uint8_t id, int column, int row, bool mirrored, IndexedImage &image,
+                int tint = 0) {
     const int world = camera + column;
     const int screen = std::clamp(world / kScreenWidth - area.first_screen, 0,
                                   static_cast<int>(area.screens.size()) - 1);
@@ -50,7 +51,7 @@ void draw_thing(const assets::AssetPack &pack, const assets::Area &area, int cam
     }
     // The hardware shows a sprite one row below its position.
     draw_sprite(*sprite, game::compose_tiles(pack, theme), *palette, column, row + 1, mirrored,
-                image);
+                image, tint);
 }
 
 } // namespace
@@ -69,7 +70,7 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
     }
     // The player, in front of the rest.
     draw_thing(pack, area, camera, player.animation.sprite, player.x / game::kSubpixels,
-               player.y / game::kSubpixels, player.facing_left, image);
+               player.y / game::kSubpixels, player.facing_left, image, player.blink);
     return image;
 }
 

@@ -8,7 +8,7 @@
 #include <cstdint>
 
 // The things that move in an area, in fixed slots updated in order, as in the original
-// (decision 18). The platforms move; the enemies only appear and leave so far.
+// (decision 18). The platforms move; the enemies appear, leave and hurt, but do not act yet.
 namespace gd::game {
 
 inline constexpr std::size_t kSlots = 16; // Slot 0 stands for the player and stays empty.
@@ -42,8 +42,9 @@ struct Object {
     int direction = 0; // 0 right, 1 left.
     int cooldown = 0;  // Frames during which it cannot be landed on.
     bool ridden = false;
-    bool hidden = false; // At the edge of the screen or beyond: cannot be stood on.
-    int delay = 0;       // Checks of the list left before an enemy comes back to this slot.
+    bool hidden = false;    // At the edge of the screen or beyond: cannot be stood on.
+    std::uint8_t flags = 0; // Of an enemy, as in its type's table.
+    int delay = 0;          // Checks of the list left before an enemy comes back to this slot.
     AnimationState animation{};
 
     friend bool operator==(const Object &, const Object &) = default;

@@ -18,7 +18,7 @@ add_executable(gd_tests
     unit/asset_location_test.cpp
     unit/importer_test.cpp
     unit/level_test.cpp
-    unit/player_test.cpp unit/objects_test.cpp
+    unit/player_test.cpp unit/damage_test.cpp unit/objects_test.cpp
     unit/play_test.cpp
     unit/world_test.cpp
     unit/room_viewer_test.cpp

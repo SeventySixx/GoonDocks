@@ -148,7 +148,7 @@ Bytes write_areas(const std::vector<Area> &areas) {
 }
 
 Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animation> &animations,
-                    const std::vector<std::uint8_t> &enemy_animations) {
+                    const AssetPack &pack) {
     Bytes out;
     put(out, static_cast<std::uint32_t>(sprites.size()), 2);
     for (const Sprite &sprite : sprites) {
@@ -169,8 +169,18 @@ Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animat
         put(out, static_cast<std::uint32_t>(animation.sprites.size()), 1);
         out.insert(out.end(), animation.sprites.begin(), animation.sprites.end());
     }
-    put(out, static_cast<std::uint32_t>(enemy_animations.size()), 1);
-    out.insert(out.end(), enemy_animations.begin(), enemy_animations.end());
+    put(out, static_cast<std::uint32_t>(pack.enemies.size()), 1);
+    for (const EnemyKind &kind : pack.enemies) {
+        put(out, kind.animation, 1);
+        put(out, kind.flags, 1);
+        put(out, kind.damage, 1);
+        put(out, kind.box.x, 1);
+        put(out, kind.box.y, 1);
+    }
+    for (const HitBox &box : {pack.player_box, pack.crouch_box}) {
+        put(out, box.x, 1);
+        put(out, box.y, 1);
+    }
     return out;
 }
 
@@ -222,7 +232,7 @@ Bytes write_interiors(const Interiors &interiors) {
 }
 
 bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Animation> &animations,
-                  std::vector<std::uint8_t> &enemy_animations) {
+                  AssetPack &pack) {
     const int sprite_count = reader.u16();
     for (int i = 0; i < sprite_count && reader.ok(); ++i) {
         Sprite sprite;
@@ -255,8 +265,19 @@ bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Anima
         animations.push_back(std::move(animation));
     }
     const int types = reader.u8();
-    const auto kinds = reader.bytes(static_cast<std::size_t>(types));
-    enemy_animations.assign(kinds.begin(), kinds.end());
+    for (int i = 0; i < types && reader.ok(); ++i) {
+        EnemyKind kind;
+        kind.animation = reader.u8();
+        kind.flags = reader.u8();
+        kind.damage = reader.u8();
+        kind.box.x = reader.u8();
+        kind.box.y = reader.u8();
+        pack.enemies.push_back(kind);
+    }
+    for (HitBox *box : {&pack.player_box, &pack.crouch_box}) {
+        box->x = reader.u8();
+        box->y = reader.u8();
+    }
     return reader.finished();
 }
 
@@ -531,7 +552,7 @@ std::vector<std::uint8_t> serialize(const AssetPack &pack) {
         {kPaletteTag, write_palettes(pack.palettes)},
         {kThemeTag, write_themes(pack.themes)},
         {kAreaTag, write_areas(pack.areas)},
-        {kSpriteTag, write_sprites(pack.sprites, pack.animations, pack.enemy_animations)},
+        {kSpriteTag, write_sprites(pack.sprites, pack.animations, pack)},
         {kRoomTag, write_interiors(pack.interiors)},
     }};
     Bytes out;
@@ -589,7 +610,7 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
         } else if (name == kAreaTag && !has_areas) {
             has_areas = read_areas(body, pack.areas);
         } else if (name == kSpriteTag && !has_sprites) {
-            has_sprites = read_sprites(body, pack.sprites, pack.animations, pack.enemy_animations);
+            has_sprites = read_sprites(body, pack.sprites, pack.animations, pack);
         } else if (name == kRoomTag && !has_interiors) {
             has_interiors = read_interiors(body, pack.interiors);
         }

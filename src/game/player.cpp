@@ -84,6 +84,7 @@ public:
           slippery_(player.medium == Medium::Ice), water_(player.medium == Medium::Water) {}
 
     AreaExit run(InputFrame held, InputFrame pressed) {
+        count_safety();
         update_support();
         move_horizontally();
         if (water_) {
@@ -111,6 +112,9 @@ public:
         case PlayerState::LeavingLadder:
         case PlayerState::EnteringLadder:
             finish_ladder_transition();
+            break;
+        case PlayerState::Hurt:
+            recover();
             break;
         default: // The states of water.
             break;
@@ -153,6 +157,23 @@ private:
     // Moves to the top of the tile row `offset` pixels below, dropping the fraction.
     void snap_to_row(int offset) { player_.y = ((row() + offset) & 0xF8) * kSubpixels; }
 
+    void count_safety() {
+        player_.blink = (player_.safety >> 2) & 3;
+        if (player_.safety > 0) {
+            --player_.safety;
+        }
+    }
+
+    // The knockback ends by itself; on ice it also slows down.
+    void recover() {
+        if (--player_.timer == 0) {
+            player_.state = PlayerState::Standing;
+        }
+        if (player_.medium != Medium::Dry) {
+            brake();
+        }
+    }
+
     // Lands on a platform or stays on one. True if that settles what holds the player up.
     bool stand_on_platform() {
         for (std::size_t i = kFirstPlatformSlot; i < kFirstPlatformSlot + kPlatformSlots; ++i) {
@@ -175,7 +196,10 @@ private:
             const int rows = platform.y - row();
             if (std::abs(across) >= kRideReach) {
                 // Running into its side stops the player, who goes on to the background.
-                if ((across >= 0) == player_.facing_left && std::abs(rows) < kSideRows) {
+                // The original counts a platform above as a row nearer than one below.
+                const int apart = rows >= 0 ? rows : -rows - 1;
+                if ((across >= 0) == player_.facing_left && apart < kSideRows &&
+                    player_.state != PlayerState::Hurt) {
                     player_.speed_x = 0;
                     return false;
                 }

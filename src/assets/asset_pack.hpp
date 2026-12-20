@@ -26,7 +26,7 @@
 //         u8 area, u16 x, u8 y, u8 room.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 8;
+inline constexpr std::uint32_t kFormatVersion = 9;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -116,6 +116,26 @@ struct EnemySpawn {
     std::uint8_t parameter = 0;
 
     friend bool operator==(const EnemySpawn &, const EnemySpawn &) = default;
+};
+
+// Half the width and height of what can be touched, in pixels.
+struct HitBox {
+    std::uint8_t x = 0;
+    std::uint8_t y = 0;
+
+    friend bool operator==(const HitBox &, const HitBox &) = default;
+};
+
+inline constexpr std::uint8_t kHarmful = 0x10; // Flag of an enemy that hurts on contact.
+
+// What a type of enemy starts with.
+struct EnemyKind {
+    std::uint8_t animation = 0;
+    std::uint8_t flags = 0;
+    std::uint8_t damage = 0; // Energy taken from the player.
+    HitBox box{};
+
+    friend bool operator==(const EnemyKind &, const EnemyKind &) = default;
 };
 
 // A horizontal strip of screens.
@@ -226,8 +246,9 @@ struct AssetPack {
     std::vector<Theme> themes;
     std::vector<Area> areas;
     std::vector<Sprite> sprites;
-    // The animation each enemy type starts with, by type.
-    std::vector<std::uint8_t> enemy_animations;
+    std::vector<EnemyKind> enemies; // By type.
+    HitBox player_box{};
+    HitBox crouch_box{};
     std::vector<Animation> animations;
     Interiors interiors;
 

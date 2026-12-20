@@ -258,9 +258,10 @@ void place_enemy(Object &object, const assets::AssetPack &pack, const assets::En
               .x = (column - (fraction != 0 ? 1 : 0)) * kSubpixels + fraction,
               .y = spawn.y,
               .delay = delay};
-    if (spawn.type < pack.enemy_animations.size()) {
-        start_animation(object.animation,
-                        static_cast<AnimationId>(pack.enemy_animations[spawn.type]));
+    if (spawn.type < pack.enemies.size()) {
+        const assets::EnemyKind &kind = pack.enemies[spawn.type];
+        object.flags = kind.flags;
+        start_animation(object.animation, static_cast<AnimationId>(kind.animation));
     }
 }
 

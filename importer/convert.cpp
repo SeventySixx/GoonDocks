@@ -24,6 +24,10 @@ constexpr std::uint16_t kEnemyLayerOffsets = 0x889B; // Into both tables.
 constexpr int kEnemyColumnWidth = 8;
 // Per type, a list of the animations of its states.
 constexpr std::uint16_t kEnemyAnimationTable = 0x872B;
+constexpr std::uint16_t kEnemyFlagTable = 0x86BB; // Two bytes a type: flags, hit points.
+constexpr std::uint16_t kEnemyDamageTable = 0xB54A;
+constexpr std::uint16_t kEnemyBoxTable = 0xB513;
+constexpr std::uint16_t kPlayerBoxTable = 0xB50B; // Crouching, then standing.
 constexpr int kPlatformColumnWidth = 16;
 constexpr std::uint16_t kRangeTable = 0xF564;
 constexpr std::uint16_t kThemeListTable = 0xF1DB;
@@ -284,26 +288,37 @@ std::uint16_t bank_word(const Prg &prg, int bank, std::size_t address, bool &ok)
     return static_cast<std::uint16_t>(low | bank_byte(prg, bank, address + 1, ok) << 8);
 }
 
-// The animation the first state of each enemy type shows.
-bool read_enemy_animations(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+// Half sizes packed in a byte: width in the high nibble.
+assets::HitBox hit_box(std::uint8_t packed) {
+    return {static_cast<std::uint8_t>(packed >> 4), static_cast<std::uint8_t>(packed & 0x0F)};
+}
+
+// What each enemy type starts with, and the player's two boxes.
+bool read_enemy_kinds(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
     const Prg prg(data);
     bool ok = true;
-    pack.enemy_animations.assign(1, 0); // Type 0 is nothing.
-    for (int type = 1; type <= assets::kLastEnemyType; ++type) {
-        const std::uint16_t list = bank_word(
-            prg, kEnemyBank, kEnemyAnimationTable + 2 * static_cast<std::size_t>(type), ok);
-        pack.enemy_animations.push_back(bank_byte(prg, kEnemyBank, list, ok));
+    const auto byte = [&](std::size_t address) { return bank_byte(prg, kEnemyBank, address, ok); };
+    pack.enemies.assign(1, {}); // Type 0 is nothing.
+    for (std::size_t type = 1; type <= assets::kLastEnemyType; ++type) {
+        // The animation is the first of the list of the type's states.
+        const std::uint16_t list = bank_word(prg, kEnemyBank, kEnemyAnimationTable + 2 * type, ok);
+        pack.enemies.push_back({.animation = byte(list),
+                                .flags = byte(kEnemyFlagTable + 2 * type),
+                                .damage = byte(kEnemyDamageTable + type),
+                                .box = hit_box(byte(kEnemyBoxTable + type))});
     }
+    pack.crouch_box = hit_box(byte(kPlayerBoxTable));
+    pack.player_box = hit_box(byte(kPlayerBoxTable + 1U));
     return ok;
 }
 
 bool convert_animations(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
     const Prg prg(data);
-    bool ok = read_enemy_animations(data, pack);
+    bool ok = read_enemy_kinds(data, pack);
     const std::uint16_t table = fixed_word(prg, kAnimationTablePointer, ok);
     std::vector<std::uint8_t> ids(kAnimations.begin(), kAnimations.end());
-    for (std::size_t type = 1; type < pack.enemy_animations.size(); ++type) {
-        const std::uint8_t id = pack.enemy_animations[type];
+    for (std::size_t type = 1; type < pack.enemies.size(); ++type) {
+        const std::uint8_t id = pack.enemies[type].animation;
         if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
             ids.push_back(id);
         }
