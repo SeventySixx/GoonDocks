@@ -92,8 +92,14 @@ constexpr int kBombType = 0x2B; // Type 16 lobs these,
 constexpr int kBombGravity = 0x20;
 constexpr int kBombLimit = 3;
 constexpr int kBombThrow = 0x300;
-constexpr int kDriftNear = 4;      // and keeps to a place that drifts, by steps,
-constexpr int kDriftStep = 3;      // away from a player this near.
+constexpr int kDriftNear = 4; // and keeps to a place that drifts, by steps,
+constexpr int kDriftStep = 3; // away from a player this near.
+constexpr int kSlowStep = 3;  // Type 17 slows down by this much a frame,
+constexpr int kSluggardWait = 0x10;
+constexpr int kTrapGravity = 0x28; // Type 23 drops at 2 rows a frame
+constexpr int kTrapLimit = 4;
+constexpr int kTrapSpeed = 0x200;
+constexpr int kTrapNear = 0x20;    // when the player is this near.
 constexpr int kHomeWait = 0x20;    // Types 15 and 30 stand this long,
 constexpr int kHomeWaitMin = 0x10; // at least this long after the first time,
 constexpr int kHomeRange = 6;      // and walk back to within this many steps of home.
@@ -1369,6 +1375,71 @@ void bomb(Object &enemy) {
     move_y(enemy);
 }
 
+// A5F9: a speed drops by a little each frame, towards nothing and beyond.
+void slow_down(Object &enemy) {
+    enemy.speed_x =
+        wrap16(enemy.speed_x >= 0 ? enemy.speed_x - kSlowStep : enemy.speed_x + kSlowStep);
+}
+
+// Type 17: walks and slows down, or falls.
+void sluggard(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        start_chaser_flags(enemy, world);
+        animate(enemy, world, 0);
+        enemy.aux = kSluggardWait;
+        next_state(enemy);
+        break;
+    case 1: {
+        const int before = enemy.state;
+        walk(enemy, world, false);
+        if (enemy.state == before) {
+            slow_down(enemy);
+        }
+        break;
+    }
+    case 2:
+        begin_fall(enemy);
+        break;
+    case 3:
+        fall(enemy, world);
+        break;
+    default:
+        // The carry that the original adds to the wait is not known: unverified.
+        enemy.state = 3;
+        enemy.aux = (world.clock.random & 0x0F) + 2;
+        break;
+    }
+}
+
+// Type 23: waits for the player to come near, then drops.
+void trap(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        start_chaser_flags(enemy, world);
+        animate(enemy, world, 0);
+        enemy.gravity = kTrapGravity;
+        enemy.fall_limit = kTrapLimit;
+        enemy.timer = 0;
+        enemy.speed_y = kTrapSpeed;
+        next_state(enemy);
+        break;
+    case 1:
+        if (!outside(enemy) && columns_from_player(enemy, world) < kTrapNear) {
+            next_state(enemy);
+        }
+        break;
+    case 2:
+        move_y(enemy);
+        break;
+    default:
+        enemy.speed_y = wrap16(enemy.speed_y + enemy.gravity);
+        move_x(enemy);
+        move_y(enemy);
+        break;
+    }
+}
+
 } // namespace
 
 bool has_behaviour(ObjectType type) {
@@ -1382,6 +1453,8 @@ bool has_behaviour(ObjectType type) {
     case 0x0F:
     case 0x13:
     case 0x10:
+    case 0x11:
+    case 0x17:
     case 0x14:
     case 0x15:
     case 0x16:
@@ -1403,9 +1476,9 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
         return std::nullopt; // A pack without that type.
     }
     // Most begin with a puff of smoke.
-    if (enemy.state < 2 && type != 0x10 && type != kBombType && type != 0x13 && type != 0x14 &&
-        type != 0x15 && type != 0x16 && type != 0x23 && type != 7 && type != 8 && type != 0x0F &&
-        type != 0x1E && type != kShotType) {
+    if (enemy.state < 2 && type != 0x10 && type != 0x11 && type != 0x17 && type != kBombType &&
+        type != 0x13 && type != 0x14 && type != 0x15 && type != 0x16 && type != 0x23 && type != 7 &&
+        type != 8 && type != 0x0F && type != 0x1E && type != kShotType) {
         appear(enemy, world);
         return std::nullopt;
     }
@@ -1434,6 +1507,12 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
         break;
     case 0x10:
         return lobber(enemy, world);
+    case 0x11:
+        sluggard(enemy, world);
+        break;
+    case 0x17:
+        trap(enemy, world);
+        break;
     case kBombType:
         bomb(enemy);
         break;
