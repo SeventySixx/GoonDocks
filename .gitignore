@@ -9,3 +9,6 @@ __pycache__/
 *.fds
 *.sav
 *.assets
+
+# Notes and working documents that are not for publication.
+/docs/private/
