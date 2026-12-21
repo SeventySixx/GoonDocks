@@ -18,6 +18,12 @@ Native C++20 / SDL3 reimplementation of The Goonies II (NES, USA). The user supp
 - Verify before calling something done; mark assumptions as unverified.
 - Ask before installing tools. Document every tool or trick you create (TESTING.md).
 - No features beyond what was asked.
+- Never leave `<WORKSPACE>` (read, write, run or install anything outside it):
+  ask the user first. An authorization covers only the operation asked about, unless the user
+  explicitly makes it permanent. Inside that folder, structure anything needed for the project
+  (scratch files in `GoonDocks\local\`). Copying folders or files into it from outside needs the
+  user's authorization for each operation. Standing exception, granted by the user:
+  `<CLAUDE_HOME>` (Claude Code's own memory and settings).
 
 ## Commands (Windows; `local` preset lives in the ignored CMakeUserPresets.json)
     cmake --preset local
