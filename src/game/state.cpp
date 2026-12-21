@@ -57,7 +57,9 @@ void enter_area(GameState &state, const assets::AssetPack &pack) {
     state.objects = load_objects(area, player.camera, state.clock);
     // Standing still, the player cannot leave the area.
     static_cast<void>(step_player(player, pack, area, state.objects, {}, {}));
-    step_objects(state.objects, pack, area, {player.camera, player.x, player.y}, state.clock);
+    step_objects(state.objects, pack, area,
+                 {player.camera, player.x, player.y, player.medium == Medium::Water}, state.clock,
+                 state.inventory, state.progress);
 }
 
 StepResult step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
@@ -89,8 +91,9 @@ StepResult step(GameState &state, const assets::AssetPack &pack, InputFrame inpu
         step_player(player, pack, pack.areas[state.area], state.objects, input, pressed);
     // The original updates the objects even on the frame the player leaves them behind.
     step_yoyo(player, state.objects, pack);
-    step_objects(state.objects, pack, pack.areas[state.area], {player.camera, player.x, player.y},
-                 state.clock);
+    step_objects(state.objects, pack, pack.areas[state.area],
+                 {player.camera, player.x, player.y, player.medium == Medium::Water}, state.clock,
+                 state.inventory, state.progress);
     if (const auto next = cross_area(pack, state.area, exit, player)) {
         state.area = *next;
         state.objects =

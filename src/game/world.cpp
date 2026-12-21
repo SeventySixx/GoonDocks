@@ -75,6 +75,7 @@ std::optional<std::size_t> cross_area(const assets::AssetPack &pack, std::size_t
             player.camera = column * kSubpixels;
             player.medium = medium_at(pack.areas[i], column);
             player.speed_x = 0;
+            player.safety = 0; // Cleared with the loading of an area.
             if (dive) {
                 return i;
             }

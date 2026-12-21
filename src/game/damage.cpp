@@ -1,6 +1,7 @@
 #include "game/damage.hpp"
 
 #include "core/screen.hpp"
+#include "game/enemies.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -19,9 +20,12 @@ constexpr std::uint8_t kYoyoReaches = 0x80; // Flag of an enemy the yo-yo can hi
 // These do not die when their hit points run out: it is for their behaviour to deal with.
 constexpr int kFirstSturdy = 0x25;
 constexpr int kLastSturdy = 0x27;
-// Types that do something else than hurt on contact.
-constexpr int kSpecial = 0x1A;
-constexpr int kPickup = 0x37;
+constexpr int kPrizeAmount = 3; // Keys or ammunition in a pick-up,
+constexpr int kHeartEnergy = 8;
+constexpr int kSpecialUses = 0x28;
+constexpr int kTheftReachX = 9; // A thief has to be this close, on top of touching.
+constexpr int kTheftReachY = 12;
+constexpr int kTheftFrames = 0x60;
 
 [[nodiscard]] bool touches(const Player &player, const Object &enemy, const assets::AssetPack &pack,
                            const assets::EnemyKind &kind) {
@@ -56,6 +60,52 @@ void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage) {
     player.state = PlayerState::Hurt;
 }
 
+void take(Object &pickup, Inventory &inventory) {
+    const auto add = [](int &stock, int amount, int most) {
+        stock = std::min(stock + amount, most);
+    };
+    switch (static_cast<Gift>(pickup.shot)) {
+    case Gift::Ammo2:
+        add(inventory.ammo_2, kPrizeAmount, inventory.max_ammo_2);
+        break;
+    case Gift::Ammo1:
+        add(inventory.ammo_1, kPrizeAmount, inventory.max_ammo_1);
+        break;
+    case Gift::Energy:
+        add(inventory.energy, kHeartEnergy, inventory.max_energy());
+        break;
+    case Gift::Keys:
+        add(inventory.keys, kPrizeAmount, inventory.max_keys);
+        break;
+    case Gift::Special:
+        inventory.special_uses = kSpecialUses;
+        inventory.has_special = true;
+        break;
+    }
+    pickup.type = ObjectType::Removed;
+}
+
+// A thief on the player takes what it is after, or gives up.
+void rob(const Player &player, Object &thief, Inventory &inventory, const assets::AssetPack &pack) {
+    if (thief.shot != 0 || thief.state >= 3 ||
+        std::abs(player.x / kSubpixels - (thief.x >> 8)) >= kTheftReachX ||
+        std::abs(player.y / kSubpixels - thief.y) >= kTheftReachY) {
+        return;
+    }
+    if (!inventory.guarded_item) {
+        send_off(thief, pack, player.x / kSubpixels);
+        thief.fall_limit = 0;
+        return;
+    }
+    inventory.guarded_item = false;
+    const auto &animations = pack.enemies[static_cast<std::size_t>(thief.type)].animations;
+    if (animations.size() > 1) {
+        start_animation(thief.animation, static_cast<AnimationId>(animations[1]));
+    }
+    thief.gravity = kTheftFrames;
+    thief.state = 4;
+}
+
 void strike(Object &enemy, const Yoyo &yoyo, const assets::AssetPack &pack,
             const assets::EnemyKind &kind) {
     const bool on_it = yoyo.flying() && (enemy.flags & kYoyoReaches) != 0 &&
@@ -71,6 +121,7 @@ void strike(Object &enemy, const Yoyo &yoyo, const assets::AssetPack &pack,
     if (enemy.hit_points > 0) {
         enemy.stun = kStunFrames;
     } else if (type < kFirstSturdy || type > kLastSturdy) {
+        enemy.fall_limit = type; // Which it was: not all leave a pick-up.
         enemy.type = ObjectType::Dying;
         enemy.state = 0;
         enemy.flags = 0;
@@ -88,13 +139,21 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
         const auto type = static_cast<std::size_t>(enemy.type);
         const int column = enemy.x >> 8;
         if ((slot & 3U) != (clock.frame & 3U) || type == 0 || type >= pack.enemies.size() ||
-            type == kSpecial || type == kPickup || column < 0 || column >= kScreenWidth) {
+            column < 0 || column >= kScreenWidth) {
             continue;
         }
         const assets::EnemyKind &kind = pack.enemies[type];
-        if ((enemy.flags & assets::kHarmful) != 0 && player.safety == 0 &&
+        // A pick-up is taken even by a player who cannot be hurt.
+        const bool special = enemy.type == ObjectType::Pickup;
+        if ((enemy.flags & assets::kHarmful) != 0 && (special || player.safety == 0) &&
             touches(player, enemy, pack, kind)) {
-            hurt(player, inventory, objects.yoyo, kind.damage);
+            if (special) {
+                take(enemy, inventory);
+            } else if (enemy.type == ObjectType::Thief) {
+                rob(player, enemy, inventory, pack);
+            } else {
+                hurt(player, inventory, objects.yoyo, kind.damage);
+            }
         } else {
             strike(enemy, objects.yoyo, pack, kind);
         }

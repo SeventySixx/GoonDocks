@@ -100,7 +100,7 @@ std::optional<std::uint8_t> PlaySession::room() const {
 
 void PlaySession::respawn() {
     state_.visit.reset();
-    state_.inventory = {};
+    state_.inventory = {}; // What happened so far stays, as after the original's deaths.
     state_.area = start_area_;
     state_.player = spawn_player(pack_, pack_.areas[start_area_], screen_);
     game::enter_area(state_, pack_);

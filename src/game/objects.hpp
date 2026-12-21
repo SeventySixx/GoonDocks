@@ -2,6 +2,7 @@
 
 #include "assets/asset_pack.hpp"
 #include "game/animation.hpp"
+#include "game/inventory.hpp"
 
 #include <array>
 #include <cstddef>
@@ -26,6 +27,9 @@ enum class ObjectType : std::uint8_t {
     Burster = 0x15, // An enemy with its own delay before coming back.
     Dying = 0x40,   // An enemy with no hit points left.
     Removed = 0x41, // Frees its slot on the next update.
+    Thief = 0x1A,   // Takes something from the player instead of hurting.
+    Tongue = 0x2D,  // Of an enemy of type 32.
+    Pickup = 0x37,  // What a dead enemy may leave.
 };
 
 // Positions and speeds are 8.8 fixed point pixels.
@@ -44,6 +48,7 @@ struct Object {
     int cooldown = 0;  // Frames during which it cannot be landed on.
     bool ridden = false;
     bool hidden = false;    // At the edge of the screen or beyond: cannot be stood on.
+    bool concealed = false; // Not drawn, though it is there.
     std::uint8_t flags = 0; // Of an enemy, as in its type's table.
     int hit_points = 0;
     int y_fraction = 0;  // Of the row, 0-255.
@@ -79,6 +84,7 @@ struct Yoyo {
 
 struct Objects {
     Yoyo yoyo{};
+    int drop_countdown = 3; // Deaths left before one leaves a pick-up.
     std::array<Object, kSlots> slots{};
     int first = 0;  // Records of the area's list around the camera: from `first`
     int last = 0;   // up to, not including, `last`.
@@ -110,8 +116,9 @@ struct Viewer {
     int camera = 0;
     int x = 0;
     int y = 0;
+    bool water = false;
 };
 void step_objects(Objects &objects, const assets::AssetPack &pack, const assets::Area &area,
-                  Viewer viewer, Clock clock = {});
+                  Viewer viewer, Clock clock, const Inventory &inventory, Progress &progress);
 
 } // namespace gd::game

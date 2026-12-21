@@ -26,6 +26,7 @@ struct GameState {
     Player player;
     Objects objects; // Of the area: loaded again with each one.
     Inventory inventory;
+    Progress progress;
     Clock clock;
     std::size_t area = 0; // Index in the pack.
     std::optional<Visit> visit;

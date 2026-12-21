@@ -113,8 +113,9 @@ public:
             }
             break;
         case PlayerState::Climbing:
-            // Leaving the area ends the frame: nothing else happens to the player.
+            // Leaving the area ends the frame: only the pose still changes.
             if (const AreaExit exit = climb(held); exit != AreaExit::None) {
+                advance_animation(player_.animation, pack_);
                 return exit;
             }
             break;

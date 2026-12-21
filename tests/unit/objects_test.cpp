@@ -15,6 +15,7 @@ namespace {
 struct Sky {
     assets::AssetPack pack;
     assets::Area area;
+    mutable Progress progress{};
 
     explicit Sky(assets::PlatformSpawn platform) {
         assets::Theme theme;
@@ -35,7 +36,8 @@ TEST_CASE("platforms appear and leave with the camera") {
     Objects objects = load_objects(sky.area, 0);
     CHECK(objects.slots[kSlot].type == ObjectType::None);
     for (int column = 1; column <= 0x200; ++column) {
-        step_objects(objects, sky.pack, sky.area, {.camera = column * kSubpixels}, {.frame = 1});
+        step_objects(objects, sky.pack, sky.area, {.camera = column * kSubpixels}, {.frame = 1}, {},
+                     sky.progress);
         const bool there = objects.slots[kSlot].type == ObjectType::Bobbing;
         // From its column entering on the right until it is well past the left side. It appears
         // a pixel short, as in the original, so it leaves a pixel early.
@@ -49,7 +51,7 @@ TEST_CASE("a bobbing platform swings around a point below where it starts") {
     int highest = 255;
     int lowest = 0;
     for (int i = 0; i < 600; ++i) {
-        step_objects(objects, sky.pack, sky.area, {}, {.frame = 1});
+        step_objects(objects, sky.pack, sky.area, {}, {.frame = 1}, {}, sky.progress);
         highest = std::min(highest, objects.slots[kSlot].y);
         lowest = std::max(lowest, objects.slots[kSlot].y);
     }
@@ -65,7 +67,7 @@ TEST_CASE("a timed platform goes, rests and comes back") {
     Objects objects = load_objects(sky.area, 0);
     const auto run = [&](int frames) {
         for (int i = 0; i < frames; ++i) {
-            step_objects(objects, sky.pack, sky.area, {}, {.frame = 1});
+            step_objects(objects, sky.pack, sky.area, {}, {.frame = 1}, {}, sky.progress);
         }
         return objects.slots[kSlot].x;
     };
@@ -83,7 +85,7 @@ TEST_CASE("an enemy of the screen appears after a while, away from the player") 
     const Object &slot = objects.slots[kFirstDwellerSlot + 2];
     const auto check = [&](int times, Viewer viewer) {
         for (int i = 0; i < times; ++i) {
-            step_objects(objects, sky.pack, sky.area, viewer, {.frame = 0x20});
+            step_objects(objects, sky.pack, sky.area, viewer, {.frame = 0x20}, {}, sky.progress);
         }
     };
     const Viewer away{.x = 0x10 * kSubpixels, .y = 100 * kSubpixels};
@@ -105,7 +107,8 @@ TEST_CASE("an enemy enters as the screen scrolls towards it") {
     const Object &slot = objects.slots[kFirstIntruderSlot + 1];
     int appeared = 0;
     for (int column = 1; column <= 0x100 && appeared == 0; ++column) {
-        step_objects(objects, sky.pack, sky.area, {.camera = column * kSubpixels}, {.frame = 1});
+        step_objects(objects, sky.pack, sky.area, {.camera = column * kSubpixels}, {.frame = 1}, {},
+                     sky.progress);
         appeared = slot.type == ObjectType::None ? 0 : column;
     }
     CHECK(appeared == 0x80); // Its column at the right edge of the screen.

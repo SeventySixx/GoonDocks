@@ -103,6 +103,30 @@ constexpr int kTrapNear = 0x20;    // when the player is this near.
 constexpr int kHomeWait = 0x20;    // Types 15 and 30 stand this long,
 constexpr int kHomeWaitMin = 0x10; // at least this long after the first time,
 constexpr int kHomeRange = 6;      // and walk back to within this many steps of home.
+constexpr int kLurkerType = 0x18;  // Lies unseen; only an explosion moves it.
+constexpr int kThiefType = 0x1A;
+constexpr int kThiefFrames = 0xC0; // Type 26 follows the player this long, in fours,
+constexpr int kThiefPull = 0x10;   // gaining this much speed a frame
+constexpr int kThiefTop = 0x100;   // up to this,
+constexpr int kThiefFlees = 0x40;
+constexpr int kThiefGravity = 0x28; // and leaves.
+constexpr int kLickerType = 0x20;
+constexpr int kTongueType = 0x2D;
+constexpr int kTongueFrames = 0x60; // Type 32 keeps its tongue out below this
+constexpr int kTongueShows = 0x40;
+constexpr int kTongueRise = 6;
+constexpr int kTongueReach = 0x1C;
+constexpr int kPickupType = 0x37;
+constexpr int kPickupFrames = 0x60; // In fours of frames: how long a pick-up lies.
+constexpr int kPickupGravity = 0x28;
+constexpr int kPickupLimit = 3;
+constexpr int kRareAnimation = 0x47;
+constexpr int kAmmo1Animation = 0x19;
+constexpr int kAmmo2Animation = 0x35;
+constexpr int kHeartAnimation = 0x32;
+constexpr int kKeyAnimation = 0x37;
+constexpr int kRarePeriod = 30;
+constexpr int kHeartPeriod = 6;
 
 // What a cell is, in the original's numbers.
 enum Cell : int { kEmpty, kLadder, kSolid, kAlternate };
@@ -1425,7 +1449,9 @@ void trap(Object &enemy, const Surroundings &world) {
         next_state(enemy);
         break;
     case 1:
+        enemy.concealed = true;
         if (!outside(enemy) && columns_from_player(enemy, world) < kTrapNear) {
+            enemy.concealed = false;
             next_state(enemy);
         }
         break;
@@ -1440,7 +1466,293 @@ void trap(Object &enemy, const Surroundings &world) {
     }
 }
 
+// A9F4 and AC53: type 24 lies unseen. An explosion would make copies of it; there are no weapons
+// that explode yet.
+void lurker(Object &enemy, const Surroundings &world) {
+    if (enemy.state == 0) {
+        start_chaser_flags(enemy, world);
+        animate(enemy, world, 0);
+        enemy.gravity = kTrapGravity;
+        enemy.fall_limit = kTrapLimit;
+        enemy.timer = 0;
+        enemy.speed_y = kTrapSpeed;
+        next_state(enemy);
+    } else {
+        enemy.flags = 0;
+        enemy.concealed = true;
+    }
+}
+
+// A speed pulled one way, held at the top one.
+[[nodiscard]] int pull(int speed, bool forwards) {
+    speed = wrap16(speed + (forwards ? kThiefPull : -kThiefPull));
+    if (forwards) {
+        return (speed >> 8) == 1 ? kThiefTop : speed;
+    }
+    return (speed >> 8) == -2 ? -kThiefTop : speed;
+}
+
+// ADC5: it drifts after the player until it tires of it.
+void thief_follow(Object &enemy, const Surroundings &world) {
+    face_player(enemy, world);
+    if (enemy.shot != 0) {
+        --enemy.shot;
+    }
+    if ((world.clock.frame & 3) == 0 && count_down(enemy.aux)) {
+        send_off(enemy, world.pack, player_column(world));
+        enemy.fall_limit = 0; // It gives up: it goes upwards.
+        return;
+    }
+    enemy.speed_y = pull(enemy.speed_y, world.player_y >= enemy.y);
+    enemy.speed_x =
+        pull(enemy.speed_x, outside(enemy) ? byte_column(enemy) >= 0x80
+                                           : player_column(world) >= byte_column(enemy));
+    move_y(enemy);
+    move_x(enemy);
+}
+
+// Type 26. Touching the player is dealt with in game/damage.
+void thief(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        animate(enemy, world, 0);
+        enemy.aux = kThiefFrames;
+        enemy.speed_y = 0;
+        enemy.phase = 0;
+        enemy.shot = 0;
+        go_towards_player(enemy, world);
+        start_chaser_flags(enemy, world);
+        next_state(enemy);
+        break;
+    case 1:
+        thief_follow(enemy, world);
+        break;
+    case 2:
+        next_state(enemy);
+        break;
+    case 3:
+    case 4: // With what it took, for a while.
+        if (enemy.animation.delay != 0) {
+            --enemy.animation.delay;
+        }
+        enemy.gravity = (enemy.gravity - 1) & 0xFF;
+        if (enemy.gravity == 0) {
+            send_off(enemy, world.pack, player_column(world));
+        }
+        break;
+    default:
+        if (outside(enemy)) {
+            enemy.type = ObjectType::Removed;
+            break;
+        }
+        enemy.shot = kThiefFlees;
+        enemy.speed_y =
+            wrap16(enemy.speed_y + (enemy.fall_limit != 0 ? enemy.gravity : -kThiefGravity));
+        move_x(enemy);
+        move_y(enemy);
+        break;
+    }
+}
+
+// AFBA: the tongue waits, unseen, where its owner is.
+std::optional<Made> make_tongue(Object &parent, const Surroundings &world) {
+    for (std::size_t slot = kSlots; slot-- > kFirstDwellerSlot;) {
+        if (world.slots[slot].type != ObjectType::None) {
+            continue;
+        }
+        parent.state = 7;
+        parent.shot = kTongueFrames;
+        parent.phase = static_cast<int>(slot);
+        Object tongue = world.slots[slot];
+        tongue.type = static_cast<ObjectType>(kTongueType);
+        tongue.phase = static_cast<int>(world.slot);
+        tongue.hit_points = world.pack.enemies[kTongueType].hit_points;
+        tongue.flags = 0;
+        tongue.hidden = false;
+        tongue.concealed = true;
+        tongue.x = parent.x;
+        tongue.y = parent.y;
+        go(tongue, world, parent.direction == 0);
+        return Made{tongue, slot};
+    }
+    return std::nullopt;
+}
+
+// B002: the tongue comes out ahead of its owner and stays with it.
+std::optional<Made> stick_out(Object &enemy, const Surroundings &world) {
+    const auto slot = static_cast<std::size_t>(enemy.phase) % kSlots;
+    Object tongue = world.slots[slot];
+    enemy.shot = (enemy.shot - 1) & 0xFF;
+    if (enemy.shot == 0) {
+        tongue.type = ObjectType::Removed;
+        enemy.state = 3;
+        animate(enemy, world, 0);
+        return Made{tongue, slot};
+    }
+    if (enemy.shot > kTongueShows) {
+        return std::nullopt;
+    }
+    if (enemy.shot == kTongueShows) {
+        animate(enemy, world, 1);
+        tongue.direction = enemy.direction;
+        start_chaser_flags(tongue, world);
+        animate(tongue, world, 0);
+    }
+    tongue.concealed = false;
+    tongue.hidden = enemy.hidden;
+    tongue.y = (enemy.y - kTongueRise) & 0xFF;
+    const int column = column_of(enemy) + (enemy.direction != 0 ? -kTongueReach : kTongueReach);
+    tongue.x = column * 256 + (tongue.x & 0xFF);
+    return Made{tongue, slot};
+}
+
+// Type 32: a walker that now and then, facing the player, puts out its tongue.
+std::optional<Made> licker(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 2:
+        animate(enemy, world, 0);
+        enemy.aux = world.clock.frame & 0x7F;
+        go_towards_player(enemy, world);
+        next_state(enemy);
+        break;
+    case 3:
+        if (!outside(enemy) &&
+            enemy.direction == (player_column(world) < byte_column(enemy) ? 1 : 0) &&
+            (world.clock.random & 0x7F) == 0) {
+            return make_tongue(enemy, world);
+        }
+        walk(enemy, world, false);
+        break;
+    case 4:
+        begin_fall(enemy);
+        break;
+    case 5:
+        fall(enemy, world);
+        break;
+    case 7:
+        return stick_out(enemy, world);
+    default:
+        wait_to_stand(enemy);
+        break;
+    }
+    return std::nullopt;
+}
+
+// B076: a tongue flickers, and goes when its owner does.
+void tongue(Object &enemy, const Surroundings &world) {
+    enemy.blink = (world.clock.frame >> 1) & 1;
+    const Object &owner = world.slots[static_cast<std::size_t>(enemy.phase) % kSlots];
+    if (static_cast<int>(owner.type) != kLickerType) {
+        enemy.type = ObjectType::Removed;
+    }
+}
+
+struct Prize {
+    Gift gift;
+    int animation;
+};
+
+// A8B6: what a new pick-up holds. A kind the player has no room for gives a heart.
+[[nodiscard]] std::optional<Prize> choose_prize(const Surroundings &world) {
+    Progress &progress = world.progress;
+    const Inventory &inventory = world.inventory;
+    const Prize heart{Gift::Energy, kHeartAnimation};
+    if (--progress.prize_countdown < 0) {
+        if (world.water) {
+            ++progress.prize_countdown;
+            return std::nullopt;
+        }
+        progress.prize_countdown = kRarePeriod;
+        return Prize{Gift::Special, kRareAnimation};
+    }
+    if (++progress.prize_cycle < kHeartPeriod) {
+        switch ((world.clock.random >> 2) & 3) {
+        case 0:
+            if (inventory.max_ammo_1 != 0) {
+                return Prize{Gift::Ammo1, kAmmo1Animation};
+            }
+            break;
+        case 1:
+            if (inventory.max_ammo_2 != 0) {
+                return world.water ? std::nullopt
+                                   : std::optional(Prize{Gift::Ammo2, kAmmo2Animation});
+            }
+            break;
+        case 3:
+            if (inventory.max_keys != 0) {
+                return Prize{Gift::Keys, kKeyAnimation};
+            }
+            break;
+        default:
+            break;
+        }
+    }
+    progress.prize_cycle = 0;
+    return heart;
+}
+
+// Type 55: a pick-up falls to the ground, lies there a while and goes. Taking it is dealt with in
+// game/damage.
+void pickup(Object &object, const Surroundings &world) {
+    switch (object.state) {
+    case 0: {
+        start_chaser_flags(object, world);
+        const auto prize = choose_prize(world);
+        if (!prize) {
+            object.type = ObjectType::Removed;
+            break;
+        }
+        object.shot = static_cast<int>(prize->gift);
+        start_animation(object.animation, static_cast<AnimationId>(prize->animation));
+        object.speed_x = 0;
+        object.speed_y = 0;
+        object.direction = 0;
+        object.fall_limit = kPickupLimit;
+        object.timer = 0;
+        object.gravity = kPickupGravity;
+        object.phase = kPickupFrames;
+        next_state(object);
+        break;
+    }
+    case 1:
+        if (!world.water && look_ahead(object, world).no_ground_ahead) {
+            object.speed_y = 0;
+            next_state(object);
+            break;
+        }
+        ++object.animation.delay; // It stands still.
+        if ((world.clock.frame & 3) == 0 && count_down(object.phase)) {
+            object.type = ObjectType::Removed;
+        }
+        break;
+    default:
+        fall(object, world);
+        if (object.state != 2) {
+            object.state = 1;
+        }
+        break;
+    }
+}
+
 } // namespace
+
+// AF46: it falls or, if it gave up, goes upwards.
+void send_off(Object &thief, const assets::AssetPack &pack, int player_column) {
+    const assets::EnemyKind &kind = pack.enemies[kThiefType];
+    thief.shot = kThiefFlees;
+    if (!kind.animations.empty()) {
+        start_animation(thief.animation, static_cast<AnimationId>(kind.animations.front()));
+    }
+    thief.flags = 0;
+    thief.speed_y = 0;
+    thief.gravity = kThiefGravity;
+    thief.fall_limit = kThiefGravity;
+    const bool rightwards =
+        outside(thief) ? byte_column(thief) >= 0x80 : (player_column & 0xFF) >= byte_column(thief);
+    thief.direction = rightwards ? 0 : 1;
+    thief.speed_x = rightwards ? kind.speed : wrap16(-kind.speed);
+    thief.state = 5;
+}
 
 bool has_behaviour(ObjectType type) {
     switch (static_cast<int>(type)) {
@@ -1464,6 +1776,11 @@ bool has_behaviour(ObjectType type) {
     case 0x21:
     case 0x22:
     case kShotType:
+    case kLurkerType:
+    case kThiefType:
+    case kLickerType:
+    case kTongueType:
+    case kPickupType:
         return true;
     default:
         return false;
@@ -1478,7 +1795,8 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
     // Most begin with a puff of smoke.
     if (enemy.state < 2 && type != 0x10 && type != 0x11 && type != 0x17 && type != kBombType &&
         type != 0x13 && type != 0x14 && type != 0x15 && type != 0x16 && type != 0x23 && type != 7 &&
-        type != 8 && type != 0x0F && type != 0x1E && type != kShotType) {
+        type != 8 && type != 0x0F && type != 0x1E && type != kShotType && type != kLurkerType &&
+        type != kThiefType && type != kTongueType && type != kPickupType) {
         appear(enemy, world);
         return std::nullopt;
     }
@@ -1532,6 +1850,20 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
         break;
     case kShotType:
         shot_flight(enemy, world);
+        break;
+    case kLurkerType:
+        lurker(enemy, world);
+        break;
+    case kThiefType:
+        thief(enemy, world);
+        break;
+    case kLickerType:
+        return licker(enemy, world);
+    case kTongueType:
+        tongue(enemy, world);
+        break;
+    case kPickupType:
+        pickup(enemy, world);
         break;
     default:
         break;

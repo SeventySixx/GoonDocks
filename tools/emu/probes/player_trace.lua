@@ -16,8 +16,9 @@ do
             out:write(",e" .. slot .. name)
         end
     end
-    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh,noenemies\n")
+    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh,noenemies,keys,ammo1,ammo2,maxkeys,max1,max2,levels,items,uses,drop,prize,cycle\n")
     local count = 0
+    local given = false
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
 
     if TRACE_SEED then
@@ -100,10 +101,22 @@ do
         out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d", r(0x60), r(0x61), r(0x63) * 256 + r(0x62),
                                 r(0x02), r(0x0F), r(0x516), r(0x523), r(0x324), r(0x52F)))
         -- The player's earlier state and the first weapon slot.
-        out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", r(0x3A2), r(0x3C7), r(0x3EB),
+        out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", r(0x3A2), r(0x3C7), r(0x3EB),
                                 r(0x35B), r(0x337), r(0x40F), r(0x3FD), r(0x313), r(0x445), logic_random,
                                 r(0x4E), r(0x4F), r(0x31), r(0x32), r(0x2F), r(0x30),
                                 TRACE_NO_ENEMIES and 1 or 0))
+        -- What the player carries and the counters of drops and pick-ups.
+        for a = 0x500, 0x507 do
+            if a ~= 0x503 then out:write("," .. r(a)) end
+        end
+        out:write(string.format(",%d,%d,%d,%d,%d\n", r(0x50B), r(0x50E), r(0x51D), r(0x524), r(0x525)))
+        -- A run can be given room for ammunition and keys, and what thieves are after: without
+        -- items it would have none. Once, when it has arrived.
+        if TRACE_ITEMS and not given and count > 1640 then
+            for a = 0x504, 0x506 do emu.write(a, 9, emu.memType.nesDebug) end
+            emu.write(0x50B, r(0x50B) | 4, emu.memType.nesDebug)
+            given = true
+        end
         -- Enemies are not implemented yet: a run can do without them.
         if TRACE_NO_ENEMIES then
             for i = 8, 11 do emu.write(0x3C6 + i, 0, emu.memType.nesDebug) end

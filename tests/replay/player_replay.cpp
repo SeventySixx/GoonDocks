@@ -230,6 +230,28 @@ void load_enemies(Objects &objects, const Row &row) {
     }
 }
 
+// What the player carries, as the original has it.
+gd::game::Inventory inventory_of(const Row &row) {
+    const auto at = [&](const char *name) { return static_cast<int>(row.at(name)); };
+    return {.energy = at("health"),
+            .energy_levels = at("levels"),
+            .keys = at("keys"),
+            .max_keys = at("maxkeys"),
+            .ammo_1 = at("ammo1"),
+            .max_ammo_1 = at("max1"),
+            .ammo_2 = at("ammo2"),
+            .max_ammo_2 = at("max2"),
+            .special_uses = at("uses"),
+            .has_special = (at("items") & 2) != 0,
+            .guarded_item = (at("items") & 4) != 0};
+}
+
+gd::game::Progress progress_of(const Row &row) {
+    // The countdown of pick-ups goes below zero for a moment only.
+    return {.prize_countdown = static_cast<int>(row.at("prize")),
+            .prize_cycle = static_cast<int>(row.at("cycle"))};
+}
+
 struct Appearances {
     std::size_t seen = 0;
     std::size_t wrong = 0;
@@ -246,7 +268,9 @@ void compare_behaviour(const Object &before, const Object &ours, const Row &row,
     constexpr long kDeadState = 0xFF;
     if (row.at("state") == kDeadState || !gd::game::has_behaviour(before.type) || before.stun > 0 ||
         static_cast<long>(ours.type) != (at("type") & 0x7F) || (at("type") & 0x80) != 0 ||
-        before.hit_points != at("hp") || (at("flags") & 0x80) != 0) {
+        (before.hit_points != at("hp") &&
+         !(before.type == ObjectType::Pickup && before.state == 0)) ||
+        (at("flags") & 0x80) != 0) {
         return;
     }
     const long column = object_column(at("x"), at("flags"));
@@ -279,14 +303,51 @@ void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Ar
     Objects objects;
     objects.camera = static_cast<int>(previous.at("camera")) / gd::game::kSubpixels;
     load_enemies(objects, previous);
+    objects.drop_countdown = static_cast<int>(previous.at("drop"));
     const Objects before = objects;
+    const gd::game::Inventory inventory = inventory_of(previous);
+    gd::game::Progress progress = progress_of(previous);
     gd::game::step_objects(objects, pack, area,
                            {static_cast<int>(row.at("camera")), static_cast<int>(row.at("x")),
-                            static_cast<int>(row.at("y"))},
-                           clock_of(row));
+                            static_cast<int>(row.at("y")), row.at("slip") == kWater},
+                           clock_of(row), inventory, progress);
+    // A thief also changes on contact: resolve it for thieves alone.
+    Objects thieves = objects;
+    for (Object &object : thieves.slots) {
+        if (object.type != ObjectType::Thief) {
+            object.type = ObjectType::None;
+        }
+    }
+    Player toucher{.x = static_cast<int>(row.at("x")), .y = static_cast<int>(row.at("y"))};
+    toucher.state = state_of(row.at("state"), row.at("slip")).value_or(PlayerState::Standing);
+    toucher.previous = state_of(row.at("previous"), row.at("slip")).value_or(PlayerState::Standing);
+    toucher.safety = static_cast<int>(previous.at("safety"));
+    gd::game::Inventory carried = inventory;
+    gd::game::resolve_contacts(toucher, carried, thieves, pack, clock_of(row));
+    // The counters of drops and pick-ups.
+    if (row.at("state") != 0xFF &&
+        (objects.drop_countdown != row.at("drop") || progress != progress_of(row))) {
+        if (++result.behaviour_wrong <= 5) {
+            std::fprintf(stderr,
+                         "%s: counters differ at frame %ld: ours %d %d %d, original %ld %ld %ld\n",
+                         path, row.at("frame"), objects.drop_countdown, progress.prize_countdown,
+                         progress.prize_cycle, row.at("drop"), row.at("prize"), row.at("cycle"));
+        }
+    }
     for (std::size_t i = gd::game::kFirstDwellerSlot; i < gd::game::kSlots; ++i) {
+        if (before.slots[i].type == ObjectType::Dying) {
+            const long is = row.at("e" + std::to_string(i) + "type") & 0x7F;
+            if (static_cast<long>(objects.slots[i].type) != is && ++result.behaviour_wrong <= 5) {
+                std::fprintf(stderr, "%s: a body differs at frame %ld: ours %d, original %ld\n",
+                             path, row.at("frame"), static_cast<int>(objects.slots[i].type), is);
+            }
+        }
         if (before.slots[i].type != ObjectType::None) {
-            compare_behaviour(before.slots[i], objects.slots[i], row, i, path, result);
+            const Object &ours = before.slots[i].type == ObjectType::Thief &&
+                                         objects.slots[i].type == ObjectType::Thief
+                                     ? thieves.slots[i]
+                                     : objects.slots[i];
+            compare_behaviour(before.slots[i], ours, row, i, path, result);
             continue;
         }
         const long theirs = row.at("e" + std::to_string(i) + "type") & 0x7F;
@@ -359,13 +420,16 @@ std::string compare_enemies(const Objects &objects, const Row &row) {
         const auto at = [&](const char *name) { return row.at("e" + std::to_string(i) + name); };
         const long type = at("type") & 0x7F;
         const bool dying = ours.type == ObjectType::Dying;
-        // A death may have left a pick-up instead, which is not implemented.
-        if (static_cast<long>(ours.type) != type && !(dying && type == 0)) {
+        // A death may have left a pick-up instead: compared with the frames of enemies.
+        const bool body = dying && (type == 0 || type == static_cast<long>(ObjectType::Pickup));
+        // A pick-up taken on this frame frees its slot on the next.
+        const bool taken = ours.type == ObjectType::Removed;
+        if (static_cast<long>(ours.type) != type && !body && !(taken && type == 0x41)) {
             return "slot " + std::to_string(i) + ": ours type " +
                    std::to_string(static_cast<int>(ours.type)) + ", original " +
                    std::to_string(type);
         }
-        if (!dying && ours.hit_points != at("hp")) {
+        if (!dying && !taken && ours.hit_points != at("hp")) {
             return "slot " + std::to_string(i) + ": ours hit points " +
                    std::to_string(ours.hit_points) + ", original " + std::to_string(at("hp"));
         }
@@ -511,8 +575,9 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             const gd::game::AreaExit exit =
                 gd::game::step_player(*player, pack, *area, objects, input_of(row.at("held")),
                                       input_of(row.at("pressed")));
+            gd::game::Progress progress = progress_of(previous);
             gd::game::step_objects(objects, pack, *area, {player->camera, player->x, player->y},
-                                   clock_of(row));
+                                   clock_of(row), inventory, progress);
             const auto next = gd::game::cross_area(
                 pack, static_cast<std::size_t>(area - pack.areas.data()), exit, *player);
             if (next) {
@@ -526,8 +591,10 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         }
         const bool same_run =
             player && comparable(row) && row.at("placed") == 0 &&
-            // Healing and the falling hazards are not implemented.
-            row.at("health") <= previous.at("health") &&
+            // Nor a frame in which the probe hands the player something.
+            row.at("max1") == previous.at("max1") &&
+            // The falling hazards are not implemented, nor healing other than by pick-ups.
+            row.at("health") <= previous.at("health") + 8 &&
             (previous.at("hazard") == 0 || row.at("health") == previous.at("health")) &&
             row.at("layer") == area->layer && row.at("area") == area->index;
         if (!same_run) {
@@ -554,7 +621,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                     if (const auto was = state_of(row.at("previous"), row.at("slip"))) {
                         player->previous = *was;
                     }
-                    inventory.energy = static_cast<int>(row.at("health"));
+                    inventory = inventory_of(row);
                     player->safety = static_cast<int>(row.at("safety"));
                     if (placed) {
                         player->state = *state_of(row.at("state"), row.at("slip"));
@@ -566,8 +633,10 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         static_cast<void>(gd::game::step_player(
             *player, pack, *area, objects, input_of(row.at("held")), input_of(row.at("pressed"))));
         gd::game::step_yoyo(*player, objects, pack);
-        gd::game::step_objects(objects, pack, *area, {player->camera, player->x, player->y},
-                               clock_of(row));
+        gd::game::Progress progress = progress_of(previous);
+        gd::game::step_objects(objects, pack, *area,
+                               {player->camera, player->x, player->y, row.at("slip") == kWater},
+                               clock_of(row), inventory, progress);
         // The enemies do not act yet: take them as the original has them after this frame, but
         // with the hit points and marks they had before it.
         load_enemies(objects, row);
@@ -577,11 +646,23 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             Object &enemy = objects.slots[slot];
             const long was = previous.at(name + "type") & 0x7F;
             const long is = row.at(name + "type") & 0x7F;
-            if (was != is && is != static_cast<long>(ObjectType::Dying)) {
+            // A pick-up that goes while it has time left was taken: the contact is still to come.
+            const bool taken = was == static_cast<long>(ObjectType::Pickup) && is == 0x41 &&
+                               row.at(name + "phase") != 0;
+            if (taken) {
+                enemy.type = ObjectType::Pickup;
+                enemy.flags = static_cast<std::uint8_t>(previous.at(name + "kind"));
+            }
+            // A thief that has just taken something is as before until the contact.
+            if (was == static_cast<long>(ObjectType::Thief) && (previous.at("items") & 4) != 0 &&
+                (row.at("items") & 4) == 0) {
+                enemy.state = static_cast<std::uint8_t>(previous.at(name + "state"));
+            }
+            if (!taken && was != is && is != static_cast<long>(ObjectType::Dying)) {
                 enemy.type = ObjectType::None; // It came or went on this frame.
                 continue;
             }
-            if (was != is) {
+            if (!taken && was != is) {
                 enemy.type = static_cast<ObjectType>(was);
                 enemy.flags = static_cast<std::uint8_t>(previous.at(name + "kind"));
             }
@@ -591,11 +672,24 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             enemy.struck = (previous.at(name + "struck") & 1) != 0;
         }
         const Objects loaded = objects;
+        const int energy = inventory.energy;
+        inventory = inventory_of(previous);
+        inventory.energy = energy;
         gd::game::resolve_contacts(*player, inventory, objects, pack, clock_of(row));
         for (std::size_t slot = gd::game::kFirstDwellerSlot; slot < gd::game::kSlots; ++slot) {
             struck += objects.slots[slot].hit_points < loaded.slots[slot].hit_points ? 1 : 0;
         }
         strikes += struck;
+        gd::game::Inventory theirs = inventory_of(row);
+        theirs.energy = inventory.energy; // Compared below.
+        theirs.energy_levels = inventory.energy_levels;
+        if (inventory != theirs) {
+            std::fprintf(stderr,
+                         "%s: inventory differs at frame %ld: ours %d %d %d, original %d %d %d\n",
+                         path, row.at("frame"), inventory.keys, inventory.ammo_1, inventory.ammo_2,
+                         theirs.keys, theirs.ammo_1, theirs.ammo_2);
+            return {};
+        }
         if (std::string difference =
                 compare_yoyo(objects.yoyo, row) + compare_enemies(objects, row);
             !difference.empty()) {

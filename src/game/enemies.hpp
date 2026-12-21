@@ -1,6 +1,7 @@
 #pragma once
 
 #include "assets/asset_pack.hpp"
+#include "game/inventory.hpp"
 #include "game/objects.hpp"
 
 #include <cstddef>
@@ -28,7 +29,16 @@ struct Surroundings {
     int player_x; // Column and row of the player on screen.
     int player_y;
     Clock clock;
+    const Inventory &inventory;
+    Progress &progress;
+    bool water; // The player moves in it.
 };
+
+// What a pick-up holds, in the original's numbers; it keeps it where a shooter keeps its own.
+enum class Gift : std::uint8_t { Ammo1, Ammo2, Energy, Keys, Special };
+
+// A thief of type 26 makes off, towards the player's side.
+void send_off(Object &thief, const assets::AssetPack &pack, int player_column);
 
 // Types whose behaviour is done. The others stand where they appear.
 [[nodiscard]] bool has_behaviour(ObjectType type);

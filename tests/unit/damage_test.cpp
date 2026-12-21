@@ -81,3 +81,33 @@ TEST_CASE("the yo-yo takes a hit point each time it comes back onto an enemy") {
     contact.touch();
     CHECK(enemy.type == ObjectType::Dying);
 }
+
+TEST_CASE("a pick-up is taken even by a safe player, up to what there is room for") {
+    Contact contact;
+    contact.pack.enemies.resize(static_cast<std::size_t>(ObjectType::Pickup) + 1);
+    contact.pack.enemies.back() = {.animations = {}, .flags = assets::kHarmful, .box = {8, 8}};
+    Object &pickup = contact.objects.slots[kSlot];
+    pickup.type = ObjectType::Pickup;
+    pickup.shot = 3; // Keys.
+    contact.player.safety = 10;
+    contact.inventory.max_keys = 2;
+    contact.touch();
+    CHECK(contact.inventory.keys == 2);
+    CHECK(pickup.type == ObjectType::Removed);
+}
+
+TEST_CASE("a thief takes what it is after, and gives up on a player without it") {
+    for (const bool guarded : {true, false}) {
+        Contact contact;
+        contact.pack.enemies.resize(static_cast<std::size_t>(ObjectType::Thief) + 1);
+        contact.pack.enemies.back() = {.animations = {}, .flags = assets::kHarmful, .box = {8, 8}};
+        Object &thief = contact.objects.slots[kSlot];
+        thief.type = ObjectType::Thief;
+        thief.state = 1;
+        contact.inventory.guarded_item = guarded;
+        contact.touch();
+        CHECK(thief.state == (guarded ? 4 : 5));
+        CHECK_FALSE(contact.inventory.guarded_item);
+        CHECK(contact.inventory.energy == kStartEnergy);
+    }
+}

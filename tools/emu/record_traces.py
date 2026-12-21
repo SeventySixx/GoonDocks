@@ -116,6 +116,11 @@ RIDES = [
 
 FIGHTS = 4  # Runs from each place with attacks.
 
+# Fights with room for ammunition and keys, and something for a thief to take, where the enemies of
+# types 26 and 32 are.
+ITEMS = [(2, 4, 20, 0x80), (2, 4, 60, 0x80), (2, 4, 130, 0x80), (2, 7, 116, 0x50),
+         (2, 9, 68, 0x70), (2, 9, 83, 0x31), (2, 10, 62, 0x70), (2, 10, 116, 0x40)]
+
 
 def mend(path):
     """Once in a few tens of thousands of frames the probe's row is cut short and the next one
@@ -134,17 +139,18 @@ def mend(path):
     path.write_text("\n".join(kept) + "\n")
 
 
-def record_ride(rom, number, place, enemies=False, attack=False):
+def record_ride(rom, number, place, enemies=False, attack=False, items=False):
     """A run from a platform's place; with enemies, for the way they appear, and attacking."""
-    kind = "fight" if attack else "walk" if enemies else "ride"
+    kind = "items" if items else "fight" if attack else "walk" if enemies else "ride"
     out = TRACES / "{}{}".format(kind, number)
     out.mkdir(parents=True, exist_ok=True)
     (out / "settings.lua").write_text(
         WARP.format(*place) + "TRACE_NO_ENEMIES = {}\nTRACE_FIRST = 1500\n"
         "TRACE_SEED = {}\nTRACE_SEED_FROM = 1640\n".format(
             "false" if enemies else "true",
-            (300 if attack else 200 if enemies else 100) + number)
-        + ("TRACE_ATTACK = true\n" if attack else ""))
+            (400 if items else 300 if attack else 200 if enemies else 100) + number)
+        + ("TRACE_ATTACK = true\n" if attack else "")
+        + ("TRACE_ITEMS = true\n" if items else ""))
     command = [sys.executable, str(EMU / "run_mesen.py"), rom,
                "--frames", "8000" if attack else "5000" if enemies else "3000",
                "--out", str(out)]
@@ -197,6 +203,8 @@ def main():
         # Fights need luck to land a hit: several runs from each place.
         results += pool.map(lambda item: record_ride(args.rom, *item, True, True),
                             enumerate(RIDES * FIGHTS, 1))
+        results += pool.map(lambda item: record_ride(args.rom, *item, True, True, True),
+                            enumerate(ITEMS * FIGHTS, 1))
     sys.exit(0 if all(results) else 1)
 
 

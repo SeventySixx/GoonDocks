@@ -103,9 +103,12 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   Fight runs (`TRACE_ATTACK`) press B often, four from each of those places. The replay then also
   checks the yo-yo's slot and the hit points of enemies, and skips the frames the original lags
   (its frame counter stands still). Without a fight, the yo-yo never gets used.
+  Items runs (`TRACE_ITEMS`) are fights near types 26 and 32 in which the probe gives the player
+  room for keys and ammunition, and what a thief takes: without items there is none. The replay
+  compares what is carried and the counters of drops and prizes.
 - The replay of all traces takes about 40 seconds.
-- Last run (2026-12-20): 237833 frames compared, no difference; 481 enemy appearances, 257 hits on
-  the player and 71 on enemies, all equal.
+- Last run (2026-12-21): 329433 frames compared, no difference; 944 enemy appearances, 387 hits on
+  the player and 128 on enemies, all equal.
 
 ## First-person rooms and links between areas
 - `python tools/analysis/compare_interiors.py ROM build/local/tests/gd_render_interior.exe

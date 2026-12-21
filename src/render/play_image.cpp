@@ -63,7 +63,8 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
     const int camera = player.camera / game::kSubpixels;
     draw_background(pack, area, camera, image);
     for (const game::Object &object : objects.slots) {
-        if (object.type != game::ObjectType::None && object.type != game::ObjectType::Removed) {
+        if (object.type != game::ObjectType::None && object.type != game::ObjectType::Removed &&
+            !object.concealed) {
             draw_thing(pack, area, camera, object.animation.sprite, object.x >> 8, object.y, false,
                        image, object.blink);
         }

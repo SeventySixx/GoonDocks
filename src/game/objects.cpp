@@ -42,11 +42,7 @@ constexpr int kRetryDelay = 2;
 constexpr int kScrollStep = 0x18;
 constexpr int kListColumn = 8; // Enemy lists place things in steps of this width.
 constexpr int kDeathFrames = 0x20;
-
-struct Point {
-    int x;
-    int y;
-};
+constexpr int kLastDroppingType = 0x26; // Later types leave nothing.
 
 [[nodiscard]] int column_of(const Object &object) {
     return object.x >> 8;
@@ -157,6 +153,7 @@ void free_slot(Object &object, int delay) {
     object.ridden = false;
     object.y = kBottomRow + 8;
     object.delay = delay;
+    object.animation.sprite = 0;
 }
 
 // Follows the camera, which moved `shift` pixels to the left, and drops what went too far.
@@ -174,10 +171,32 @@ void scroll(Object &object, int shift) {
     }
 }
 
+// A dead enemy leaves: every few deaths, a pick-up stays in its place.
+void leave_body(Object &object, int &drop_countdown, Clock clock) {
+    if (object.fall_limit <= kLastDroppingType) {
+        drop_countdown = (drop_countdown - 1) & 0xFF;
+        if (drop_countdown == 0) {
+            drop_countdown = std::min(((clock.random >> 1) & 3) + 2, 3);
+            object.type = ObjectType::Pickup;
+            object.state = 0;
+            object.flags = 0;
+            return;
+        }
+    }
+    object.type = ObjectType::Removed;
+}
+
+// What behaviours go by besides the objects.
+struct Holdings {
+    const Inventory &inventory;
+    Progress &progress;
+    int &drop_countdown;
+};
+
 // Updates one slot; an enemy may make another object, which is returned.
 std::optional<Made> update(Object &object, std::size_t slot, const assets::AssetPack &pack,
                            const assets::Area &area, int camera, int shift, Clock clock,
-                           Point player, std::span<const Object> everyone) {
+                           Viewer player, std::span<const Object> everyone, Holdings holdings) {
     std::optional<Made> made;
     if (object.cooldown > 0) {
         --object.cooldown;
@@ -203,7 +222,7 @@ std::optional<Made> update(Object &object, std::size_t slot, const assets::Asset
             object.timer = kDeathFrames;
             object.state = 1;
         } else if (--object.timer == 0) {
-            object.type = ObjectType::Removed;
+            leave_body(object, holdings.drop_countdown, clock);
         }
         advance_animation(object.animation, pack);
         break;
@@ -214,8 +233,9 @@ std::optional<Made> update(Object &object, std::size_t slot, const assets::Asset
             object.blink = --object.stun == 0 ? 0 : ((object.stun + 1) >> 2) & 3;
             object.y_fraction = object.stun == 0 ? 0 : object.y_fraction;
         } else if (has_behaviour(object.type)) {
-            made = step_enemy(object, {slot, everyone, pack, area, camera / kSubpixels, player.x,
-                                       player.y, clock});
+            made = step_enemy(object,
+                              {slot, everyone, pack, area, camera / kSubpixels, player.x, player.y,
+                               clock, holdings.inventory, holdings.progress, player.water});
         }
         break;
     }
@@ -225,7 +245,10 @@ std::optional<Made> update(Object &object, std::size_t slot, const assets::Asset
         free_slot(object, 4 + (clock.random & 7));
         return made;
     }
-    advance_animation(object.animation, pack);
+    // A tongue has no picture until it comes out.
+    if (!(object.concealed && object.type == ObjectType::Tongue)) {
+        advance_animation(object.animation, pack);
+    }
     return made;
 }
 
@@ -295,6 +318,7 @@ void place_enemy(Object &object, const assets::AssetPack &pack, const assets::En
     if (spawn.type < pack.enemies.size()) {
         const assets::EnemyKind &kind = pack.enemies[spawn.type];
         if (has_behaviour(object.type)) {
+            object.concealed = spawn.type == 0x18;
             // Nothing is set until its own first update.
             object.hit_points = hit_points;
             start_animation(object.animation, static_cast<AnimationId>(kind.animations.front()));
@@ -465,7 +489,7 @@ Objects load_objects(const assets::Area &area, int camera, Clock clock, const Ob
 }
 
 void step_objects(Objects &objects, const assets::AssetPack &pack, const assets::Area &area,
-                  Viewer viewer, Clock clock) {
+                  Viewer viewer, Clock clock, const Inventory &inventory, Progress &progress) {
     const int camera = viewer.camera;
     const int column = camera / kSubpixels;
     follow_camera(objects, area, camera);
@@ -479,7 +503,8 @@ void step_objects(Objects &objects, const assets::AssetPack &pack, const assets:
     for (std::size_t slot = 0; slot < objects.slots.size(); ++slot) {
         if (const auto made =
                 update(objects.slots[slot], slot, pack, area, camera, shift, clock,
-                       {viewer.x / kSubpixels, viewer.y / kSubpixels}, objects.slots)) {
+                       {camera, viewer.x / kSubpixels, viewer.y / kSubpixels, viewer.water},
+                       objects.slots, {inventory, progress, objects.drop_countdown})) {
             place_made(objects, *made);
         }
     }
