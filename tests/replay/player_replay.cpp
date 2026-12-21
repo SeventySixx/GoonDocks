@@ -453,6 +453,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
     }
     const std::vector<Row> &rows = trace->rows;
     std::optional<Player> player;
+    gd::game::Inventory inventory;
     Objects objects;
     std::size_t rides = 0;
     std::size_t hits = 0;
@@ -553,7 +554,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                     if (const auto was = state_of(row.at("previous"), row.at("slip"))) {
                         player->previous = *was;
                     }
-                    player->energy = static_cast<int>(row.at("health"));
+                    inventory.energy = static_cast<int>(row.at("health"));
                     player->safety = static_cast<int>(row.at("safety"));
                     if (placed) {
                         player->state = *state_of(row.at("state"), row.at("slip"));
@@ -590,7 +591,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             enemy.struck = (previous.at(name + "struck") & 1) != 0;
         }
         const Objects loaded = objects;
-        gd::game::resolve_contacts(*player, objects, pack, clock_of(row));
+        gd::game::resolve_contacts(*player, inventory, objects, pack, clock_of(row));
         for (std::size_t slot = gd::game::kFirstDwellerSlot; slot < gd::game::kSlots; ++slot) {
             struck += objects.slots[slot].hit_points < loaded.slots[slot].hit_points ? 1 : 0;
         }
@@ -602,17 +603,17 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                          difference.c_str());
             return {};
         }
-        if (player->energy != row.at("health") || player->safety != row.at("safety") ||
+        if (inventory.energy != row.at("health") || player->safety != row.at("safety") ||
             (player->safety > 0 && player->blink != row.at("blink"))) {
             std::fprintf(stderr,
                          "%s: hurt differs at frame %ld: ours energy %d safety %d blink %d, "
                          "original %ld %ld %ld\n",
-                         path, row.at("frame"), player->energy, player->safety, player->blink,
+                         path, row.at("frame"), inventory.energy, player->safety, player->blink,
                          row.at("health"), row.at("safety"), row.at("blink"));
             return {};
         }
         hits += player->safety == 60 ? 1 : 0;
-        if (player->energy == 0) {
+        if (inventory.energy == 0) {
             player.reset(); // Dying is not implemented.
             ++compared;
             continue;

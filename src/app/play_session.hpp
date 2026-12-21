@@ -2,8 +2,7 @@
 
 #include "assets/asset_pack.hpp"
 #include "core/input_frame.hpp"
-#include "game/objects.hpp"
-#include "game/player.hpp"
+#include "game/state.hpp"
 #include "render/room_image.hpp"
 
 #include <cstddef>
@@ -24,33 +23,18 @@ public:
     [[nodiscard]] bool select(int layer, int area, int screen);
     void step(InputFrame input);
 
-    [[nodiscard]] const game::Player &player() const { return player_; }
+    [[nodiscard]] const game::Player &player() const { return state_.player; }
     // The number of the first-person room the player is in, if any.
     [[nodiscard]] std::optional<std::uint8_t> room() const;
     [[nodiscard]] IndexedImage image() const;
 
 private:
-    struct Visit {
-        std::uint8_t room = 0;
-        std::uint8_t character = 0; // Of the view being looked at.
-        bool choosing_way = false;
-        int frames = 0; // Spent in the room.
-    };
-
     void respawn();
-    void settle();
-    void step_visit(InputFrame pressed);
 
     const assets::AssetPack &pack_;
     std::size_t start_area_ = 0;
-    std::size_t area_ = 0;
     std::size_t screen_ = 0;
-    game::Player player_;
-    game::Objects objects_;
-    game::Clock clock_;
-    InputFrame previous_;
-    bool up_used_ = false;
-    std::optional<Visit> visit_;
+    game::GameState state_;
 };
 
 // Where to put a player entering a screen: standing near its middle, low rather than high. Not

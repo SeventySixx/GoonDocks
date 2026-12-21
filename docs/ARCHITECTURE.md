@@ -8,7 +8,7 @@
     config     launch options (later: settings file)
     audio      (M7) consumes sound events
     save       (M8) save files
-    game       level queries, collision, player movement, area links, objects in slots
+    game       state and step: level queries, collision, movement, area links, objects, damage
     assets     internal resource format: serialization and validation
     core       screen constants, InputFrame, fixed timestep, viewport (later: fixed-point, RNG)
     platform   RAII wrappers for SDL
@@ -16,7 +16,7 @@
 
 `render` draws a room as NES colour indices (`room_image`, no SDL, testable) and presents it
 through the RGB table in `nes_palette.hpp`; `play_image` adds scrolling and the player's sprite.
-`app/play_session` runs one area with the player in it; `app/room_viewer` browses the rooms
+`app/play_session` runs a `game::GameState` from a chosen screen and draws it; `app/room_viewer` browses the rooms
 (`--view`).
 
 `app` may use every module. `render`, `audio`, `input`, `config`, `save` may use `game` (read-only),
@@ -29,8 +29,9 @@ rendering happens once per loop iteration and never changes game state. With `--
 runs exactly one step per iteration, independent of wall-clock time, and never reads the input
 devices.
 
-## Game boundary (planned)
-`step(InputFrame)` in; read-only state and a list of events (sounds, ...) out. Entities are explicit
+## Game boundary
+`game::step(state, pack, InputFrame)` advances a `GameState` (decision 19); the rest of the program
+only reads it. Planned: a list of events (sounds, ...) out. Entities are explicit
 types in simple containers, no general ECS. Integer / fixed-point maths and an owned RNG.
 
 ## Resources

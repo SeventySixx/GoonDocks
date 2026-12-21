@@ -33,14 +33,14 @@ constexpr int kPickup = 0x37;
            std::abs(enemy.y - centre) < box.y + kind.box.y;
 }
 
-void hurt(Player &player, Yoyo &yoyo, int damage) {
+void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage) {
     player.safety = kSafeFrames;
-    player.energy = std::max(player.energy - damage, 0);
+    inventory.energy = std::max(inventory.energy - damage, 0);
     const PlayerState stance = player.stance();
     // Only a player on the ground is knocked back.
     const bool grounded = stance == PlayerState::Standing || stance == PlayerState::Walking ||
                           stance == PlayerState::Crouching;
-    if (player.energy == 0 || !grounded || player.medium == Medium::Water) {
+    if (inventory.energy == 0 || !grounded || player.medium == Medium::Water) {
         return;
     }
     // The original empties the weapon's slot whether or not it is in use.
@@ -81,8 +81,8 @@ void strike(Object &enemy, const Yoyo &yoyo, const assets::AssetPack &pack,
 
 } // namespace
 
-void resolve_contacts(Player &player, Objects &objects, const assets::AssetPack &pack,
-                      Clock clock) {
+void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
+                      const assets::AssetPack &pack, Clock clock) {
     for (std::size_t slot = kFirstDwellerSlot; slot < objects.slots.size(); ++slot) {
         Object &enemy = objects.slots[slot];
         const auto type = static_cast<std::size_t>(enemy.type);
@@ -94,7 +94,7 @@ void resolve_contacts(Player &player, Objects &objects, const assets::AssetPack 
         const assets::EnemyKind &kind = pack.enemies[type];
         if ((enemy.flags & assets::kHarmful) != 0 && player.safety == 0 &&
             touches(player, enemy, pack, kind)) {
-            hurt(player, objects.yoyo, kind.damage);
+            hurt(player, inventory, objects.yoyo, kind.damage);
         } else {
             strike(enemy, objects.yoyo, pack, kind);
         }

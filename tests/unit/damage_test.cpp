@@ -12,6 +12,7 @@ constexpr std::size_t kSlot = kFirstDwellerSlot; // Checked when the frame divid
 struct Contact {
     assets::AssetPack pack;
     Objects objects;
+    Inventory inventory;
     Player player{.x = 0x80 * kSubpixels, .y = 100 * kSubpixels};
 
     Contact() {
@@ -26,7 +27,7 @@ struct Contact {
     }
 
     void touch(std::uint8_t frame = 0) {
-        resolve_contacts(player, objects, pack, {.frame = frame});
+        resolve_contacts(player, inventory, objects, pack, {.frame = frame});
     }
 };
 
@@ -35,20 +36,20 @@ struct Contact {
 TEST_CASE("an enemy takes energy and knocks a walking player back") {
     Contact contact;
     contact.touch(1);
-    CHECK(contact.player.energy == kStartEnergy);
+    CHECK(contact.inventory.energy == kStartEnergy);
     contact.touch();
-    CHECK(contact.player.energy == kStartEnergy - 4);
+    CHECK(contact.inventory.energy == kStartEnergy - 4);
     CHECK(contact.player.state == PlayerState::Hurt);
     CHECK(contact.player.speed_x == -0x180);
     contact.touch();
-    CHECK(contact.player.energy == kStartEnergy - 4); // Safe for a while.
+    CHECK(contact.inventory.energy == kStartEnergy - 4); // Safe for a while.
 }
 
 TEST_CASE("a player in the air is hurt but not knocked back") {
     Contact contact;
     contact.player.state = PlayerState::Jumping;
     contact.touch();
-    CHECK(contact.player.energy == kStartEnergy - 4);
+    CHECK(contact.inventory.energy == kStartEnergy - 4);
     CHECK(contact.player.state == PlayerState::Jumping);
 }
 
@@ -59,7 +60,7 @@ TEST_CASE("an enemy out of reach or harmless does nothing") {
     contact.objects.slots[kSlot].x = 0x80 * kSubpixels;
     contact.objects.slots[kSlot].flags = 0;
     contact.touch();
-    CHECK(contact.player.energy == kStartEnergy);
+    CHECK(contact.inventory.energy == kStartEnergy);
 }
 
 TEST_CASE("the yo-yo takes a hit point each time it comes back onto an enemy") {

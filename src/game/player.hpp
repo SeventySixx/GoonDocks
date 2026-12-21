@@ -12,7 +12,6 @@
 namespace gd::game {
 
 inline constexpr int kSubpixels = 256;
-inline constexpr int kStartEnergy = 0x20;
 
 enum class PlayerState : std::uint8_t {
     // The order matters: states from Climbing on do not need ground under the player.
@@ -44,13 +43,12 @@ enum class AreaExit : std::uint8_t { None, Above, Below };
 struct Player {
     // The camera is part of the simulation: where it stops at the ends of an area changes the
     // player's sub-pixel position.
-    int camera = 0;  // World column of the left edge of the screen.
-    int x = 0;       // Column on screen.
-    int y = 0;       // Row on screen.
-    int speed_x = 0; // Positive to the right. Applied on the frame after it is chosen.
-    int speed_y = 0; // Positive upwards.
-    int timer = 0;   // Frames left of a ladder step, a stage of a dive or a knockback.
-    int energy = kStartEnergy;
+    int camera = 0;       // World column of the left edge of the screen.
+    int x = 0;            // Column on screen.
+    int y = 0;            // Row on screen.
+    int speed_x = 0;      // Positive to the right. Applied on the frame after it is chosen.
+    int speed_y = 0;      // Positive upwards.
+    int timer = 0;        // Frames left of a ladder step, a stage of a dive or a knockback.
     int safety = 0;       // Frames during which nothing can hurt again.
     int blink = 0;        // Changes the colours of the sprite while safe.
     int stroke_delay = 0; // Frames between swimming poses, 8.8: each stroke lasts longer.

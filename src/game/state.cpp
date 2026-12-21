@@ -1,0 +1,110 @@
+#include "game/state.hpp"
+
+#include "game/damage.hpp"
+#include "game/world.hpp"
+#include "game/yoyo.hpp"
+
+#include <algorithm>
+#include <array>
+#include <utility>
+
+namespace gd::game {
+namespace {
+
+constexpr int kOutOfScreenRow = 0xE0;
+
+void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame pressed) {
+    Visit &visit = *state.visit;
+    ++visit.frames;
+    // Once chosen, GO cannot be given up: a way has to be taken.
+    visit.choosing_way = visit.choosing_way || pressed.held(Button::A);
+    const assets::RoomView *view = find_view(pack, visit.character);
+    if (!visit.choosing_way || view == nullptr) {
+        return;
+    }
+    constexpr std::array<std::pair<Button, assets::Direction>, assets::kDirections> kWays{{
+        {Button::Right, assets::Direction::Right},
+        {Button::Left, assets::Direction::Left},
+        {Button::Down, assets::Direction::Down},
+        {Button::Up, assets::Direction::Up},
+    }};
+    for (const assets::Exit &exit : view->exits) {
+        const bool chosen = std::any_of(kWays.begin(), kWays.end(), [&](const auto &way) {
+            return way.second == exit.direction && pressed.held(way.first);
+        });
+        if (!chosen) {
+            continue;
+        }
+        if (exit.inner) {
+            visit.character = exit.target;
+            visit.choosing_way = false;
+        } else if (const auto arrival = leave_room(pack, exit)) {
+            state.area = arrival->area;
+            state.player = arrival->player;
+            state.visit.reset();
+            state.up_used = true;
+            enter_area(state, pack);
+        }
+        return;
+    }
+}
+
+} // namespace
+
+void enter_area(GameState &state, const assets::AssetPack &pack) {
+    const assets::Area &area = pack.areas[state.area];
+    Player &player = state.player;
+    state.objects = load_objects(area, player.camera, state.clock);
+    // Standing still, the player cannot leave the area.
+    static_cast<void>(step_player(player, pack, area, state.objects, {}, {}));
+    step_objects(state.objects, pack, area, {player.camera, player.x, player.y}, state.clock);
+}
+
+StepResult step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
+    const InputFrame pressed = input.without(state.previous);
+    state.previous = input;
+    ++state.clock.frame;
+    state.clock.random = static_cast<std::uint8_t>(state.clock.random + state.clock.frame + 1);
+    if (state.visit) {
+        step_visit(state, pack, pressed);
+        return StepResult::Playing;
+    }
+    Player &player = state.player;
+    // Up held, and nothing else, opens a door: standing there, or swimming past it. Up used to
+    // leave a room must be released first.
+    state.up_used = state.up_used && input.held(Button::Up);
+    const bool swimming =
+        player.state == PlayerState::Swimming || player.state == PlayerState::Sinking;
+    const bool in_reach = swimming || player.state == PlayerState::Standing;
+    const bool only_up = input.held(Button::Up) && !input.held(Button::Left) &&
+                         !input.held(Button::Right) && !input.held(Button::A) &&
+                         !input.held(Button::B);
+    if (in_reach && only_up && !state.up_used) {
+        if (const auto room = find_door(pack, state.area, player)) {
+            state.visit = Visit{*room, pack.interiors.rooms[*room].character, false};
+            return StepResult::Playing;
+        }
+    }
+    const AreaExit exit =
+        step_player(player, pack, pack.areas[state.area], state.objects, input, pressed);
+    // The original updates the objects even on the frame the player leaves them behind.
+    step_yoyo(player, state.objects, pack);
+    step_objects(state.objects, pack, pack.areas[state.area], {player.camera, player.x, player.y},
+                 state.clock);
+    if (const auto next = cross_area(pack, state.area, exit, player)) {
+        state.area = *next;
+        state.objects =
+            load_objects(pack.areas[state.area], player.camera, state.clock, state.objects);
+    } else {
+        resolve_contacts(player, state.inventory, state.objects, pack, state.clock);
+        if (state.inventory.energy == 0) {
+            return StepResult::Lost;
+        }
+    }
+    // A dive goes past the edges of the screen.
+    const bool diving = player.state >= PlayerState::Diving;
+    return !diving && player.y / kSubpixels >= kOutOfScreenRow ? StepResult::Lost
+                                                               : StepResult::Playing;
+}
+
+} // namespace gd::game

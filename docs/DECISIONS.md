@@ -42,3 +42,9 @@
 18. **Objects in fixed slots, as in the original (approved):** 16 slots updated in order, one C++
     behaviour per type. Same limits and order as the original, so that replay stays exact; free
     entities with a class per type were the alternative (2026-12-20).
+19. **One `game::GameState`, grouped by lifetime (approved):** `Player` (movement and passing
+    states), `Objects` (of the area), `Inventory` (outlasts areas and rooms), clock, area, room
+    visit. `game::step` advances it, so doors, rooms, area changes and damage are in `game`; `app`
+    keeps only development aids (chosen screen, Start, starting again instead of dying). Counters for
+    drops and prizes join it with their behaviour. Adding only an inventory, leaving the step in
+    `app`, was the smaller alternative (2026-12-21).
