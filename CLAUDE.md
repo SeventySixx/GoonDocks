@@ -24,6 +24,9 @@ Native C++20 / SDL3 reimplementation of The Goonies II (NES, USA). The user supp
   (scratch files in `GoonDocks\local\`). Copying folders or files into it from outside needs the
   user's authorization for each operation. Standing exception, granted by the user:
   `<CLAUDE_HOME>` (Claude Code's own memory and settings).
+  Permanent authorization (2026-12-21): to run, not modify or install, the tools already installed
+  outside it: `<TOOLS_DIR>` (llvm-mingw, SDL3), Python, WSL (`<WSL_DISTRO>`) and Mesen, and to read
+  where they are.
 
 ## Commands (Windows; `local` preset lives in the ignored CMakeUserPresets.json)
     cmake --preset local
