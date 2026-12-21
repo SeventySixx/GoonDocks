@@ -21,7 +21,15 @@ constexpr int kJumpFallLimit = 3;
 constexpr int kLandedFrames = 0x20;
 constexpr int kFloorStep = 3; // How far ahead of itself an enemy looks for ground.
 constexpr int kCharger = 4;
-constexpr int kBounceType = 0x0C;        // The only type that bounces off a ceiling.
+constexpr int kBounceType = 0x0C;    // The only type that bounces off a ceiling.
+constexpr int kHopperGravity = 0x28; // Type 12 hops: up this fast,
+constexpr int kHopperJump = -0x300;
+constexpr int kHopperLimit = 1;
+constexpr int kHopperAirBase = 0x1C; // in the air this long, plus its slot,
+constexpr int kHopperDrag = 2;       // slowing down sideways by this much a frame,
+constexpr int kHopperLow = 0x50;     // hops again if lower than this row,
+constexpr int kHopperFar = 0x38;     // or if the player is not further below than this.
+constexpr int kHopperPick = 0x1F;
 constexpr int kWalkerFallGravity = 0x28; // Type 4 falls,
 constexpr int kWalkerFallLimit = 3;
 constexpr int kChargeFrames = 0x16;   // and charges at a player in view.
@@ -2224,6 +2232,73 @@ std::optional<Made> gunman(Object &enemy, const Surroundings &world) {
     return std::nullopt;
 }
 
+// 9BEF: sideways speed goes towards zero.
+void hopper_drag(Object &enemy) {
+    enemy.speed_x += enemy.speed_x >= 0 ? -kHopperDrag : kHopperDrag;
+}
+
+// 91AB and 9C18: a fall that lands with an upward speed does not count as landing.
+void hopper_fall(Object &enemy, const Surroundings &world) {
+    const int before = enemy.state;
+    fall(enemy, world);
+    if (enemy.state != before && enemy.speed_y < 0) {
+        enemy.speed_y = wrap16(-enemy.speed_y);
+        --enemy.state;
+    }
+}
+
+// 9BBD: down on the ground it hops again; high up it waits.
+void hopper_decide(Object &enemy) {
+    enemy.state = enemy.y < kHopperLow ? 3 : 1;
+}
+
+// Type 12.
+void hopper(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        start_chaser_flags(enemy, world);
+        animate(enemy, world, 0);
+        go_towards_player(enemy, world);
+        next_state(enemy);
+        break;
+    case 1:
+        go_towards_player(enemy, world);
+        enemy.gravity = kHopperGravity;
+        enemy.aux = 0;
+        enemy.timer = 0;
+        enemy.fall_limit = kHopperLimit;
+        enemy.speed_y = kHopperJump;
+        enemy.shot = kHopperAirBase + static_cast<int>(world.slot);
+        next_state(enemy);
+        break;
+    case 2:
+        hopper_drag(enemy);
+        hopper_fall(enemy, world);
+        if (!count_down(enemy.shot)) {
+            break;
+        }
+        if ((world.clock.random & 2) != 0) {
+            enemy.state = 3;
+        } else if (world.player_y >= enemy.y && world.player_y - enemy.y >= kHopperFar) {
+            enemy.state = 3;
+        } else {
+            hopper_decide(enemy);
+        }
+        break;
+    case 3:
+        hopper_drag(enemy);
+        hopper_fall(enemy, world);
+        if ((world.clock.frame & kHopperPick) == static_cast<int>(world.slot) &&
+            ((world.clock.random & 2) == 0 || (world.clock.frame & 0x40) == 0)) {
+            hopper_decide(enemy);
+        }
+        break;
+    default:
+        hopper_decide(enemy);
+        break;
+    }
+}
+
 bool has_behaviour(ObjectType type) {
     switch (static_cast<int>(type)) {
     case 1:
@@ -2232,6 +2307,7 @@ bool has_behaviour(ObjectType type) {
     case 6:
     case 7:
     case 8:
+    case 0x0C:
     case 0x0F:
     case 0x13:
     case 0x10:
@@ -2271,9 +2347,9 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
     // Most begin with a puff of smoke.
     if (enemy.state < 2 && type != 0x10 && type != 0x11 && type != 0x17 && type != kBombType &&
         type != 0x13 && type != 0x14 && type != 0x15 && type != 0x16 && type != 0x23 && type != 7 &&
-        type != 8 && type != 0x0F && type != 0x1E && type != kShotType && type != kLurkerType &&
-        type != kThiefType && type != kTongueType && type != kPickupType && type != kGunmanType &&
-        type != kBulletType && type != kClimberType && type != kBomberType &&
+        type != 8 && type != 0x0C && type != 0x0F && type != 0x1E && type != kShotType &&
+        type != kLurkerType && type != kThiefType && type != kTongueType && type != kPickupType &&
+        type != kGunmanType && type != kBulletType && type != kClimberType && type != kBomberType &&
         type != kBouncerType && type != kSplitterType) {
         appear(enemy, world);
         return std::nullopt;
@@ -2318,6 +2394,9 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
         return dripper(enemy, world);
     case 7:
         ghost(enemy, world);
+        break;
+    case 0x0C:
+        hopper(enemy, world);
         break;
     case 8:
         swooper(enemy, world);

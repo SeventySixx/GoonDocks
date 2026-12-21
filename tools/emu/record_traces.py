@@ -115,6 +115,10 @@ RIDES = [
 # Near the walkers that shoot (type 39), where they come in while the player moves.
 GUNMEN = [(0, 2, 18, 0x70), (0, 2, 50, 0x60), (0, 2, 62, 0x60), (0, 2, 96, 0x50),
           (0, 2, 108, 0x70), (0, 2, 118, 0xB0)]
+# Near the hoppers (type 12).
+HOPPERS = [(0, 7, 62, 0x70), (0, 7, 76, 0xA0), (0, 8, 40, 0x90), (0, 8, 100, 0x90),
+           (0, 8, 116, 0xA0), (1, 7, 22, 0x80), (1, 7, 84, 0x70), (1, 8, 30, 0xB0),
+           (1, 8, 88, 0xC0)]
 # And near the two others of their family (types 37 and 38).
 RUFFIANS = [(0, 0, 30, 0x80), (2, 0, 98, 0x50), (2, 4, 16, 0x90), (2, 4, 78, 0x90),
             (2, 4, 92, 0x90), (3, 2, 66, 0xC0)]
@@ -230,8 +234,20 @@ def record(rom, name, seed, area=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("rom")
+    parser.add_argument("--water", action="store_true",
+                        help="only the runs by the hoppers, in water areas, into local/scratch/water "
+                        "(the player diverges there: not part of the standard traces)")
     parser.add_argument("--jobs", type=int, default=8, help="emulators run at once")
     args = parser.parse_args()
+    if args.water:
+        global TRACES
+        TRACES = ROOT / "local" / "scratch" / "water"
+        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+            results = list(pool.map(lambda item: record_ride(args.rom, *item, True, True),
+                                    enumerate(HOPPERS * FIGHTS, 301)))
+            results += pool.map(lambda item: record_ride(args.rom, *item, True),
+                                enumerate(HOPPERS * FIGHTS, 301))
+        sys.exit(0 if all(results) else 1)
     runs = [("r{}".format(seed), seed, None) for seed in range(1, 9)]
     runs += [("a{}-{}".format(*area), 21 + i, area) for i, area in enumerate(AREAS)]
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:

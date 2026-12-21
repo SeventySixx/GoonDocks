@@ -115,6 +115,9 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   recording (`local/scratch/r37b.py`, traces in `local/scratch/t37/`, not registered with ctest).
   In those, "enemy differs" lines are expected, and so are differences on a frame the original was
   late with (two rows with the same clock: the second has the value).
+  The hoppers (type 12) live in water areas, where the player still diverges: their runs are made
+  by `record_traces.py --water` into `local/scratch/water/` and replayed by hand, comparing only
+  what is before the player's divergence (3413 frames of type 12 in all states).
   Death runs take the player's last energy twice during random play; from every frame a life is
   lost on (in any trace) the replay compares the fall and the place of the return.
 - Status bar: compared on 2026-12-21 with an emulator screenshot of a filled inventory, no
