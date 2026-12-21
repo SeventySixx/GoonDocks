@@ -164,6 +164,41 @@ def record_ride(rom, number, place, enemies=False, attack=False, items=False):
     return ok
 
 
+# Takes the player's last energy now and then, so that he loses lives where the random play has
+# taken him.
+DEATH = """do
+    local frame = 0
+    emu.addEventCallback(function()
+        frame = frame + 1
+        local r = function(a) return emu.read(a, emu.memType.nesDebug) end
+        local w = function(a, v) emu.write(a, v, emu.memType.nesDebug) end
+        if (frame == {} or frame == {}) and r(0x1C) == 3 and r(0x532) == 0 then
+            w(0x503, 0) w(0x532, 0xFF) w(0x3EA, 0x80)
+        end
+    end, emu.eventType.endFrame)
+end
+"""
+DEATHS = [(1700, 2200), (1731, 2313), (1802, 2450), (1877, 2521)]
+
+
+def record_death(rom, number, place, frames):
+    out = TRACES / "death{}".format(number)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "settings.lua").write_text(
+        DEATH.format(*frames) + WARP.format(*place)
+        + "TRACE_SEED = {}\nTRACE_SEED_FROM = 1640\n".format(500 + number))
+    command = [sys.executable, str(EMU / "run_mesen.py"), rom, "--frames", "3000",
+               "--out", str(out)]
+    for item in START_GAME:
+        command += ["--input", item]
+    for probe in (out / "settings.lua", EMU / "probes" / "player_trace.lua"):
+        command += ["--probe", str(probe)]
+    ok = subprocess.run(command, stdout=subprocess.DEVNULL).returncode == 0
+    mend(out / "player.csv")
+    print(out.name, "done" if ok else "FAILED")
+    return ok
+
+
 def record(rom, name, seed, area=None):
     out = TRACES / name
     out.mkdir(parents=True, exist_ok=True)
@@ -205,6 +240,9 @@ def main():
                             enumerate(RIDES * FIGHTS, 1))
         results += pool.map(lambda item: record_ride(args.rom, *item, True, True, True),
                             enumerate(ITEMS * FIGHTS, 1))
+        results += pool.map(lambda item: record_death(args.rom, *item),
+                            [(n, place, DEATHS[n % len(DEATHS)])
+                             for n, place in enumerate(RIDES, 1)])
     sys.exit(0 if all(results) else 1)
 
 

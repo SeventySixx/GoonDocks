@@ -1,6 +1,7 @@
 #include "game/state.hpp"
 
 #include "game/damage.hpp"
+#include "game/death.hpp"
 #include "game/world.hpp"
 #include "game/yoyo.hpp"
 
@@ -62,14 +63,18 @@ void enter_area(GameState &state, const assets::AssetPack &pack) {
                  state.inventory, state.progress);
 }
 
-StepResult step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
+void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     const InputFrame pressed = input.without(state.previous);
     state.previous = input;
     ++state.clock.frame;
     state.clock.random = static_cast<std::uint8_t>(state.clock.random + state.clock.frame + 1);
+    if (state.death) {
+        step_death(state, pack, pressed);
+        return;
+    }
     if (state.visit) {
         step_visit(state, pack, pressed);
-        return StepResult::Playing;
+        return;
     }
     Player &player = state.player;
     // Up held, and nothing else, opens a door: standing there, or swimming past it. Up used to
@@ -84,7 +89,7 @@ StepResult step(GameState &state, const assets::AssetPack &pack, InputFrame inpu
     if (in_reach && only_up && !state.up_used) {
         if (const auto room = find_door(pack, state.area, player)) {
             state.visit = Visit{*room, pack.interiors.rooms[*room].character, false};
-            return StepResult::Playing;
+            return;
         }
     }
     const AreaExit exit =
@@ -101,13 +106,15 @@ StepResult step(GameState &state, const assets::AssetPack &pack, InputFrame inpu
     } else {
         resolve_contacts(player, state.inventory, state.objects, pack, state.clock);
         if (state.inventory.energy == 0) {
-            return StepResult::Lost;
+            start_death(state, false);
+            return;
         }
     }
     // A dive goes past the edges of the screen.
     const bool diving = player.state >= PlayerState::Diving;
-    return !diving && player.y / kSubpixels >= kOutOfScreenRow ? StepResult::Lost
-                                                               : StepResult::Playing;
+    if (!diving && player.y / kSubpixels >= kOutOfScreenRow) {
+        start_death(state, true);
+    }
 }
 
 } // namespace gd::game

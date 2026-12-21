@@ -111,6 +111,17 @@ const assets::RoomView *find_view(const assets::AssetPack &pack, std::uint8_t ch
     return nullptr;
 }
 
+Player arrive(const assets::Area &area, int column, int row) {
+    // The camera centres the player as far as the area allows.
+    const int first = area.first_screen * kScreenWidth;
+    const int last = first + (static_cast<int>(area.screens.size()) - 1) * kScreenWidth;
+    const int camera = std::clamp(column - kScreenWidth / 2, first, last);
+    return Player{.camera = camera * kSubpixels,
+                  .x = (column - camera) * kSubpixels,
+                  .y = row * kSubpixels,
+                  .medium = medium_at(area, camera)};
+}
+
 std::optional<Arrival> leave_room(const assets::AssetPack &pack, const assets::Exit &exit) {
     if (exit.inner) {
         return std::nullopt;
@@ -120,15 +131,7 @@ std::optional<Arrival> leave_room(const assets::AssetPack &pack, const assets::E
         if (area.layer != exit.target || area.index != exit.area) {
             continue;
         }
-        // The camera centres the player as far as the area allows.
-        const int first = area.first_screen * kScreenWidth;
-        const int last = first + (static_cast<int>(area.screens.size()) - 1) * kScreenWidth;
-        const int x = exit.column * kExitColumnWidth;
-        const int camera = std::clamp(x - kScreenWidth / 2, first, last);
-        return Arrival{i, Player{.camera = camera * kSubpixels,
-                                 .x = (x - camera) * kSubpixels,
-                                 .y = exit.row * kSubpixels,
-                                 .medium = medium_at(area, camera)}};
+        return Arrival{i, arrive(area, exit.column * kExitColumnWidth, exit.row)};
     }
     return std::nullopt;
 }

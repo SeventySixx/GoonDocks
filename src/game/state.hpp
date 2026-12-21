@@ -11,7 +11,7 @@
 #include <optional>
 
 // The whole game at one frame, grouped by how long it lasts (decision 19), and the step that
-// advances it: moving, doors and rooms, going from area to area, objects and damage.
+// advances it: moving, doors and rooms, going from area to area, objects, damage and losing lives.
 namespace gd::game {
 
 // A stay in a first-person room.
@@ -22,6 +22,13 @@ struct Visit {
     int frames = 0; // Spent in the room.
 };
 
+// A life being lost.
+struct Death {
+    enum class Stage : std::uint8_t { Start, Falling, Lying, Gone, Blank, Over };
+    Stage stage = Stage::Start;
+    int timer = 0;
+};
+
 struct GameState {
     Player player;
     Objects objects; // Of the area: loaded again with each one.
@@ -30,13 +37,9 @@ struct GameState {
     Clock clock;
     std::size_t area = 0; // Index in the pack.
     std::optional<Visit> visit;
+    std::optional<Death> death;
     InputFrame previous; // Buttons held on the last frame.
     bool up_used = false;
-};
-
-enum class StepResult : std::uint8_t {
-    Playing,
-    Lost, // No energy left, or out of the screen. Dying is not implemented.
 };
 
 // Loads the objects of the area the player has just appeared in, and picks the standing sprite, so
@@ -44,6 +47,6 @@ enum class StepResult : std::uint8_t {
 void enter_area(GameState &state, const assets::AssetPack &pack);
 
 // Advances one frame.
-[[nodiscard]] StepResult step(GameState &state, const assets::AssetPack &pack, InputFrame input);
+void step(GameState &state, const assets::AssetPack &pack, InputFrame input);
 
 } // namespace gd::game

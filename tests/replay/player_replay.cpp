@@ -12,6 +12,7 @@
 #include "game/damage.hpp"
 #include "game/enemies.hpp"
 #include "game/player.hpp"
+#include "game/state.hpp"
 #include "game/world.hpp"
 #include "game/yoyo.hpp"
 
@@ -504,6 +505,91 @@ bool settled(const Row &previous, const Row &row) {
                        [&](const char *name) { return previous.at(name) == row.at(name); });
 }
 
+struct Deaths {
+    std::size_t frames = 0;
+    std::size_t returns = 0;
+    std::size_t wrong = 0;
+};
+
+// Replays every lost life from the frame it begins: the fall, the time on the ground, and where
+// the player comes back.
+Deaths compare_deaths(const gd::assets::AssetPack &pack, const std::vector<Row> &rows,
+                      const char *path) {
+    constexpr long kStarts = 0x80;
+    constexpr long kOver = 0xFF;
+    Deaths result;
+    for (std::size_t i = 1; i < rows.size(); ++i) {
+        const Row &first = rows[i];
+        if (first.at("state") != kStarts || rows[i - 1].at("state") == kStarts ||
+            first.at("mode") != kPlayingMode) {
+            continue;
+        }
+        const auto *area = find_area(pack, first.at("layer"), first.at("area"));
+        if (area == nullptr) {
+            continue;
+        }
+        gd::game::GameState state;
+        state.area = static_cast<std::size_t>(area - pack.areas.data());
+        state.player.camera = static_cast<int>(first.at("camera"));
+        state.player.x = static_cast<int>(first.at("x"));
+        state.player.y = static_cast<int>(first.at("y"));
+        state.player.medium = static_cast<Medium>(first.at("slip"));
+        state.player.facing_left = first.at("facing") != 0;
+        state.death = gd::game::Death{};
+        std::size_t j = i + 1;
+        const auto wrong = [&](const Row &row, const char *what, long ours, long theirs) {
+            if (++result.wrong <= 3) {
+                std::fprintf(stderr, "%s: death differs at frame %ld: %s ours %ld, original %ld\n",
+                             path, row.at("frame"), what, ours, theirs);
+            }
+        };
+        // While it lasts on screen.
+        for (; j < rows.size() && rows[j].at("mode") == kPlayingMode; ++j) {
+            const Row &row = rows[j];
+            if (row.at("clock") == rows[j - 1].at("clock")) {
+                continue;
+            }
+            gd::game::step(state, pack, {});
+            if (row.at("state") == kOver) {
+                break;
+            }
+            ++result.frames;
+            if (state.player.y != row.at("y")) {
+                wrong(row, "y", state.player.y, row.at("y"));
+            }
+            if (state.player.animation.sprite != row.at("pose")) {
+                wrong(row, "sprite", state.player.animation.sprite, row.at("pose"));
+            }
+        }
+        // Where the player is once the game goes on, unless it was the last life.
+        while (j < rows.size() && rows[j].at("mode") == kPlayingMode) {
+            ++j;
+        }
+        while (j < rows.size() && rows[j].at("mode") != kPlayingMode) {
+            ++j;
+        }
+        for (int frame = 0;
+             frame < 0x200 && state.death && state.death->stage != gd::game::Death::Stage::Over;
+             ++frame) {
+            gd::game::step(state, pack, {});
+        }
+        if (j < rows.size() && !state.death) {
+            const Row &row = rows[j];
+            ++result.returns;
+            if (state.player.camera != row.at("camera")) {
+                wrong(row, "camera", state.player.camera, row.at("camera"));
+            }
+            if (state.player.x != row.at("x")) {
+                wrong(row, "x", state.player.x, row.at("x"));
+            }
+            if (state.player.y != row.at("y")) {
+                wrong(row, "row", state.player.y, row.at("y"));
+            }
+        }
+    }
+    return result;
+}
+
 struct Result {
     bool ok = false;
     std::size_t compared = 0;
@@ -746,12 +832,18 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         }
         ++compared;
     }
+    const Deaths deaths = compare_deaths(pack, rows, path);
+    if (deaths.frames != 0) {
+        std::printf("%s: %zu frames of dying, %zu returns, %zu differences\n", path, deaths.frames,
+                    deaths.returns, deaths.wrong);
+    }
     std::printf("%s: %zu of %zu frames match, %zu on a platform, %zu area changes, "
                 "%zu of %zu enemies appear wrongly, %zu of %zu enemy frames act wrongly, "
                 "%zu hits, %zu strikes\n",
                 path, compared, rows.size(), rides, crossings, appearances.wrong, appearances.seen,
                 appearances.behaviour_wrong, appearances.behaviours, hits, strikes);
-    return {appearances.wrong == 0 && appearances.behaviour_wrong == 0, compared};
+    return {appearances.wrong == 0 && appearances.behaviour_wrong == 0 && deaths.wrong == 0,
+            compared};
 }
 
 } // namespace

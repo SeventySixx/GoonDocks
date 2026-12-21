@@ -24,6 +24,10 @@ enum class AnimationId : std::uint8_t {
     Dying = 13,    // An enemy.
     Float = 22,    // Standing in water.
     Stroke = 49,   // Swimming, sinking and diving.
+    Fall = 72,     // Dying: falling,
+    Lie = 73,      // then on the ground.
+    FallInWater = 74,
+    LieInWater = 75,
 };
 
 struct AnimationState {

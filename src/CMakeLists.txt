@@ -14,11 +14,12 @@ target_link_libraries(gd_input PUBLIC gd_core SDL3::SDL3)
 
 add_library(gd_game STATIC game/level.cpp game/collision.cpp game/player.cpp
     game/world.cpp game/animation.cpp game/damage.cpp game/enemies.cpp game/yoyo.cpp game/objects.cpp
-    game/state.cpp)
+    game/state.cpp game/death.cpp)
 target_link_libraries(gd_game PUBLIC gd_assets gd_core)
 
 add_library(gd_render STATIC render/renderer.cpp render/room_image.cpp
     render/play_image.cpp
+    render/status_bar.cpp
     render/interior_image.cpp
     render/sprite_image.cpp)
 target_link_libraries(gd_render PUBLIC gd_game SDL3::SDL3)

@@ -15,7 +15,8 @@
 //   THEM: u16 themes; per theme u8 graphics set, 4 palette ids, 3 collision limits,
 //         u16 blocks, then per block u8 attribute and 16 tiles.
 //   AREA: u16 areas; per area u8 layer, u8 index, u8 first screen, u16 screens, then per screen
-//         u8 theme and 48 block ids.
+//         u8 theme and 48 block ids. Then the platforms, two lists of enemies, and u8 restarts,
+//         per restart u8 page, u16 column, u8 row.
 //   SPRT: u16 sprites; per sprite u8 id, u8 pieces, per piece i8 x, i8 y, u16 tile,
 //         u8 attributes. Then u16 animations; per animation u8 id, u8 duration, u8 holds,
 //         u8 poses, sprite ids.
@@ -26,7 +27,7 @@
 //         u8 area, u16 x, u8 y, u8 room.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 13;
+inline constexpr std::uint32_t kFormatVersion = 14;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -153,6 +154,16 @@ inline constexpr std::size_t kYoyoPoses = 6;
 // Going out and coming back, standing; then the same two while crouching.
 using YoyoPaths = std::array<std::array<Offset, kYoyoPoses>, 4>;
 
+// Where a player who lost a life in an area comes back, from the pages of the world before this
+// one.
+struct Restart {
+    std::uint8_t page = 0;    // World column / 256.
+    std::uint16_t column = 0; // World column.
+    std::uint8_t row = 0;
+
+    friend bool operator==(const Restart &, const Restart &) = default;
+};
+
 // A horizontal strip of screens.
 struct Area {
     std::uint8_t layer = 0;
@@ -162,6 +173,7 @@ struct Area {
     std::vector<PlatformSpawn> platforms{}; // In order of column.
     std::vector<EnemySpawn> dwellers{};     // Enemies that come back while their place is in view,
     std::vector<EnemySpawn> intruders{};    // and those that enter as the screen scrolls.
+    std::vector<Restart> restarts{};        // In order of page.
 
     friend bool operator==(const Area &, const Area &) = default;
 };

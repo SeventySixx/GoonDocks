@@ -31,6 +31,9 @@ struct Arrival {
     Player player;
 };
 
+// A player standing at a world column and row of an area, with the camera as the original puts it.
+[[nodiscard]] Player arrive(const assets::Area &area, int column, int row);
+
 // Where the player stands after leaving a room through an exit to the world.
 [[nodiscard]] std::optional<Arrival> leave_room(const assets::AssetPack &pack,
                                                 const assets::Exit &exit);

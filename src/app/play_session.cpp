@@ -5,12 +5,14 @@
 #include "game/world.hpp"
 #include "render/interior_image.hpp"
 #include "render/play_image.hpp"
+#include "render/status_bar.hpp"
 
-#include <cstdio>
+#include <algorithm>
 
 namespace gd {
 namespace {
 
+constexpr std::uint8_t kBlack = 0x0F;
 constexpr int kSpawnColumn = 0x80;
 constexpr int kColumnsEachSide = 12; // Alternative spawn columns, a tile apart.
 constexpr int kLowestRow = 0xC0;
@@ -76,22 +78,13 @@ bool PlaySession::select(int layer, int area, int screen) {
 }
 
 void PlaySession::step(InputFrame input) {
-    // Start is a development aid here, as is starting again instead of dying.
-    if (input.without(state_.previous).held(Button::Start)) {
+    // Start is a development aid, except after the last life, where it goes on.
+    if (!state_.death && input.without(state_.previous).held(Button::Start)) {
         state_.previous = input;
         respawn();
         return;
     }
-    const int energy = state_.inventory.energy;
-    const game::StepResult result = game::step(state_, pack_, input);
-    if (state_.inventory.energy != energy) {
-        // There is no status bar yet.
-        std::printf("energy %d/%d\n", state_.inventory.energy, state_.inventory.max_energy());
-        std::fflush(stdout);
-    }
-    if (result == game::StepResult::Lost) {
-        respawn();
-    }
+    game::step(state_, pack_, input);
 }
 
 std::optional<std::uint8_t> PlaySession::room() const {
@@ -100,6 +93,7 @@ std::optional<std::uint8_t> PlaySession::room() const {
 
 void PlaySession::respawn() {
     state_.visit.reset();
+    state_.death.reset();
     state_.inventory = {}; // What happened so far stays, as after the original's deaths.
     state_.area = start_area_;
     state_.player = spawn_player(pack_, pack_.areas[start_area_], screen_);
@@ -114,7 +108,23 @@ IndexedImage PlaySession::image() const {
                                  other_foot);
         }
     }
-    return draw_play(pack_, pack_.areas[state_.area], state_.player, state_.objects);
+    const assets::Area &area = pack_.areas[state_.area];
+    const int camera = state_.player.camera / game::kSubpixels;
+    const int screen = std::clamp(camera / kScreenWidth - area.first_screen, 0,
+                                  static_cast<int>(area.screens.size()) - 1);
+    const assets::Theme &theme = pack_.themes[area.screens[static_cast<std::size_t>(screen)].theme];
+    using Stage = game::Death::Stage;
+    if (state_.death &&
+        (state_.death->stage == Stage::Blank || state_.death->stage == Stage::Over)) {
+        IndexedImage blank(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
+        if (state_.death->stage == Stage::Over) {
+            draw_game_over(pack_, theme, area.layer, blank);
+        }
+        return blank;
+    }
+    IndexedImage image = draw_play(pack_, area, state_.player, state_.objects);
+    draw_status_bar(pack_, theme, area.layer, state_.inventory, image);
+    return image;
 }
 
 } // namespace gd

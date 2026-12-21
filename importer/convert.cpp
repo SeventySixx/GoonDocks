@@ -71,10 +71,13 @@ constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics 
 constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
 // Of the player: stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive
 // in water. And the moving platform's.
-constexpr std::array<std::uint8_t, 21> kAnimations{0,  1,  2,  3,  4,  5,  6,  7,  9,  10, 11,
-                                                   12, 13, 22, 49, 61, 25, 50, 53, 55, 71};
+constexpr std::array<std::uint8_t, 25> kAnimations{
+    0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 22, 49, 61, 25, 50, 53, 55, 71, 72, 73, 74, 75};
 // Swimming poses beyond the one of the dive; the game cycles them itself.
 constexpr std::array<std::uint8_t, 2> kStrokeSprites{29, 30};
+constexpr std::array<std::uint8_t, 1> kIconSprites{1}; // The yo-yo, in the status bar.
+constexpr std::uint16_t kRestartTables = 0xD276;       // Per layer, a list per area.
+constexpr int kMaxRestarts = 16;
 constexpr std::uint8_t kHoldPose = 0x80;
 constexpr int kThemeCount = 10;
 constexpr int kThemeFirstSet = 2; // The game loads graphics set "theme + 2".
@@ -391,8 +394,15 @@ bool convert_animations(std::span<const std::uint8_t> data, assets::AssetPack &p
 
 // The player animations bring their own sprites; these are shown on their own.
 bool convert_lone_sprites(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
-    for (const auto &ids : {kFigureSprites, kStrokeSprites}) {
-        for (const std::uint8_t id : ids) {
+    std::vector<std::uint8_t> wanted(kFigureSprites.begin(), kFigureSprites.end());
+    wanted.insert(wanted.end(), kStrokeSprites.begin(), kStrokeSprites.end());
+    wanted.insert(wanted.end(), kIconSprites.begin(), kIconSprites.end());
+    {
+        for (const std::uint8_t id : wanted) {
+            if (std::any_of(pack.sprites.begin(), pack.sprites.end(),
+                            [id](const auto &s) { return s.id == id; })) {
+                continue;
+            }
             auto sprite = convert_sprite(data, id);
             if (!sprite) {
                 return false;
@@ -564,6 +574,29 @@ std::uint8_t theme_of_screen(const Prg &prg, std::size_t list, int screen, bool 
 }
 
 // A list of "column, row, type" records, ended by $FF, in the fixed bank.
+// Records of two bytes: the page before which it holds and the row, then the column. There is no
+// end mark: the list ends with a page beyond the area.
+bool convert_restarts(const Prg &prg, int layer, int index, assets::Area &area) {
+    bool ok = true;
+    const std::uint16_t lists =
+        fixed_word(prg, kRestartTables + 2 * static_cast<std::size_t>(layer), ok);
+    const std::size_t list = fixed_word(prg, lists + 2 * static_cast<std::size_t>(index), ok);
+    const int last_page = area.first_screen + static_cast<int>(area.screens.size()) - 1;
+    for (int i = 0; ok && i < kMaxRestarts; ++i) {
+        const std::size_t at = list + 2 * static_cast<std::size_t>(i);
+        const std::uint8_t place = fixed_byte(prg, at, ok);
+        const std::uint8_t column = fixed_byte(prg, at + 1, ok);
+        const assets::Restart restart{static_cast<std::uint8_t>(place >> 4),
+                                      static_cast<std::uint16_t>(column * 16),
+                                      static_cast<std::uint8_t>((place & 0x0F) * 16)};
+        area.restarts.push_back(restart);
+        if (restart.page > last_page) {
+            break;
+        }
+    }
+    return ok;
+}
+
 bool convert_platforms(const Prg &prg, std::uint16_t at, assets::Area &area) {
     bool ok = true;
     for (;; at = static_cast<std::uint16_t>(at + 3)) {
@@ -653,7 +686,8 @@ bool convert_areas(std::span<const std::uint8_t> data, std::vector<assets::Area>
             if (!convert_platforms(prg, fixed_word(prg, first + 4 * i + 2, ok), area)) {
                 return false;
             }
-            if (!convert_enemies(prg, kDwellerTable, layer, index, area.dwellers) ||
+            if (!convert_restarts(prg, layer, index, area) ||
+                !convert_enemies(prg, kDwellerTable, layer, index, area.dwellers) ||
                 !convert_enemies(prg, kIntruderTable, layer, index, area.intruders)) {
                 return false;
             }

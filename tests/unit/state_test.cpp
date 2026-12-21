@@ -48,8 +48,8 @@ TEST_CASE("energy lasts through a room") {
     const auto tap = [&](Button button) {
         InputFrame input;
         input.press(button);
-        CHECK(step(state, pack, input) == StepResult::Playing);
-        CHECK(step(state, pack, {}) == StepResult::Playing);
+        step(state, pack, input);
+        step(state, pack, {});
     };
     tap(Button::Up);
     REQUIRE(state.visit);
@@ -59,10 +59,33 @@ TEST_CASE("energy lasts through a room") {
     CHECK(state.inventory.energy == 10);
 }
 
-TEST_CASE("a player with no energy left is lost") {
-    const assets::AssetPack pack = door_pack();
+TEST_CASE("a life is lost, then the player comes back; after the last one, Start goes on") {
+    assets::AssetPack pack = door_pack();
+    pack.areas[0].restarts = {{.page = 0, .column = 64, .row = 176}};
     GameState state = standing();
     enter_area(state, pack);
-    state.inventory.energy = 0;
-    CHECK(step(state, pack, {}) == StepResult::Lost);
+    state.inventory.keys = 3;
+    const auto die = [&] {
+        state.inventory.energy = 0;
+        step(state, pack, {});
+        REQUIRE(state.death);
+        for (int i = 0; i < 300 && state.death && state.death->stage != Death::Stage::Over; ++i) {
+            step(state, pack, {});
+        }
+    };
+    die();
+    CHECK_FALSE(state.death);
+    CHECK(state.inventory.lives == kStartLives - 1);
+    CHECK(state.inventory.energy == kStartEnergy);
+    CHECK(state.inventory.keys == 3);
+    CHECK(state.player.x == 64 * kSubpixels);
+    die();
+    die();
+    REQUIRE(state.death);
+    InputFrame start;
+    start.press(Button::Start);
+    step(state, pack, start);
+    CHECK_FALSE(state.death);
+    CHECK(state.inventory.lives == kStartLives);
+    CHECK(state.inventory.keys == 0);
 }

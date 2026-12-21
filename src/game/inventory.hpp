@@ -7,10 +7,12 @@ namespace gd::game {
 inline constexpr int kEnergyPerLevel = 16;
 inline constexpr int kStartEnergyLevels = 2;
 inline constexpr int kStartEnergy = kStartEnergyLevels * kEnergyPerLevel;
+inline constexpr int kStartLives = 3;
 
 struct Inventory {
     int energy = kStartEnergy;
     int energy_levels = kStartEnergyLevels; // Of the energy the player can hold.
+    int lives = kStartLives;
 
     int keys = 0;
     int max_keys = 0;

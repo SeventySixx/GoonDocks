@@ -143,6 +143,12 @@ Bytes write_areas(const std::vector<Area> &areas) {
         }
         write_enemies(out, area.dwellers);
         write_enemies(out, area.intruders);
+        put(out, static_cast<std::uint32_t>(area.restarts.size()), 1);
+        for (const Restart &restart : area.restarts) {
+            put(out, restart.page, 1);
+            put(out, restart.column, 2);
+            put(out, restart.row, 1);
+        }
     }
     return out;
 }
@@ -379,6 +385,14 @@ bool read_areas(Reader reader, std::vector<Area> &areas) {
         }
         if (!read_enemies(reader, area.dwellers) || !read_enemies(reader, area.intruders)) {
             return false;
+        }
+        const int restarts = reader.u8();
+        for (int r = 0; r < restarts && reader.ok(); ++r) {
+            Restart restart;
+            restart.page = reader.u8();
+            restart.column = reader.u16();
+            restart.row = reader.u8();
+            area.restarts.push_back(restart);
         }
         if (area.layer >= kLayers || area.screens.empty()) {
             return false;
