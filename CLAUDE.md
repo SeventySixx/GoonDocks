@@ -27,6 +27,7 @@ Native C++20 / SDL3 reimplementation of The Goonies II (NES, USA). The user supp
   Permanent authorization (2026-12-21): to run, not modify or install, the tools already installed
   outside it: `<TOOLS_DIR>` (llvm-mingw, SDL3), Python, WSL (`<WSL_DISTRO>`) and Mesen, and to read
   where they are.
+  The user is happy to be asked: when something outside is needed, just ask.
 
 ## Commands (Windows; `local` preset lives in the ignored CMakeUserPresets.json)
     cmake --preset local
