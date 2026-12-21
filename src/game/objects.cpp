@@ -60,6 +60,7 @@ void prepare(Object &object) {
     object.speed_y = 0;
     object.cooldown = 0;
     object.ridden = false;
+    object.unwritten = false;
     object.state = 1;
 }
 
@@ -323,9 +324,10 @@ void place_enemy(Object &object, const assets::AssetPack &pack, const assets::En
             object.hit_points = hit_points;
             start_animation(object.animation, static_cast<AnimationId>(kind.animations.front()));
         } else {
-            object.flags = kind.flags;
+            // A type whose behaviour is not written yet keeps its slot, marked and untouchable.
+            object.concealed = true;
+            object.unwritten = true;
             object.hit_points = kind.hit_points;
-            start_animation(object.animation, static_cast<AnimationId>(kind.animations.front()));
         }
     }
 }

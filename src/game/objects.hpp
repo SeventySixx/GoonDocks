@@ -49,6 +49,7 @@ struct Object {
     bool ridden = false;
     bool hidden = false;    // At the edge of the screen or beyond: cannot be stood on.
     bool concealed = false; // Not drawn, though it is there.
+    bool unwritten = false; // Of a type whose behaviour is missing: drawn as a marker.
     std::uint8_t flags = 0; // Of an enemy, as in its type's table.
     int hit_points = 0;
     int y_fraction = 0;  // Of the row, 0-255.

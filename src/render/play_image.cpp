@@ -54,6 +54,18 @@ void draw_thing(const assets::AssetPack &pack, const assets::Area &area, int cam
                 image, tint);
 }
 
+// Stands for an enemy whose behaviour is not written yet: a yellow square where it is.
+void draw_marker(int x, int y, IndexedImage &image) {
+    constexpr std::uint8_t kYellow = 0x28;
+    constexpr int kHalf = 4;
+    for (int row = std::max(y - kHalf, 0); row < std::min(y + kHalf, kScreenHeight); ++row) {
+        for (int column = std::max(x - kHalf, 0); column < std::min(x + kHalf, kScreenWidth);
+             ++column) {
+            image[static_cast<std::size_t>(row * kScreenWidth + column)] = kYellow;
+        }
+    }
+}
+
 } // namespace
 
 IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
@@ -64,7 +76,10 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
     draw_background(pack, area, camera, image);
     for (const game::Object &object : objects.slots) {
         if (object.type != game::ObjectType::None && object.type != game::ObjectType::Removed &&
-            !object.concealed) {
+            object.unwritten) {
+            draw_marker(object.x >> 8, object.y, image);
+        } else if (object.type != game::ObjectType::None &&
+                   object.type != game::ObjectType::Removed && !object.concealed) {
             draw_thing(pack, area, camera, object.animation.sprite, object.x >> 8, object.y, false,
                        image, object.blink);
         }
