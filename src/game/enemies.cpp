@@ -88,6 +88,12 @@ constexpr int kDebrisMinWait = 4;
 constexpr int kDripGravity = 0x40;
 constexpr int kDripLanded = 0x3D; // and the animation of what lies on the ground.
 constexpr std::size_t kFirstFallerSlot = 9;
+constexpr int kBombType = 0x2B; // Type 16 lobs these,
+constexpr int kBombGravity = 0x20;
+constexpr int kBombLimit = 3;
+constexpr int kBombThrow = 0x300;
+constexpr int kDriftNear = 4;      // and keeps to a place that drifts, by steps,
+constexpr int kDriftStep = 3;      // away from a player this near.
 constexpr int kHomeWait = 0x20;    // Types 15 and 30 stand this long,
 constexpr int kHomeWaitMin = 0x10; // at least this long after the first time,
 constexpr int kHomeRange = 6;      // and walk back to within this many steps of home.
@@ -1247,6 +1253,122 @@ std::optional<Made> dripper(Object &enemy, const Surroundings &world) {
     }
 }
 
+// 0:A55E for the player.
+[[nodiscard]] int player_area_column(const Surroundings &world) {
+    return std::min(((world.camera >> 3) & 0xFF) + (player_column(world) >> 3), 0xFF);
+}
+
+// A52A: a bomb, thrown up and to the side the lobber looks.
+std::optional<Made> make_bomb(const Object &parent, const Surroundings &world) {
+    for (std::size_t slot = kSlots; slot-- > kFirstDwellerSlot;) {
+        if (world.slots[slot].type != ObjectType::None) {
+            continue;
+        }
+        const assets::EnemyKind &kind = world.pack.enemies[kBombType];
+        Object bomb = world.slots[slot];
+        bomb.type = static_cast<ObjectType>(kBombType);
+        bomb.state = 0;
+        bomb.hidden = parent.hidden;
+        bomb.flags = kind.flags;
+        bomb.hit_points = kind.hit_points;
+        bomb.gravity = kBombGravity;
+        bomb.fall_limit = kBombLimit;
+        bomb.timer = 0;
+        bomb.speed_y = -kBombThrow;
+        bomb.x = parent.x;
+        bomb.y = parent.y;
+        bomb.direction = parent.direction;
+        start_animation(bomb.animation, static_cast<AnimationId>(kind.animations.front()));
+        go(bomb, world, parent.direction == 0);
+        return Made{bomb, slot};
+    }
+    return std::nullopt;
+}
+
+// A483: type 16 begins like the others that keep to a place, then notes on which side the
+// player is.
+void start_lobber(Object &enemy, const Surroundings &world) {
+    enemy.phase = area_column(enemy, world);
+    start_chaser_flags(enemy, world);
+    animate(enemy, world, 0);
+    go_towards_player(enemy, world);
+    enemy.speed_x = 0;
+    enemy.speed_y = 0;
+    next_state(enemy);
+    enemy.aux = player_area_column(world) >= enemy.phase ? 1 : 0;
+}
+
+// A4A1: its place drifts, a little at a time, as the player comes near or goes away.
+void drift_home(Object &enemy, const Surroundings &world) {
+    const int offset = player_area_column(world) - enemy.phase;
+    bool forwards;
+    if (offset >= 0) {
+        if (enemy.aux != 0 && offset >= kDriftNear) {
+            return;
+        }
+        forwards = enemy.aux == 0;
+    } else {
+        if (enemy.aux == 0 && -offset >= kDriftNear) {
+            return;
+        }
+        forwards = enemy.aux == 0;
+    }
+    enemy.phase =
+        forwards ? std::min(enemy.phase + kDriftStep, 0xFF) : std::max(enemy.phase - kDriftStep, 0);
+}
+
+// Type 16: keeps to a place like types 15 and 30, and lobs bombs.
+std::optional<Made> lobber(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        start_lobber(enemy, world);
+        break;
+    case 1:
+        if (!outside(enemy)) {
+            enemy.shot = 1;
+            next_state(enemy);
+        }
+        break;
+    case 2:
+        if ((world.clock.frame & 0x1F) == 0 && (world.clock.random & 0x80) != 0) {
+            animate(enemy, world, 1);
+            enemy.state = 6;
+            enemy.shot = kHomeWait;
+            return make_bomb(enemy, world);
+        }
+        if ((world.clock.frame & 7) == 0) {
+            drift_home(enemy, world);
+        }
+        homebody_walk(enemy, world);
+        break;
+    case 3:
+        begin_fall(enemy);
+        break;
+    case 4:
+        fall(enemy, world);
+        break;
+    case 5:
+        enemy.shot = kHomeWait;
+        enemy.state = 2;
+        break;
+    default:
+        if (count_down(enemy.shot)) {
+            animate(enemy, world, 0);
+            enemy.shot = kHomeWait;
+            enemy.state = 2;
+        }
+        break;
+    }
+    return std::nullopt;
+}
+
+// A555: a bomb flies and falls.
+void bomb(Object &enemy) {
+    enemy.speed_y = wrap16(enemy.speed_y + enemy.gravity);
+    move_x(enemy);
+    move_y(enemy);
+}
+
 } // namespace
 
 bool has_behaviour(ObjectType type) {
@@ -1259,9 +1381,11 @@ bool has_behaviour(ObjectType type) {
     case 8:
     case 0x0F:
     case 0x13:
+    case 0x10:
     case 0x14:
     case 0x15:
     case 0x16:
+    case kBombType:
     case 0x1E:
     case 0x23:
     case 0x21:
@@ -1279,9 +1403,9 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
         return std::nullopt; // A pack without that type.
     }
     // Most begin with a puff of smoke.
-    if (enemy.state < 2 && type != 0x13 && type != 0x14 && type != 0x15 && type != 0x16 &&
-        type != 0x23 && type != 7 && type != 8 && type != 0x0F && type != 0x1E &&
-        type != kShotType) {
+    if (enemy.state < 2 && type != 0x10 && type != kBombType && type != 0x13 && type != 0x14 &&
+        type != 0x15 && type != 0x16 && type != 0x23 && type != 7 && type != 8 && type != 0x0F &&
+        type != 0x1E && type != kShotType) {
         appear(enemy, world);
         return std::nullopt;
     }
@@ -1307,6 +1431,11 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
         break;
     case 0x14:
         debris(enemy, world);
+        break;
+    case 0x10:
+        return lobber(enemy, world);
+    case kBombType:
+        bomb(enemy);
         break;
     case 0x15:
         return burster(enemy, world);
