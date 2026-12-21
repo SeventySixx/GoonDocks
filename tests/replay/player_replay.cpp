@@ -576,17 +576,25 @@ Deaths compare_deaths(const gd::assets::AssetPack &pack, const std::vector<Row> 
              ++frame) {
             gd::game::step(state, pack, {});
         }
-        if (j < rows.size() && !state.death) {
-            const Row &row = rows[j];
+        if (j + 1 < rows.size() && !state.death) {
             ++result.returns;
-            if (state.player.camera != row.at("camera")) {
-                wrong(row, "camera", state.player.camera, row.at("camera"));
-            }
-            if (state.player.x != row.at("x")) {
-                wrong(row, "x", state.player.x, row.at("x"));
-            }
-            if (state.player.y != row.at("y")) {
-                wrong(row, "row", state.player.y, row.at("y"));
+            // Ours has taken its first step already: the original's row for it is the first one
+            // after the arrival, or the one before, when the probe puts the player there.
+            const auto same = [&](const Row &row) {
+                return state.player.camera == row.at("camera") && state.player.x == row.at("x") &&
+                       state.player.y == row.at("y");
+            };
+            if (!same(rows[j]) && !same(rows[j + 1])) {
+                const Row &row = rows[j];
+                if (state.player.camera != row.at("camera")) {
+                    wrong(row, "camera", state.player.camera, row.at("camera"));
+                }
+                if (state.player.x != row.at("x")) {
+                    wrong(row, "x", state.player.x, row.at("x"));
+                }
+                if (state.player.y != row.at("y")) {
+                    wrong(row, "row", state.player.y, row.at("y"));
+                }
             }
         }
     }
@@ -621,9 +629,13 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         const Row &row = rows[i];
         const Row &previous = rows[i - 1];
         const bool playing = row.at("mode") == kPlayingMode && previous.at("mode") == kPlayingMode;
-        if (playing && row.at("frame") == previous.at("frame") + 1 && row.at("placed") == 0 &&
-            row.at("clock") != previous.at("clock") && previous.at("placed") == 0 &&
-            row.at("layer") == previous.at("layer") && row.at("area") == previous.at("area")) {
+        // A row the next one repeats (same clock) was taken before the original finished the
+        // frame: the scroll is not all in it.
+        const bool partial = i + 1 < rows.size() && rows[i + 1].at("clock") == row.at("clock");
+        if (playing && !partial && row.at("frame") == previous.at("frame") + 1 &&
+            row.at("placed") == 0 && row.at("clock") != previous.at("clock") &&
+            previous.at("placed") == 0 && row.at("layer") == previous.at("layer") &&
+            row.at("area") == previous.at("area")) {
             if (const auto *here = find_area(pack, row.at("layer"), row.at("area"))) {
                 compare_appearances(pack, *here, previous, row, path, appearances);
             }
@@ -747,16 +759,24 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                 (row.at("items") & 4) == 0) {
                 enemy.state = static_cast<std::uint8_t>(previous.at(name + "state"));
             }
-            if (!taken && was != is && is != static_cast<long>(ObjectType::Dying)) {
+            // A lance comes out in the middle of the frame: the contacts after it see it.
+            constexpr long kLance = 0x2A;
+            const bool brought_out = was == 0 && is == kLance;
+            if (!taken && !brought_out && was != is && is != static_cast<long>(ObjectType::Dying)) {
                 enemy.type = ObjectType::None; // It came or went on this frame.
                 continue;
             }
-            if (!taken && was != is) {
+            if (!taken && !brought_out && was != is) {
                 enemy.type = static_cast<ObjectType>(was);
                 enemy.flags = static_cast<std::uint8_t>(previous.at(name + "kind"));
+                // Killed on the frame its puff of smoke ends: its flags were never in a row.
+                if (enemy.flags == 0 && static_cast<std::size_t>(was) < pack.enemies.size()) {
+                    enemy.flags = pack.enemies[static_cast<std::size_t>(was)].flags;
+                }
             }
             // The original gives a new enemy its points on its first update.
-            const bool unset = previous.at(name + "kind") == 0 && row.at(name + "kind") != 0;
+            const bool unset =
+                brought_out || (previous.at(name + "kind") == 0 && row.at(name + "kind") != 0);
             enemy.hit_points = static_cast<int>((unset ? row : previous).at(name + "hp"));
             enemy.struck = (previous.at(name + "struck") & 1) != 0;
         }

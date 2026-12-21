@@ -72,7 +72,7 @@ if(EXISTS "${GD_TEST_ROM}")
     if(GD_TRACES)
         add_test(NAME replay
             COMMAND gd_replay ${CMAKE_CURRENT_BINARY_DIR}/imported/goondocks.assets ${GD_TRACES})
-        set_tests_properties(replay PROPERTIES FIXTURES_REQUIRED imported_assets TIMEOUT 300)
+        set_tests_properties(replay PROPERTIES FIXTURES_REQUIRED imported_assets TIMEOUT 900)
     else()
         message(STATUS "No traces in local/traces: the replay test is not registered")
     endif()

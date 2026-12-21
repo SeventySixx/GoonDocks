@@ -122,6 +122,14 @@ HOPPERS = [(0, 7, 62, 0x70), (0, 7, 76, 0xA0), (0, 8, 40, 0x90), (0, 8, 100, 0x9
 # And near the two others of their family (types 37 and 38).
 RUFFIANS = [(0, 0, 30, 0x80), (2, 0, 98, 0x50), (2, 4, 16, 0x90), (2, 4, 78, 0x90),
             (2, 4, 92, 0x90), (3, 2, 66, 0xC0)]
+# Near the enemies of types 2, 36, 18 and 25, which live on dry land,
+MOBS = [(0, 0, 8, 128), (0, 0, 40, 80), (0, 1, 54, 64), (2, 4, 102, 176), (2, 5, 122, 176),
+        (2, 6, 125, 112), (0, 0, 23, 64), (0, 1, 24, 128), (0, 1, 40, 176), (0, 0, 45, 176),
+        (0, 1, 39, 64), (2, 0, 124, 192), (3, 1, 44, 176), (3, 1, 62, 144), (3, 2, 82, 176),
+        (2, 2, 76, 80), (2, 2, 96, 80), (1, 3, 40, 80)]
+# and of types 3, 14 and 27, which live in water, where only runs without attacks are recorded.
+WET_MOBS = [(1, 8, 84, 152), (0, 8, 108, 112), (1, 7, 38, 128), (0, 7, 60, 144), (0, 7, 72, 80),
+            (0, 7, 106, 128), (1, 7, 36, 88), (0, 8, 52, 96), (0, 7, 92, 120)]
 
 
 FIGHTS = 4  # Runs from each place with attacks.
@@ -235,8 +243,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("rom")
     parser.add_argument("--water", action="store_true",
-                        help="only the runs by the hoppers, in water areas, into local/scratch/water "
-                        "(the player diverges there: not part of the standard traces)")
+                        help="only the runs that attack in the hoppers' water areas, into "
+                        "local/scratch/water (the player still diverges there after an attack: "
+                        "not part of the standard traces)")
     parser.add_argument("--jobs", type=int, default=8, help="emulators run at once")
     args = parser.parse_args()
     if args.water:
@@ -245,8 +254,6 @@ def main():
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             results = list(pool.map(lambda item: record_ride(args.rom, *item, True, True),
                                     enumerate(HOPPERS * FIGHTS, 301)))
-            results += pool.map(lambda item: record_ride(args.rom, *item, True),
-                                enumerate(HOPPERS * FIGHTS, 301))
         sys.exit(0 if all(results) else 1)
     runs = [("r{}".format(seed), seed, None) for seed in range(1, 9)]
     runs += [("a{}-{}".format(*area), 21 + i, area) for i, area in enumerate(AREAS)]
@@ -266,6 +273,13 @@ def main():
                             enumerate(GUNMEN * FIGHTS, 101))
         results += pool.map(lambda item: record_ride(args.rom, *item, True, True),
                             enumerate(RUFFIANS * FIGHTS, 201))
+        results += pool.map(lambda item: record_ride(args.rom, *item, True, True),
+                            enumerate(MOBS * FIGHTS, 401))
+        results += pool.map(lambda item: record_ride(args.rom, *item, True),
+                            enumerate(WET_MOBS, 401))
+        # In the water of the hoppers (type 12) too, without attacks.
+        results += pool.map(lambda item: record_ride(args.rom, *item, True),
+                            enumerate(HOPPERS * FIGHTS, 301))
         results += pool.map(lambda item: record_death(args.rom, *item),
                             [(n, place, DEATHS[n % len(DEATHS)])
                              for n, place in enumerate(RIDES, 1)])

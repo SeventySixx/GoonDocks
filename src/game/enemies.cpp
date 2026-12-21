@@ -151,6 +151,42 @@ constexpr int kGunmanHeavy = 0x28;
 constexpr int kGunmanDown = 0xA0; // and lies this long, in pairs of frames.
 constexpr int kGunmanLowestTop = 0x10;
 constexpr int kGunmanTop = 0x18;
+constexpr int kSwooperType = 0x0D; // Comes in over the screen, turns in an arc and goes back.
+constexpr int kSwoopMiddle = 0x80; // and in the middle if it would not fit.
+constexpr int kSwoopLeft = 0x40;   // It starts to arc when it is this far in,
+constexpr int kSwoopRight = 0xC0;
+constexpr int kSwoopSpeed = 0x200;
+constexpr int kSwoopRise = 0x100;
+constexpr int kSwoopGravity = 0x10;
+constexpr int kSwoopLimit = 0x70;
+constexpr int kFloaterType = 0x03; // Types 3 and 14 hang in the air and bob up and down.
+constexpr int kBobberType = 0x0E;
+constexpr int kFloaterGravity = 0x1C;
+constexpr int kBobberGravity = 0x0E;
+constexpr int kBobLimit = 2;
+constexpr int kStillHopperType = 0x1B; // Hops like type 12, but not towards the player.
+constexpr int kLeaperType = 0x19;      // Walks, leaps, and makes more of itself where it began.
+constexpr int kLeaperShift = 6;
+constexpr int kLeaperSpeed = -0x400;
+constexpr int kLeaperGravity = 0x28;
+constexpr int kLeaperLimit = 4;
+constexpr int kStalkerType = 0x12; // Keeps its distance from the player, and jumps walls.
+constexpr int kStalkerNear = 0x28; // It backs away from a player this near,
+constexpr int kStalkerFar = 0x40;  // and goes for one this far.
+constexpr int kStalkerEdgeNear = 0x30;
+constexpr int kStalkerEdgeFar = 0x38;
+constexpr int kStalkerJump = -0x300;
+constexpr int kStalkerJumpGravity = 0x28;
+constexpr int kStalkerJumpLimit = 3;
+constexpr int kStalkerRest = 0x30;
+constexpr int kStalkerMarkWait = 0x40;
+constexpr int kStalkerMinWait = 0x30;
+constexpr int kStalkerRush = 0x28; // Frames of a dash at double speed.
+constexpr int kRiderType = 0x24;   // A stalker that holds out a lance (type 42) while it dashes.
+constexpr int kLanceType = 0x2A;
+constexpr int kLanceTime = 0x20; // The lance comes out when this much of the dash is left.
+constexpr int kLanceReach = 12;
+constexpr std::size_t kLanceFirstSlot = 8;
 constexpr int kLurkerType = 0x18; // Lies unseen; only an explosion moves it.
 constexpr int kThiefType = 0x1A;
 constexpr int kThiefFrames = 0xC0; // Type 26 follows the player this long, in fours,
@@ -1267,9 +1303,10 @@ void start_faller(Object &enemy, const Surroundings &world) {
 
 // AAE4 to AB7F: a faller makes another like itself in one of four slots, at the place where the
 // first one began, if that is on the screen.
-std::optional<Made> make_faller(const Object &parent, const Surroundings &world) {
+std::optional<Made> make_faller(const Object &parent, const Surroundings &world, int shift = 3,
+                                int state = 1) {
     const std::size_t slot =
-        static_cast<std::size_t>(((world.clock.frame >> 3) & 3) + kFirstFallerSlot);
+        static_cast<std::size_t>(((world.clock.frame >> shift) & 3) + kFirstFallerSlot);
     if (world.slots[slot].type != ObjectType::None) {
         return std::nullopt;
     }
@@ -1280,7 +1317,7 @@ std::optional<Made> make_faller(const Object &parent, const Surroundings &world)
     // What the slot held before stays where nothing sets it.
     Object child = world.slots[slot];
     child.type = parent.type;
-    child.state = 1;
+    child.state = static_cast<std::uint8_t>(state);
     child.hidden = false;
     animate(child, world, 0);
     start_chaser_flags(child, world);
@@ -2262,7 +2299,9 @@ void hopper(Object &enemy, const Surroundings &world) {
         next_state(enemy);
         break;
     case 1:
-        go_towards_player(enemy, world);
+        if (static_cast<int>(enemy.type) != kStillHopperType) {
+            go_towards_player(enemy, world);
+        }
         enemy.gravity = kHopperGravity;
         enemy.aux = 0;
         enemy.timer = 0;
@@ -2299,15 +2338,396 @@ void hopper(Object &enemy, const Surroundings &world) {
     }
 }
 
+// 9C44: it begins in the middle. The original looks for a row above or below the player, but with
+// a register it does not set: every run measured ended in the middle (not understood further).
+void swoop_start(Object &enemy, const Surroundings &world) {
+    start_chaser_flags(enemy, world);
+    animate(enemy, world, 0);
+    go_towards_player(enemy, world);
+    enemy.y = kSwoopMiddle;
+    next_state(enemy);
+}
+
+// 9C8F: it flies in until it is well on the screen, then takes off after the player.
+void swoop_enter(Object &enemy, const Surroundings &world) {
+    move_x(enemy);
+    if (outside(enemy)) {
+        return;
+    }
+    const int column = byte_column(enemy);
+    if (enemy.direction == 0 ? column < kSwoopRight : column >= kSwoopLeft) {
+        return;
+    }
+    enemy.aux = enemy.direction ^ 1;
+    enemy.speed_x = enemy.direction == 0 ? kSwoopSpeed : -kSwoopSpeed;
+    enemy.gravity = kSwoopGravity;
+    enemy.fall_limit = kSwoopLimit;
+    enemy.timer = 0;
+    enemy.speed_y = world.player_y >= enemy.y ? kSwoopRise : -kSwoopRise;
+    next_state(enemy);
+}
+
+// 9D59 and 9CEF: the sideways speed changes by steps, which makes an arc.
+void swoop_arc(Object &enemy, const Surroundings &world) {
+    const bool was_negative = enemy.speed_x < 0;
+    if (enemy.aux != 0) {
+        enemy.speed_x = wrap16(enemy.speed_x - enemy.gravity);
+        if (enemy.speed_x < 0 && (wrap16(-enemy.speed_x) >> 8) >= enemy.fall_limit) {
+            enemy.aux ^= 0xFF;
+        }
+    } else {
+        enemy.speed_x = wrap16(enemy.speed_x + enemy.gravity);
+        if (enemy.speed_x >= 0 && (enemy.speed_x >> 8) >= enemy.fall_limit) {
+            enemy.aux ^= 0xFF;
+        }
+    }
+    move_x(enemy);
+    move_y(enemy);
+    if ((enemy.speed_x < 0) != was_negative) {
+        turn_round(enemy, world);
+    }
+    const bool done = enemy.aux != 0 ? enemy.speed_x < -kSwoopSpeed : enemy.speed_x >= kSwoopSpeed;
+    if (done) {
+        next_state(enemy);
+        go(enemy, world, enemy.direction == 0);
+    }
+}
+
+// Type 13.
+void swooper_arc(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        swoop_start(enemy, world);
+        break;
+    case 1:
+        swoop_enter(enemy, world);
+        break;
+    case 2:
+        swoop_arc(enemy, world);
+        break;
+    default:
+        move_x(enemy);
+        break;
+    }
+}
+
+// 93F7 and 9D35: the setting of a bob; type 14 starts straight away, with its own flags.
+void floater_start(Object &enemy, const Surroundings &world, int gravity) {
+    if (static_cast<int>(enemy.type) == kBobberType) {
+        start_chaser_flags(enemy, world);
+    }
+    animate(enemy, world, 0);
+    go_towards_player(enemy, world);
+    enemy.gravity = gravity;
+    enemy.aux = 0;
+    enemy.speed_y = 0;
+    enemy.fall_limit = kBobLimit;
+    enemy.timer = 0;
+    next_state(enemy);
+}
+
+// Types 3 and 14.
+void floater(Object &enemy, const Surroundings &world) {
+    const bool bobber = static_cast<int>(enemy.type) == kBobberType;
+    if (enemy.state == (bobber ? 0 : 2)) {
+        floater_start(enemy, world, bobber ? kBobberGravity : kFloaterGravity);
+    } else {
+        hover(enemy);
+    }
+}
+
+// ACFA to AD33: walks to and fro; at an edge or a wall it leaps, or falls if there is nothing on
+// either side; now and then it leaps for no reason.
+void leaper_walk(Object &enemy, const Surroundings &world) {
+    const int before = enemy.x;
+    move_x(enemy);
+    const Probe probe = look_ahead(enemy, world);
+    bool leap = false;
+    if (!probe.no_ground_ahead && !probe.wall) {
+        const int frame = world.clock.frame;
+        const int slot = static_cast<int>(world.slot);
+        if ((frame & 0x0F) != (slot & 0x0F) || (world.clock.random & 7) != (slot & 7)) {
+            return;
+        }
+        leap = true;
+    } else {
+        enemy.x = before;
+        const assets::EnemyKind &kind = kind_of(enemy, world);
+        const bool left_open = lets_through(cell_at(enemy, world, -kind.reach.x, kind.reach.y));
+        const bool right_open = lets_through(cell_at(enemy, world, kind.reach.x, kind.reach.y));
+        if (left_open && right_open) {
+            next_state(enemy);
+            return;
+        }
+        leap = true;
+    }
+    if (leap) {
+        enemy.speed_y = kLeaperSpeed;
+        enemy.fall_limit = kLeaperLimit;
+        enemy.timer = 0;
+        enemy.gravity = kLeaperGravity;
+        enemy.state += 2;
+    }
+}
+
+// Type 25.
+std::optional<Made> leaper(Object &enemy, const Surroundings &world) {
+    if (enemy.state == 0) {
+        start_chaser_flags(enemy, world);
+        enemy.phase = area_column(enemy, world);
+        enemy.shot = enemy.y;
+        go_towards_player(enemy, world);
+        enemy.aux = enemy.direction;
+        animate(enemy, world, 0);
+        next_state(enemy);
+        return std::nullopt;
+    }
+    std::optional<Made> made;
+    if (world.slot == kFirstDwellerSlot) {
+        made = make_faller(enemy, world, kLeaperShift, 0);
+    }
+    switch (enemy.state) {
+    case 1:
+        leaper_walk(enemy, world);
+        break;
+    case 2:
+        begin_fall(enemy);
+        break;
+    case 3:
+        fall(enemy, world);
+        break;
+    default:
+        enemy.state = 1;
+        go(enemy, world, enemy.aux == 0);
+        break;
+    }
+    return made;
+}
+
+// A788: it goes for the player, and for a while it will not stop.
+void stalker_resume(Object &enemy, const Surroundings &world) {
+    go_towards_player(enemy, world);
+    enemy.state = 2;
+    const int wait = world.clock.random & 0x7F;
+    enemy.timer = wait < kStalkerMinWait ? wait + 0x20 : wait;
+    enemy.mark = 0;
+}
+
+// A6C4 to A709: it keeps to a distance of the player.
+void stalker_keep_distance(Object &enemy, const Surroundings &world) {
+    const int offset = player_column(world) - byte_column(enemy);
+    const int distance = std::abs(offset);
+    if (distance >= kStalkerFar) {
+        go(enemy, world, offset >= 0);
+    } else if (distance < kStalkerNear) {
+        go(enemy, world, offset < 0);
+    } else {
+        return;
+    }
+    face_player(enemy, world);
+}
+
+// A6D7 to A71B: an edge ahead.
+void stalker_at_edge(Object &enemy, const Surroundings &world) {
+    face_movement(enemy);
+    const assets::EnemyKind &kind = kind_of(enemy, world);
+    const bool left_open = lets_through(cell_at(enemy, world, -kind.reach.x, kind.reach.y));
+    const bool right_open = lets_through(cell_at(enemy, world, kind.reach.x, kind.reach.y));
+    face_player(enemy, world);
+    if (left_open && right_open) {
+        next_state(enemy); // Nothing on either side: it falls.
+        return;
+    }
+    const int distance = std::abs(player_column(world) - byte_column(enemy));
+    if (distance >= kStalkerEdgeFar) {
+        go_towards_player(enemy, world);
+    } else if (distance < kStalkerEdgeNear) {
+        go_towards_player(enemy, world);
+        turn_round(enemy, world); // Away from it.
+    }
+}
+
+// A65E to A71E: walks, and jumps at a wall.
+void stalker_walk(Object &enemy, const Surroundings &world) {
+    const int before = enemy.x;
+    move_x(enemy);
+    if (((static_cast<int>(world.slot) ^ world.clock.frame) & 1) == 0) {
+        return;
+    }
+    face_movement(enemy);
+    const Probe probe = look_ahead(enemy, world);
+    face_player(enemy, world);
+    if (probe.wall) {
+        enemy.mark = (world.camera + column_of(enemy)) & 0xFF;
+        enemy.x = before;
+        enemy.state = 4;
+        enemy.gravity = kStalkerJumpGravity;
+        enemy.fall_limit = kStalkerJumpLimit;
+        enemy.speed_y = kStalkerJump;
+        enemy.timer = 0;
+    } else if (probe.no_ground_ahead) {
+        stalker_at_edge(enemy, world);
+    } else if (count_down(enemy.timer)) {
+        enemy.state = 6;
+        enemy.phase = 0;
+    } else if (outside(enemy)) {
+        go_towards_player(enemy, world);
+        face_player(enemy, world);
+    } else if (enemy.mark != 0) {
+        --enemy.mark;
+    } else {
+        stalker_keep_distance(enemy, world);
+    }
+}
+
+// A751: after a jump over a wall, either it got over or it turns back.
+void stalker_land(Object &enemy, const Surroundings &world) {
+    const int here = (world.camera + column_of(enemy)) & 0xFF;
+    if (std::abs(here - enemy.mark) >= 5) {
+        stalker_resume(enemy, world);
+        return;
+    }
+    enemy.direction = enemy.speed_x < 0 ? 1 : 0;
+    turn_round(enemy, world);
+    face_player(enemy, world);
+    enemy.state = 2;
+    enemy.timer = kStalkerRest;
+    enemy.mark = kStalkerMarkWait;
+}
+
+// A803 to A846: the lance is where the rider is, a little ahead of it.
+Object lance_held(Object lance, const Object &rider, const Surroundings &world) {
+    start_chaser_flags(lance, world);
+    lance.hidden = rider.hidden;
+    lance.y = rider.y;
+    lance.x = rider.x + (rider.direction == 0 ? kLanceReach : -kLanceReach) * 256;
+    go(lance, world, rider.direction == 0);
+    return lance;
+}
+
+// A81B: the lance comes out in the last of the slots that are free.
+std::optional<Made> bring_out_lance(Object &rider, const Surroundings &world) {
+    for (std::size_t slot = kSlots; slot-- > kLanceFirstSlot;) {
+        if (world.slots[slot].type != ObjectType::None) {
+            continue;
+        }
+        Object lance = world.slots[slot];
+        lance.type = static_cast<ObjectType>(kLanceType);
+        lance.shot = static_cast<int>(world.slot);
+        animate(lance, world, 0);
+        rider.shot = static_cast<int>(slot);
+        return Made{lance_held(lance, rider, world), slot};
+    }
+    return std::nullopt;
+}
+
+// A7A3: a dash at double speed.
+std::optional<Made> stalker_dash(Object &enemy, const Surroundings &world) {
+    if (enemy.phase == 0) {
+        go_towards_player(enemy, world);
+        enemy.speed_x = wrap16(enemy.speed_x * 2);
+        animate(enemy, world, 0);
+        enemy.timer = kStalkerRush;
+        ++enemy.phase;
+        return std::nullopt;
+    }
+    const bool has_lance = enemy.shot > 0 && static_cast<std::size_t>(enemy.shot) < kSlots &&
+                           world.slots[static_cast<std::size_t>(enemy.shot)].type ==
+                               static_cast<ObjectType>(kLanceType);
+    if (count_down(enemy.timer)) {
+        std::optional<Made> made;
+        if (has_lance) {
+            Object lance = world.slots[static_cast<std::size_t>(enemy.shot)];
+            lance.type = ObjectType::Removed;
+            made = Made{lance, static_cast<std::size_t>(enemy.shot)};
+        }
+        stalker_resume(enemy, world);
+        return made;
+    }
+    const int before = enemy.x;
+    move_x(enemy);
+    const Probe probe = look_ahead(enemy, world);
+    if (probe.no_ground_ahead || probe.wall) {
+        enemy.x = before;
+    }
+    if (static_cast<int>(enemy.type) != kRiderType) {
+        return std::nullopt;
+    }
+    if (enemy.timer > kLanceTime) {
+        return std::nullopt;
+    }
+    if (enemy.timer == kLanceTime) {
+        return bring_out_lance(enemy, world);
+    }
+    if (has_lance) {
+        return Made{lance_held(world.slots[static_cast<std::size_t>(enemy.shot)], enemy, world),
+                    static_cast<std::size_t>(enemy.shot)};
+    }
+    return std::nullopt;
+}
+
+// Type 42: held by a rider, it goes when the rider does.
+void lance(Object &enemy, const Surroundings &world) {
+    start_chaser_flags(enemy, world);
+    const ObjectType holder = world.slots[static_cast<std::size_t>(enemy.shot) % kSlots].type;
+    if (static_cast<int>(holder) != kRiderType) {
+        enemy.type = ObjectType::Removed;
+    }
+}
+
+// Types 18 and 36.
+std::optional<Made> stalker(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        enemy.flags = 0;
+        enemy.mark = 0;
+        animate(enemy, world, 0);
+        next_state(enemy);
+        break;
+    case 1:
+        start_chaser_flags(enemy, world);
+        animate(enemy, world, 0);
+        enemy.state = 2;
+        enemy.phase = 0;
+        break;
+    case 2:
+        stalker_walk(enemy, world);
+        break;
+    case 3:
+        begin_fall(enemy);
+        break;
+    case 4:
+        face_movement(enemy);
+        fall(enemy, world);
+        face_player(enemy, world);
+        break;
+    case 5:
+        stalker_land(enemy, world);
+        break;
+    default:
+        return stalker_dash(enemy, world);
+    }
+    return std::nullopt;
+}
+
 bool has_behaviour(ObjectType type) {
     switch (static_cast<int>(type)) {
     case 1:
+    case 2:
+    case kFloaterType:
+    case kBobberType:
     case 4:
     case 5:
     case 6:
     case 7:
     case 8:
     case 0x0C:
+    case kStalkerType:
+    case kRiderType:
+    case kLanceType:
+    case kStillHopperType:
+    case kLeaperType:
+    case kSwooperType:
     case 0x0F:
     case 0x13:
     case 0x10:
@@ -2347,16 +2767,23 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
     // Most begin with a puff of smoke.
     if (enemy.state < 2 && type != 0x10 && type != 0x11 && type != 0x17 && type != kBombType &&
         type != 0x13 && type != 0x14 && type != 0x15 && type != 0x16 && type != 0x23 && type != 7 &&
-        type != 8 && type != 0x0C && type != 0x0F && type != 0x1E && type != kShotType &&
-        type != kLurkerType && type != kThiefType && type != kTongueType && type != kPickupType &&
-        type != kGunmanType && type != kBulletType && type != kClimberType && type != kBomberType &&
-        type != kBouncerType && type != kSplitterType) {
+        type != 8 && type != kBobberType && type != 0x0C && type != kStalkerType &&
+        type != kRiderType && type != kLanceType && type != kStillHopperType &&
+        type != kLeaperType && type != kSwooperType && type != 0x0F && type != 0x1E &&
+        type != kShotType && type != kLurkerType && type != kThiefType && type != kTongueType &&
+        type != kPickupType && type != kGunmanType && type != kBulletType && type != kClimberType &&
+        type != kBomberType && type != kBouncerType && type != kSplitterType) {
         appear(enemy, world);
         return std::nullopt;
     }
     switch (type) {
     case 1:
+    case 2:
         jumper(enemy, world);
+        break;
+    case kFloaterType:
+    case kBobberType:
+        floater(enemy, world);
         break;
     case 4:
     case 0x21:
@@ -2396,7 +2823,19 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
         ghost(enemy, world);
         break;
     case 0x0C:
+    case kStillHopperType:
         hopper(enemy, world);
+        break;
+    case kSwooperType:
+        swooper_arc(enemy, world);
+        break;
+    case kLeaperType:
+        return leaper(enemy, world);
+    case kStalkerType:
+    case kRiderType:
+        return stalker(enemy, world);
+    case kLanceType:
+        lance(enemy, world);
         break;
     case 8:
         swooper(enemy, world);
