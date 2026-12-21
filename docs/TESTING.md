@@ -118,6 +118,10 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   The hoppers (type 12) live in water areas: their runs without attacks are standard traces
   (`walk301`-`walk336`); the ones with attacks diverge in the player after sinking onto the bottom,
   and `record_traces.py --water` makes them into `local/scratch/water/` for replaying by hand.
+  The traces have the falling ceiling columns (`fentry`, `ftimer`): the replay carries them on from
+  the row before and compares the timers and whether the player is under one (except on the frame
+  it hurts); the second column of two on screen is skipped by a rule that is only approximated, and
+  a few frames are reported as off.
   The runs of the types made last (`MOBS`, `WET_MOBS`: numbers 401 on) are fights in dry areas and
   walks in water. The replay does not compare a row that the next one repeats (same clock: the
   original was late and the row lacks part of the scroll), and takes the place of a return after a

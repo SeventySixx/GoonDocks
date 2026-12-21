@@ -4,6 +4,7 @@
 #include "game/enemies.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 
 namespace gd::game {
@@ -134,7 +135,92 @@ void strike(Object &enemy, const Yoyo &yoyo, const assets::AssetPack &pack,
     }
 }
 
+// The world columns of the falling ceilings, in the order of the original's list, with the offset
+// of each one in that list (two bytes apiece; the lists of the areas are apart).
+struct ColumnList {
+    std::uint8_t layer;
+    std::uint8_t area;
+    int first;
+    std::array<int, 5> columns;
+    int count;
+};
+constexpr std::array<ColumnList, 2> kColumnLists{{
+    {1, 5, 0, {0x080, 0x1E0, 0x260, 0x4A0, 0x540}, 5},
+    {1, 6, 12, {0x1E0, 0x280, 0x520, 0x660, 0}, 4},
+}};
+constexpr int kColumnDamage = 8;
+constexpr int kColumnFirst = 5; // Frames of the timer in which it hurts, from and up to.
+constexpr int kColumnLast = 0x2D;
+constexpr int kColumnCycle = 0xFA;
+constexpr int kColumnDrawn = 0x32; // Frames of the timer in which the column is drawn.
+constexpr int kColumnWidth = 0x20;
+constexpr int kColumnTop = 0x38;
+constexpr int kColumnBottom = 0xE0;
+
+[[nodiscard]] bool under_column(const Player &player, int low, int high) {
+    int left = low;
+    int right = low + kColumnWidth;
+    const int carry = right >> 8;
+    right &= 0xFF;
+    const int sum = (high + carry) & 0xFF;
+    if (sum == 1) {
+        right = 0xFF;
+    } else if (sum != 0 && (high & 0x80) != 0) {
+        left = 0;
+    }
+    const int x = player.x / kSubpixels;
+    const int y = player.y / kSubpixels;
+    return x >= left && x < right && y >= kColumnTop && y < kColumnBottom;
+}
+
 } // namespace
+
+void step_falling_columns(Player &player, Inventory &inventory, Objects &objects,
+                          const assets::Area &area) {
+    // Drawing a column takes most of the original's buffer for the video chip, so a column that
+    // follows one is left alone if the camera moved on this frame or the last, or the energy
+    // changed.
+    const int camera = player.camera / kSubpixels;
+    const bool scrolled = camera != objects.columns_camera;
+    bool busy = scrolled || objects.columns_scrolled;
+    objects.columns_camera = camera;
+    objects.columns_scrolled = scrolled;
+    if (objects.crushing && player.safety == 0) {
+        hurt(player, inventory, objects.yoyo, kColumnDamage);
+        busy = true;
+    }
+    objects.crushing = false;
+    bool drawn = false;
+    for (const ColumnList &list : kColumnLists) {
+        if (list.layer != area.layer || list.area != area.index) {
+            continue;
+        }
+        for (int i = 0; i < list.count; ++i) {
+            const int entry = list.first + 2 * i;
+            const int offset =
+                list.columns[static_cast<std::size_t>(i)] - player.camera / kSubpixels;
+            // On screen, or just left of it.
+            if (offset < -kColumnWidth || offset > 0xFF) {
+                continue;
+            }
+            FallingColumn &column = objects.falling[static_cast<std::size_t>((entry >> 1) & 1)];
+            if (column.entry != entry) {
+                column = FallingColumn{entry, 0};
+            }
+            // What a column draws fills the original's buffer for the video chip, and the columns
+            // after it only notice their place.
+            if (drawn && busy) {
+                continue;
+            }
+            drawn = column.timer < kColumnDrawn;
+            if (column.timer >= kColumnFirst && column.timer < kColumnLast &&
+                under_column(player, offset & 0xFF, (offset >> 8) & 0xFF)) {
+                objects.crushing = true;
+            }
+            column.timer = column.timer + 1 >= kColumnCycle ? 0 : column.timer + 1;
+        }
+    }
+}
 
 void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
                       const assets::AssetPack &pack, Clock clock) {

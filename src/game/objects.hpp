@@ -83,9 +83,22 @@ struct Yoyo {
     friend bool operator==(const Yoyo &, const Yoyo &) = default;
 };
 
+// A column of the cave ceiling that comes down by itself (layer 1, areas 5 and 6). Two are kept,
+// by the parity of their place in the list; the timer only runs while one is on screen.
+struct FallingColumn {
+    int entry = 0; // Which of the area's, as an offset in the original's list.
+    int timer = 0;
+
+    friend bool operator==(const FallingColumn &, const FallingColumn &) = default;
+};
+
 struct Objects {
     Yoyo yoyo{};
-    int drop_countdown = 3; // Deaths left before one leaves a pick-up.
+    std::array<FallingColumn, 2> falling{};
+    int columns_camera = 0; // Camera of the last frame the columns were stepped, in whole pixels,
+    bool columns_scrolled = false; // and whether it had moved from the frame before.
+    bool crushing = false;         // The player was under one at the end of the last frame.
+    int drop_countdown = 3;        // Deaths left before one leaves a pick-up.
     std::array<Object, kSlots> slots{};
     int first = 0;  // Records of the area's list around the camera: from `first`
     int last = 0;   // up to, not including, `last`.

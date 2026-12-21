@@ -105,6 +105,7 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
             load_objects(pack.areas[state.area], player.camera, state.clock, state.objects);
     } else {
         resolve_contacts(player, state.inventory, state.objects, pack, state.clock);
+        step_falling_columns(player, state.inventory, state.objects, pack.areas[state.area]);
         if (state.inventory.energy == 0) {
             start_death(state, false);
             return;

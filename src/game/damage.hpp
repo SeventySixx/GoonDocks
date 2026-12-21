@@ -13,4 +13,9 @@ namespace gd::game {
 void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
                       const assets::AssetPack &pack, Clock clock);
 
+// The falling columns of the caves: they move on, and a player under one (as of the last frame)
+// loses energy. Call right after resolve_contacts, with the area the player is in.
+void step_falling_columns(Player &player, Inventory &inventory, Objects &objects,
+                          const assets::Area &area);
+
 } // namespace gd::game

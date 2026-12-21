@@ -47,6 +47,7 @@ public:
         : names_(&names), values_(std::move(values)) {}
 
     [[nodiscard]] long at(const std::string &name) const { return values_.at(names_->at(name)); }
+    [[nodiscard]] bool has(const std::string &name) const { return names_->count(name) != 0; }
 
 private:
     const Names *names_;
@@ -619,6 +620,8 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
     std::size_t rides = 0;
     std::size_t hits = 0;
     std::size_t strikes = 0;
+    std::size_t column_frames = 0;
+    std::size_t column_wrong = 0;
     Appearances appearances;
     const gd::assets::Area *area = nullptr;
     std::size_t compared = 0;
@@ -690,14 +693,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             }
             continue;
         }
-        const bool same_run =
-            player && comparable(row) && row.at("placed") == 0 &&
-            // Nor a frame in which the probe hands the player something.
-            row.at("max1") == previous.at("max1") &&
-            // The falling hazards are not implemented, nor healing other than by pick-ups.
-            row.at("health") <= previous.at("health") + 8 &&
-            (previous.at("hazard") == 0 || row.at("health") == previous.at("health")) &&
-            row.at("layer") == area->layer && row.at("area") == area->index;
+        const bool same_run = player && comparable(row) && row.at("placed") == 0 &&
+                              // Nor a frame in which the probe hands the player something.
+                              row.at("max1") == previous.at("max1") &&
+                              // Healing other than by pick-ups is not implemented.
+                              row.at("health") <= previous.at("health") + 8 &&
+                              row.at("layer") == area->layer && row.at("area") == area->index;
         if (!same_run) {
             player.reset();
             // A probe can move the original somewhere else; it says so.
@@ -781,10 +782,48 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             enemy.struck = (previous.at(name + "struck") & 1) != 0;
         }
         const Objects loaded = objects;
+        // The falling columns of the caves are carried on from the last row, as the enemies are.
+        const bool columns_known = row.has("ftimer0");
+        if (columns_known) {
+            for (std::size_t c = 0; c < objects.falling.size(); ++c) {
+                const std::string which = std::to_string(c);
+                objects.falling[c] = {static_cast<int>(previous.at("fentry" + which)),
+                                      static_cast<int>(previous.at("ftimer" + which))};
+            }
+            objects.crushing = previous.at("hazard") != 0;
+            objects.columns_camera = static_cast<int>(previous.at("camera") >> 8);
+            objects.columns_scrolled =
+                i >= 2 && (rows[i - 2].at("camera") >> 8) != (previous.at("camera") >> 8);
+        }
         const int energy = inventory.energy;
         inventory = inventory_of(previous);
         inventory.energy = energy;
         gd::game::resolve_contacts(*player, inventory, objects, pack, clock_of(row));
+        gd::game::step_falling_columns(*player, inventory, objects, *area);
+        if (columns_known) {
+            // A column frame is one in which a column is on screen; the original's buffer for the
+            // video chip decides whether the second of two moves on, which is only approximated.
+            for (std::size_t c = 0; c < objects.falling.size(); ++c) {
+                const std::string which = std::to_string(c);
+                const bool moves = objects.falling[c].timer != loaded.falling[c].timer ||
+                                   row.at("ftimer" + which) != previous.at("ftimer" + which);
+                column_frames += moves ? 1 : 0;
+                column_wrong += moves && !(inventory.energy < previous.at("health")) &&
+                                        (objects.falling[c].entry != row.at("fentry" + which) ||
+                                         objects.falling[c].timer != row.at("ftimer" + which))
+                                    ? 1
+                                    : 0;
+            }
+            // On the frame it hurts, the original's buffer holds what the hurt wrote, and what
+            // that does to the column is not known.
+            const bool hurt_now = inventory.energy < previous.at("health");
+            if (!hurt_now && objects.crushing != (row.at("hazard") != 0)) {
+                std::fprintf(stderr,
+                             "%s: falling column differs at frame %ld: ours %d, original %ld\n",
+                             path, row.at("frame"), objects.crushing ? 1 : 0, row.at("hazard"));
+                return {};
+            }
+        }
         for (std::size_t slot = gd::game::kFirstDwellerSlot; slot < gd::game::kSlots; ++slot) {
             struck += objects.slots[slot].hit_points < loaded.slots[slot].hit_points ? 1 : 0;
         }
@@ -864,9 +903,10 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
     }
     std::printf("%s: %zu of %zu frames match, %zu on a platform, %zu area changes, "
                 "%zu of %zu enemies appear wrongly, %zu of %zu enemy frames act wrongly, "
-                "%zu hits, %zu strikes\n",
+                "%zu hits, %zu strikes, %zu of %zu falling column frames off\n",
                 path, compared, rows.size(), rides, crossings, appearances.wrong, appearances.seen,
-                appearances.behaviour_wrong, appearances.behaviours, hits, strikes);
+                appearances.behaviour_wrong, appearances.behaviours, hits, strikes, column_wrong,
+                column_frames);
     return {appearances.wrong == 0 && appearances.behaviour_wrong == 0 && deaths.wrong == 0,
             compared};
 }

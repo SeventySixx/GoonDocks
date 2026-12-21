@@ -16,7 +16,7 @@ do
             out:write(",e" .. slot .. name)
         end
     end
-    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh,noenemies,keys,ammo1,ammo2,maxkeys,max1,max2,levels,items,uses,drop,prize,cycle\n")
+    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh,noenemies,keys,ammo1,ammo2,maxkeys,max1,max2,levels,items,uses,drop,prize,cycle,fentry0,fentry1,ftimer0,ftimer1\n")
     local count = 0
     local given = false
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
@@ -109,7 +109,8 @@ do
         for a = 0x500, 0x507 do
             if a ~= 0x503 then out:write("," .. r(a)) end
         end
-        out:write(string.format(",%d,%d,%d,%d,%d\n", r(0x50B), r(0x50E), r(0x51D), r(0x524), r(0x525)))
+        out:write(string.format(",%d,%d,%d,%d,%d", r(0x50B), r(0x50E), r(0x51D), r(0x524), r(0x525)))
+        out:write(string.format(",%d,%d,%d,%d\n", r(0x52B), r(0x52C), r(0x52D), r(0x52E)))
         -- A run can be given room for ammunition and keys, and what thieves are after: without
         -- items it would have none. Once, when it has arrived.
         if TRACE_ITEMS and not given and count > 1640 then
