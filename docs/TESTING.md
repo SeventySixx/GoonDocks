@@ -52,6 +52,9 @@ Partial map: datacrystal.tcrf.net/wiki/The_Goonies_II/RAM_map
   speeds, timers, animation) and the random number the logic of the frame saw (`rnd`).
 
 ### Daily loop for enemy behaviour (scripts in the ignored `local/edge/`, recreate if missing)
+- To save time while fixing differences, give `gd_replay` only the traces that concern the work
+  (e.g. `local/traces/fight10*/player.csv`, a few seconds); replay everything once, on the final
+  code (`ctest`, 2-3 minutes).
 - Replay of every trace: `build/local/tests/gd_replay.exe build/local/bin/goondocks.assets
   local/traces/*/player.csv` (about 40 s). It prints, per trace, frames matched, appearance
   differences and `N of M enemy frames act wrongly`; add a probe column, re-run
@@ -107,6 +110,11 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   room for keys and ammunition, and what a thief takes: without items there is none. The replay
   compares what is carried and the counters of drops and prizes.
   Runs `fight101` and up are next to the walkers that shoot (`GUNMEN`).
+  Runs `fight201` and up are next to types `$25` and `$26`. Random play never brings in the only
+  `$25` (layer 0 area 0): it was verified by turning every `$27` of the original into a `$25` while
+  recording (`local/scratch/r37b.py`, traces in `local/scratch/t37/`, not registered with ctest).
+  In those, "enemy differs" lines are expected, and so are differences on a frame the original was
+  late with (two rows with the same clock: the second has the value).
   Death runs take the player's last energy twice during random play; from every frame a life is
   lost on (in any trace) the replay compares the fall and the place of the return.
 - Status bar: compared on 2026-12-21 with an emulator screenshot of a filled inventory, no

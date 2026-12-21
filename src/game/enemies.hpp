@@ -17,6 +17,8 @@ inline constexpr std::size_t kAnySlot = std::numeric_limits<std::size_t>::max();
 struct Made {
     Object object;
     std::size_t slot = kAnySlot;
+    std::optional<Object> second{}; // Another, when two are made at once.
+    std::size_t second_slot = kAnySlot;
 };
 
 // What an enemy needs to know about the world around it.

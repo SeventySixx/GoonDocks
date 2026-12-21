@@ -103,8 +103,30 @@ constexpr int kTrapNear = 0x20;    // when the player is this near.
 constexpr int kHomeWait = 0x20;    // Types 15 and 30 stand this long,
 constexpr int kHomeWaitMin = 0x10; // at least this long after the first time,
 constexpr int kHomeRange = 6;      // and walk back to within this many steps of home.
-constexpr int kGunmanType = 0x27;  // Walks, jumps gaps and walls, and shoots;
-constexpr int kBulletType = 0x2C;  // knocked down, it gets up again.
+// Types 37 to 39 walk, jump gaps and walls, and attack; knocked down, they get up again.
+constexpr int kClimberType = 0x25; // Uses ladders and throws what bounces,
+constexpr int kBomberType = 0x26;  // throws what splits in three,
+constexpr int kGunmanType = 0x27;  // shoots.
+constexpr int kBouncerType = 0x28;
+constexpr int kSplitterType = 0x29;
+constexpr int kBulletType = 0x2C;
+constexpr int kClimberFar = 0x38; // Rows to the player from which it goes for a ladder.
+constexpr int kClimberLongWalk = 0x80;
+constexpr int kWantsUp = 0x08; // What it looks for,
+constexpr int kWantsDown = 0x10;
+constexpr int kLadderBeyond = 8; // this far below or above its reach.
+constexpr int kLadderAside = 3;
+constexpr int kClimbSpeed = 0x80;
+constexpr int kClimbPause = 0x18;
+constexpr int kClimbSink = 8; // It begins a way down this much lower,
+constexpr int kClimbOver = 4; // and ends a way up this much higher.
+constexpr int kBouncerGravity = 0x20;
+constexpr int kBouncerLimit = 3;
+constexpr int kBouncerThrow = -0x300;
+constexpr int kBouncerBurst = 0x20; // Frames of the explosion.
+constexpr int kSplitterNear = 0x20;
+constexpr int kSplitterShortest = 2;
+constexpr int kSplitterSpread = 0xE0;
 constexpr int kBulletFrames = 0x80;
 constexpr int kBulletAbove = 5; // How high above itself it shoots.
 constexpr int kGunmanWait = 0x40;
@@ -1776,6 +1798,10 @@ void send_off(Object &thief, const assets::AssetPack &pack, int player_column) {
 constexpr auto kGunmanWalks = static_cast<AnimationId>(38);
 constexpr auto kGunmanShoots = static_cast<AnimationId>(41);
 constexpr auto kGunmanLies = static_cast<AnimationId>(78);
+constexpr auto kClimberClimbs = static_cast<AnimationId>(81);
+constexpr auto kClimberDescends = static_cast<AnimationId>(88);
+constexpr auto kClimberThrows = static_cast<AnimationId>(90);
+constexpr auto kClimberLies = static_cast<AnimationId>(92);
 
 // The top of the walker's wait: 0:9E01 reads a byte at $0F + slot, which is not the random number
 // but whatever the program keeps there. For all but two slots it is zero.
@@ -1789,6 +1815,22 @@ void gunman_set_off(Object &enemy, const Surroundings &world) {
     start_animation(enemy.animation, kGunmanWalks);
     enemy.timer = gunman_wait(world);
     enemy.phase = 1;
+    if (static_cast<int>(enemy.type) != kClimberType) {
+        return;
+    }
+    // A0F7: far above or below, it walks long and looks for a ladder.
+    const int rows = world.player_y - enemy.y;
+    if (std::abs(rows) >= kClimberFar) {
+        enemy.timer = (world.clock.random & 0x7F) + kClimberLongWalk;
+        enemy.shot = (enemy.shot & ~(kWantsUp | kWantsDown)) | (rows < 0 ? kWantsUp : kWantsDown);
+    }
+}
+
+// 9956: ways up and down where it stands.
+[[nodiscard]] int ladders(const Object &enemy, const Surroundings &world) {
+    const int beyond = kind_of(enemy, world).reach.y + kLadderBeyond;
+    return (cell_at(enemy, world, 0, beyond) == kLadder ? kWantsDown : 0) |
+           (cell_at(enemy, world, 0, -beyond) == kLadder ? kWantsUp : 0);
 }
 
 [[nodiscard]] int scrolled_column(const Object &enemy, const Surroundings &world) {
@@ -1817,6 +1859,12 @@ void gunman_step(Object &enemy, const Surroundings &world) {
         enemy.phase = 0;
     };
     if (probe.no_ground_ahead) {
+        if ((enemy.shot & kWantsDown) != 0) { // Off the edge.
+            gunman_take_off(enemy, world);
+            enemy.speed_y = 0;
+            enemy.state = 2;
+            return;
+        }
         if (!outside(enemy) && towards) {
             jump();
             return;
@@ -1841,6 +1889,9 @@ void gunman_step(Object &enemy, const Surroundings &world) {
             enemy.x = before;
             turn_round(enemy, world);
         }
+    } else if ((enemy.shot & ladders(enemy, world)) != 0) {
+        enemy.state = 3;
+        enemy.phase = 0;
     } else if (--enemy.timer == 0) {
         enemy.phase = 0;
     } else if ((world.clock.frame & 1) == 0 && count_down(enemy.aux)) {
@@ -1875,6 +1926,66 @@ void gunman_jump(Object &enemy, const Surroundings &world) {
     }
 }
 
+// 9F53: up or down a ladder.
+void climber_ladder(Object &enemy, const Surroundings &world) {
+    const auto walk_again = [&] {
+        gunman_set_off(enemy, world);
+        enemy.shot &= ~(kWantsUp | kWantsDown);
+        enemy.state = 1;
+        start_animation(enemy.animation, kGunmanWalks);
+    };
+    switch (enemy.phase) {
+    case 0:
+        enemy.x += (enemy.direction == 0 ? kLadderAside : -kLadderAside) * 256;
+        turn_round(enemy, world);
+        enemy.speed_x = 0;
+        if ((enemy.shot & kWantsUp) != 0) {
+            start_animation(enemy.animation, kClimberClimbs);
+            enemy.speed_y = -kClimbSpeed;
+            enemy.phase = 1;
+        } else {
+            start_animation(enemy.animation, kClimberDescends);
+            enemy.gravity = kClimbPause;
+            enemy.y = (enemy.y + kClimbSink) & 0xFF;
+            enemy.speed_y = kClimbSpeed;
+            enemy.phase = 3;
+        }
+        break;
+    case 1:
+        move_y(enemy);
+        if (!look_ahead(enemy, world).no_ground_ahead) {
+            enemy.gravity = kClimbPause;
+            start_animation(enemy.animation, kClimberDescends);
+            enemy.phase = 2;
+        }
+        break;
+    case 2:
+        if (count_down(enemy.gravity)) {
+            enemy.y = (enemy.y - kClimbOver) & 0xFF;
+            settle(enemy, world);
+            walk_again();
+        }
+        break;
+    case 3:
+        if (enemy.gravity != 0) {
+            if (--enemy.gravity == 0) {
+                start_animation(enemy.animation, kClimberClimbs);
+            }
+            break;
+        }
+        move_y(enemy);
+        if (!look_ahead(enemy, world).no_ground_ahead) {
+            enemy.y = (enemy.y + kLadderAside) & 0xFF;
+            settle(enemy, world);
+            enemy.phase = 4;
+        }
+        break;
+    default:
+        walk_again();
+        break;
+    }
+}
+
 // A032: a hop, a long lie, and up again.
 void gunman_down(Object &enemy, const Surroundings &world) {
     switch (enemy.phase) {
@@ -1889,7 +2000,9 @@ void gunman_down(Object &enemy, const Surroundings &world) {
         move_y(enemy);
         if (!look_ahead(enemy, world).no_ground_ahead) {
             settle(enemy, world);
-            start_animation(enemy.animation, kGunmanLies);
+            start_animation(enemy.animation, static_cast<int>(enemy.type) == kClimberType
+                                                 ? kClimberLies
+                                                 : kGunmanLies);
             enemy.timer = kGunmanDown;
             enemy.phase = 2;
         }
@@ -1926,6 +2039,123 @@ void gunman_down(Object &enemy, const Surroundings &world) {
     return std::nullopt;
 }
 
+// A0D0, A245 and A2D2: what each throws, from where it stands and the way it looks.
+[[nodiscard]] std::optional<Made> make_thrown(const Object &parent, const Surroundings &world,
+                                              int type) {
+    for (std::size_t slot = kSlots; slot-- > kFirstDwellerSlot;) {
+        if (world.slots[slot].type != ObjectType::None) {
+            continue;
+        }
+        const assets::EnemyKind &kind = world.pack.enemies[static_cast<std::size_t>(type)];
+        Object thrown;
+        thrown.type = static_cast<ObjectType>(type);
+        thrown.flags = kind.flags;
+        thrown.hit_points = kind.hit_points;
+        thrown.x = parent.x;
+        thrown.y = parent.y;
+        start_animation(thrown.animation, static_cast<AnimationId>(kind.animations.front()));
+        go(thrown, world, parent.direction == 0);
+        if (type == kBouncerType) {
+            thrown.shot = (world.clock.random & 7) + 2; // Bounces.
+            thrown.gravity = kBouncerGravity;
+            thrown.fall_limit = kBouncerLimit;
+            thrown.speed_y = kBouncerThrow;
+        } else {
+            // It splits sooner the nearer the player is.
+            const int away = std::abs(player_column(world) - byte_column(parent));
+            const int wait = away < kSplitterNear ? 0 : (away - kSplitterNear) >> 2;
+            thrown.timer = wait != 0 ? wait : kSplitterShortest;
+        }
+        return Made{thrown, slot};
+    }
+    return std::nullopt;
+}
+
+// A088: type 37 stops, then throws once it is on screen.
+std::optional<Made> climber_throw(Object &enemy, const Surroundings &world) {
+    switch (enemy.phase) {
+    case 0:
+        enemy.aux = kGunmanAim;
+        start_animation(enemy.animation, kClimberThrows);
+        enemy.phase = 1;
+        break;
+    case 1:
+        if (count_down(enemy.aux) && !outside(enemy)) {
+            enemy.phase = 2;
+            return make_thrown(enemy, world, kBouncerType);
+        }
+        break;
+    default: {
+        const int random = world.clock.random;
+        enemy.aux = random >= 0x40 ? random : random + 0x60;
+        enemy.state = 1;
+        enemy.phase = 0;
+        break;
+    }
+    }
+    return std::nullopt;
+}
+
+// A171: it bounces a few times, then bursts.
+void bouncer(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        fall(enemy, world);
+        if (enemy.state != 0) {
+            enemy.shot = (enemy.shot - 1) & 0xFF;
+            if (enemy.shot < 0x80) {
+                enemy.state = 0;
+                enemy.speed_y = wrap16(-enemy.speed_y);
+            }
+        }
+        if (enemy.shot < 2) {
+            enemy.blink = enemy.shot + 2; // It flashes before it bursts.
+        }
+        break;
+    case 1:
+        enemy.flags = kind_of(enemy, world).flags;
+        enemy.timer = kBouncerBurst;
+        animate(enemy, world, 1);
+        next_state(enemy);
+        break;
+    default:
+        if (--enemy.timer == 0) {
+            enemy.type = ObjectType::Removed;
+        }
+        break;
+    }
+}
+
+// A2F1: it flies, then becomes three, one going on and the others up and down.
+std::optional<Made> splitter(Object &enemy, const Surroundings &world) {
+    if (enemy.state == 0 && --enemy.timer == 0) {
+        next_state(enemy);
+        return std::nullopt;
+    }
+    if (enemy.state != 1) {
+        move_x(enemy);
+        move_y(enemy);
+        return std::nullopt;
+    }
+    next_state(enemy);
+    std::optional<Made> made;
+    for (std::size_t slot = kSlots; slot-- > kFirstDwellerSlot;) {
+        if (world.slots[slot].type != ObjectType::None) {
+            continue;
+        }
+        Object piece = enemy;
+        piece.speed_y = made ? -kSplitterSpread : kSplitterSpread;
+        if (!made) {
+            made = Made{piece, slot};
+        } else {
+            made->second = piece;
+            made->second_slot = slot;
+            break;
+        }
+    }
+    return made;
+}
+
 // A29F: it stops, aims and shoots.
 std::optional<Made> gunman_shoot(Object &enemy, const Surroundings &world) {
     switch (enemy.phase) {
@@ -1939,7 +2169,9 @@ std::optional<Made> gunman_shoot(Object &enemy, const Surroundings &world) {
         if (--enemy.timer == 0) {
             enemy.phase = 2;
         } else if (enemy.timer == kGunmanFire && !outside(enemy)) {
-            return make_bullet(enemy, world);
+            return static_cast<int>(enemy.type) == kGunmanType
+                       ? make_bullet(enemy, world)
+                       : make_thrown(enemy, world, kSplitterType);
         }
         break;
     default: {
@@ -1969,15 +2201,23 @@ std::optional<Made> gunman(Object &enemy, const Surroundings &world) {
         } else {
             gunman_step(enemy, world);
         }
+        // Only type 37 keeps looking for ladders.
+        if (static_cast<int>(enemy.type) != kClimberType) {
+            enemy.shot &= ~(kWantsUp | kWantsDown);
+        }
         break;
     case 2:
         gunman_jump(enemy, world);
+        break;
+    case 3:
+        climber_ladder(enemy, world);
         break;
     case 4:
         gunman_down(enemy, world);
         break;
     case 5:
-        return gunman_shoot(enemy, world);
+        return static_cast<int>(enemy.type) == kClimberType ? climber_throw(enemy, world)
+                                                            : gunman_shoot(enemy, world);
     default:
         break;
     }
@@ -2011,7 +2251,11 @@ bool has_behaviour(ObjectType type) {
     case kLickerType:
     case kTongueType:
     case kPickupType:
+    case kClimberType:
+    case kBomberType:
     case kGunmanType:
+    case kBouncerType:
+    case kSplitterType:
     case kBulletType:
         return true;
     default:
@@ -2029,7 +2273,8 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
         type != 0x13 && type != 0x14 && type != 0x15 && type != 0x16 && type != 0x23 && type != 7 &&
         type != 8 && type != 0x0F && type != 0x1E && type != kShotType && type != kLurkerType &&
         type != kThiefType && type != kTongueType && type != kPickupType && type != kGunmanType &&
-        type != kBulletType) {
+        type != kBulletType && type != kClimberType && type != kBomberType &&
+        type != kBouncerType && type != kSplitterType) {
         appear(enemy, world);
         return std::nullopt;
     }
@@ -2085,8 +2330,15 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
     case kBulletType: // The same flight.
         shot_flight(enemy, world);
         break;
+    case kClimberType:
+    case kBomberType:
     case kGunmanType:
         return gunman(enemy, world);
+    case kBouncerType:
+        bouncer(enemy, world);
+        break;
+    case kSplitterType:
+        return splitter(enemy, world);
     case kLurkerType:
         lurker(enemy, world);
         break;

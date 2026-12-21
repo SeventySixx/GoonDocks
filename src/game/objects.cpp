@@ -445,6 +445,9 @@ void look_for_intruders(Objects &objects, const assets::AssetPack &pack, const a
 void place_made(Objects &objects, const Made &made) {
     if (made.slot != kAnySlot) {
         objects.slots[made.slot] = made.object;
+        if (made.second) {
+            objects.slots[made.second_slot] = *made.second;
+        }
         return;
     }
     for (std::size_t slot = kSlots; slot-- > kFirstIntruderSlot;) {

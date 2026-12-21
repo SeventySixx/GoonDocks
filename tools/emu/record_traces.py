@@ -115,6 +115,9 @@ RIDES = [
 # Near the walkers that shoot (type 39), where they come in while the player moves.
 GUNMEN = [(0, 2, 18, 0x70), (0, 2, 50, 0x60), (0, 2, 62, 0x60), (0, 2, 96, 0x50),
           (0, 2, 108, 0x70), (0, 2, 118, 0xB0)]
+# And near the two others of their family (types 37 and 38).
+RUFFIANS = [(0, 0, 30, 0x80), (2, 0, 98, 0x50), (2, 4, 16, 0x90), (2, 4, 78, 0x90),
+            (2, 4, 92, 0x90), (3, 2, 66, 0xC0)]
 
 
 FIGHTS = 4  # Runs from each place with attacks.
@@ -245,6 +248,8 @@ def main():
                             enumerate(ITEMS * FIGHTS, 1))
         results += pool.map(lambda item: record_ride(args.rom, *item, True, True),
                             enumerate(GUNMEN * FIGHTS, 101))
+        results += pool.map(lambda item: record_ride(args.rom, *item, True, True),
+                            enumerate(RUFFIANS * FIGHTS, 201))
         results += pool.map(lambda item: record_death(args.rom, *item),
                             [(n, place, DEATHS[n % len(DEATHS)])
                              for n, place in enumerate(RIDES, 1)])
