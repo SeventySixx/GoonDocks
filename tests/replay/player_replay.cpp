@@ -825,12 +825,14 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             std::fprintf(
                 stderr,
                 "%s: diverges at frame %ld (area %ld:%ld)\n"
-                "  ours:     camera %d x %d y %d speed_y %d sprite %d left %d\n"
-                "  original: camera %ld x %ld y %ld speed_y %d sprite %ld left %ld state %ld\n",
+                "  ours:     camera %d x %d y %d speed_y %d sprite %d left %d state %d speed_x %d\n"
+                "  original: camera %ld x %ld y %ld speed_y %d sprite %ld left %ld state %ld "
+                "speed_x %d\n",
                 path, row.at("frame"), row.at("layer"), row.at("area"), player->camera, player->x,
                 player->y, player->speed_y, player->animation.sprite, player->facing_left,
-                row.at("camera"), row.at("x"), row.at("y"), signed_speed(row.at("vy")),
-                row.at("pose"), row.at("facing"), row.at("state"));
+                static_cast<int>(player->state), player->speed_x, row.at("camera"), row.at("x"),
+                row.at("y"), signed_speed(row.at("vy")), row.at("pose"), row.at("facing"),
+                row.at("state"), signed_speed(row.at("vx")));
             return {};
         }
         ++compared;

@@ -8,6 +8,8 @@ namespace {
 constexpr int kHoldFrames = 12; // At the end of its string.
 constexpr int kLastPose = 5;    // It turns when the animation is done with this one,
 constexpr int kHeldPose = 4;    // and waits here.
+constexpr std::uint8_t kAttackSprite = 25;
+constexpr std::uint8_t kStrokeSprite = 28;
 
 // Puts it where its path says for a pose.
 void place(Yoyo &yoyo, const Player &player, const assets::AssetPack &pack, bool back, int pose) {
@@ -32,6 +34,15 @@ void place(Yoyo &yoyo, const Player &player, const assets::AssetPack &pack, bool
 // Back to what the player was doing.
 void end_attack(Player &player) {
     player.state = player.previous;
+    if (player.medium == Medium::Water) {
+        // The pose stays until the stroke changes it, except after sinking.
+        if (player.previous == PlayerState::Walking) {
+            start_animation(player.animation, AnimationId::Wade);
+        } else if (player.previous == PlayerState::Sinking) {
+            player.animation.sprite = kStrokeSprite;
+        }
+        return;
+    }
     switch (player.previous) {
     case PlayerState::Standing:
         break;
@@ -60,9 +71,16 @@ void throw_yoyo(Player &player, Objects &objects) {
         player.previous = player.state;
         player.state = PlayerState::Attacking;
     }
-    start_animation(player.animation, player.previous == PlayerState::Crouching
-                                          ? AnimationId::CrouchAttack
-                                          : AnimationId::Attack);
+    const bool in_water = player.medium == Medium::Water;
+    if (in_water &&
+        (player.previous == PlayerState::Swimming || player.previous == PlayerState::Sinking)) {
+        // The stroke goes on under the pose of the attack.
+        player.animation.sprite = kAttackSprite;
+    } else {
+        start_animation(player.animation, player.previous == PlayerState::Crouching
+                                              ? AnimationId::CrouchAttack
+                                              : AnimationId::Attack);
+    }
     objects.yoyo = {.stage = Yoyo::Stage::Out};
     start_animation(objects.yoyo.animation, AnimationId::YoyoOut);
 }

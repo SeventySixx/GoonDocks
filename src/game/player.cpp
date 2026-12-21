@@ -4,6 +4,7 @@
 #include "game/collision.hpp"
 #include "game/level.hpp"
 #include "game/yoyo.hpp"
+#include <cstdio>
 
 #include <algorithm>
 #include <array>
@@ -29,6 +30,7 @@ constexpr int kDiveSpeed = 0x100; // Either way.
 
 // Swimming poses, from the sprite of the Stroke animation on.
 constexpr std::uint8_t kStrokeSprite = 28;
+constexpr std::uint8_t kSinkingAttackSprite = 12; // While sinking and attacking.
 constexpr int kStrokePoses = 3;
 constexpr int kStrokeFirstDelay = 0x200;
 constexpr int kStrokeSlowing = 0x40;
@@ -510,6 +512,7 @@ private:
     }
 
     AreaExit run_in_water(InputFrame held, InputFrame pressed) {
+        bool emerged = false; // The buttons count from the next frame.
         switch (player_.state) {
         case PlayerState::Swimming:
             animate_stroke();
@@ -537,14 +540,16 @@ private:
                 rise_or_drop();
             } else {
                 start_stroke();
+                emerged = true;
             }
             break;
         case PlayerState::Attacking:
+            // Swimming or sinking go on, with the buttons, but in the pose of the attack.
             if (player_.previous == PlayerState::Swimming) {
-                animate_stroke();
                 fall(kWaterGravity);
             } else if (player_.previous == PlayerState::Sinking) {
-                player_.animation.sprite = kStrokeSprite;
+                player_.animation.sprite = kSinkingAttackSprite;
+                fall(kWaterGravity);
             } else {
                 brake();
             }
@@ -552,12 +557,18 @@ private:
         default:
             break;
         }
-        switch (player_.state) {
+        switch (emerged ? PlayerState::Emerging : player_.state) {
         case PlayerState::Standing:
         case PlayerState::Walking:
         case PlayerState::Swimming:
         case PlayerState::Sinking:
             control_in_water(held, pressed);
+            break;
+        case PlayerState::Attacking:
+            if (player_.previous == PlayerState::Swimming ||
+                player_.previous == PlayerState::Sinking) {
+                control_in_water(held, pressed);
+            }
             break;
         default:
             break;
