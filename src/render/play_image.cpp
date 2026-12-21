@@ -80,8 +80,9 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
             draw_marker(object.x >> 8, object.y, image);
         } else if (object.type != game::ObjectType::None &&
                    object.type != game::ObjectType::Removed && !object.concealed) {
-            draw_thing(pack, area, camera, object.animation.sprite, object.x >> 8, object.y, false,
-                       image, object.blink);
+            // Drawn facing right; looking left, it is mirrored.
+            draw_thing(pack, area, camera, object.animation.sprite, object.x >> 8, object.y,
+                       object.direction != 0, image, object.blink);
         }
     }
     const game::Yoyo &yoyo = objects.yoyo;

@@ -275,19 +275,22 @@ void compare_behaviour(const Object &before, const Object &ours, const Row &row,
         return;
     }
     const long column = object_column(at("x"), at("flags"));
-    const std::array<long, 6> theirs{at("state"),
+    const std::array<long, 7> theirs{at("state"),
                                      column * 256 + (at("x") & 0xFF),
                                      at("y"),
                                      signed_speed(at("sxh") * 256 + at("sxl")),
                                      signed_speed(at("syh") * 256 + at("syl")),
-                                     at("sprite")};
-    const std::array<long, 6> mine{ours.state,   ours.x,       ours.y,
-                                   ours.speed_x, ours.speed_y, ours.animation.sprite};
+                                     at("sprite"),
+                                     at("dir")};
+    const std::array<long, 7> mine{ours.state,    ours.x,       ours.y,
+                                   ours.speed_x,  ours.speed_y, ours.animation.sprite,
+                                   ours.direction};
     ++result.behaviours;
     if (theirs != mine && ++result.behaviour_wrong <= 5) {
         std::fprintf(stderr, "%s: enemy %ld in slot %zu differs at frame %ld\n", path,
                      static_cast<long>(before.type), slot, row.at("frame"));
-        static constexpr const char *kNames[]{"state", "x", "y", "speed_x", "speed_y", "sprite"};
+        static constexpr const char *kNames[]{"state",   "x",      "y",        "speed_x",
+                                              "speed_y", "sprite", "direction"};
         for (std::size_t k = 0; k < theirs.size(); ++k) {
             if (theirs[k] != mine[k]) {
                 std::fprintf(stderr, "    %s: ours %ld, original %ld\n", kNames[k], mine[k],
