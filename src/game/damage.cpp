@@ -127,6 +127,10 @@ void strike(Object &enemy, const Yoyo &yoyo, const assets::AssetPack &pack,
         enemy.flags = 0;
         enemy.stun = 0;
         enemy.blink = 0;
+    } else {
+        // Knocked down, not killed.
+        enemy.state = 4;
+        enemy.phase = 0;
     }
 }
 

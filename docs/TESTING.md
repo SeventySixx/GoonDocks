@@ -106,6 +106,7 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   Items runs (`TRACE_ITEMS`) are fights near types 26 and 32 in which the probe gives the player
   room for keys and ammunition, and what a thief takes: without items there is none. The replay
   compares what is carried and the counters of drops and prizes.
+  Runs `fight101` and up are next to the walkers that shoot (`GUNMEN`).
   Death runs take the player's last energy twice during random play; from every frame a life is
   lost on (in any trace) the replay compares the fall and the place of the return.
 - Status bar: compared on 2026-12-21 with an emulator screenshot of a filled inventory, no

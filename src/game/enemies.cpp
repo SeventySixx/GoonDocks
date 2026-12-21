@@ -103,7 +103,25 @@ constexpr int kTrapNear = 0x20;    // when the player is this near.
 constexpr int kHomeWait = 0x20;    // Types 15 and 30 stand this long,
 constexpr int kHomeWaitMin = 0x10; // at least this long after the first time,
 constexpr int kHomeRange = 6;      // and walk back to within this many steps of home.
-constexpr int kLurkerType = 0x18;  // Lies unseen; only an explosion moves it.
+constexpr int kGunmanType = 0x27;  // Walks, jumps gaps and walls, and shoots;
+constexpr int kBulletType = 0x2C;  // knocked down, it gets up again.
+constexpr int kBulletFrames = 0x80;
+constexpr int kBulletAbove = 5; // How high above itself it shoots.
+constexpr int kGunmanWait = 0x40;
+constexpr int kGunmanGravity = 0x14;
+constexpr int kGunmanJump = -0x300;
+constexpr int kGunmanFallLimit = 4;
+constexpr int kGunmanSameColumn = 5; // Back where it jumped from, within this.
+constexpr int kGunmanLanded = 0x80;
+constexpr int kGunmanAim = 0x30;
+constexpr int kGunmanFire = 0x18; // It fires when this much of the aim is left.
+constexpr int kGunmanFirstShotWait = 0x40;
+constexpr int kGunmanBounce = -0x200; // Knocked down, it hops
+constexpr int kGunmanHeavy = 0x28;
+constexpr int kGunmanDown = 0xA0; // and lies this long, in pairs of frames.
+constexpr int kGunmanLowestTop = 0x10;
+constexpr int kGunmanTop = 0x18;
+constexpr int kLurkerType = 0x18; // Lies unseen; only an explosion moves it.
 constexpr int kThiefType = 0x1A;
 constexpr int kThiefFrames = 0xC0; // Type 26 follows the player this long, in fours,
 constexpr int kThiefPull = 0x10;   // gaining this much speed a frame
@@ -1754,6 +1772,218 @@ void send_off(Object &thief, const assets::AssetPack &pack, int player_column) {
     thief.state = 5;
 }
 
+// The pictures of type 39, by what it does.
+constexpr auto kGunmanWalks = static_cast<AnimationId>(38);
+constexpr auto kGunmanShoots = static_cast<AnimationId>(41);
+constexpr auto kGunmanLies = static_cast<AnimationId>(78);
+
+// The top of the walker's wait: 0:9E01 reads a byte at $0F + slot, which is not the random number
+// but whatever the program keeps there. For all but two slots it is zero.
+[[nodiscard]] int gunman_wait(const Surroundings &world) {
+    const int held = world.slot == 13 ? 3 : world.slot == 14 ? world.clock.random : 0;
+    return (held & 0x3F) + kGunmanWait;
+}
+
+void gunman_set_off(Object &enemy, const Surroundings &world) {
+    go_towards_player(enemy, world);
+    start_animation(enemy.animation, kGunmanWalks);
+    enemy.timer = gunman_wait(world);
+    enemy.phase = 1;
+}
+
+[[nodiscard]] int scrolled_column(const Object &enemy, const Surroundings &world) {
+    return (world.camera + byte_column(enemy)) & 0xFF;
+}
+
+// 9EE2: up and forward.
+void gunman_take_off(Object &enemy, const Surroundings &world) {
+    enemy.mark = scrolled_column(enemy, world);
+    enemy.gravity = kGunmanGravity;
+    enemy.fall_limit = kGunmanFallLimit;
+    enemy.timer = 0;
+    enemy.speed_y = kGunmanJump;
+    enemy.phase = 1;
+}
+
+// 9E12: a step, and what to do about what is there.
+void gunman_step(Object &enemy, const Surroundings &world) {
+    const int before = enemy.x;
+    move_x(enemy);
+    const Probe probe = look_ahead(enemy, world);
+    const bool towards = (player_column(world) >= byte_column(enemy)) == (enemy.direction == 0);
+    const auto jump = [&] {
+        enemy.x = before;
+        enemy.state = 2;
+        enemy.phase = 0;
+    };
+    if (probe.no_ground_ahead) {
+        if (!outside(enemy) && towards) {
+            jump();
+            return;
+        }
+        // Ground on one side only: that way. On neither: down.
+        const int side = kind_of(enemy, world).reach.x;
+        const int down = kind_of(enemy, world).reach.y;
+        const bool left_open = lets_through(cell_at(enemy, world, -side, down));
+        const bool right_open = lets_through(cell_at(enemy, world, side, down));
+        if (left_open && right_open) {
+            gunman_take_off(enemy, world);
+            enemy.speed_y = 0;
+            enemy.state = 2;
+        } else {
+            enemy.x = before;
+            go(enemy, world, left_open);
+        }
+    } else if (probe.wall) {
+        if (!outside(enemy) && towards) {
+            jump();
+        } else {
+            enemy.x = before;
+            turn_round(enemy, world);
+        }
+    } else if (--enemy.timer == 0) {
+        enemy.phase = 0;
+    } else if ((world.clock.frame & 1) == 0 && count_down(enemy.aux)) {
+        enemy.state = 5;
+        enemy.phase = 0;
+    }
+}
+
+// 9ED8: the jump, and what follows the landing.
+void gunman_jump(Object &enemy, const Surroundings &world) {
+    if (enemy.phase == 0) {
+        gunman_take_off(enemy, world);
+        return;
+    }
+    fall(enemy, world);
+    if (enemy.y >= kGunmanLowestTop && enemy.y < kGunmanTop) {
+        enemy.y = kGunmanTop;
+    }
+    if (enemy.state == 2) {
+        return;
+    }
+    const bool back = std::abs(scrolled_column(enemy, world) - enemy.mark) < kGunmanSameColumn;
+    enemy.state = 1;
+    enemy.phase = 0;
+    if (back) {
+        // It got nowhere: it walks the other way for a while.
+        const int looked = enemy.direction;
+        gunman_set_off(enemy, world);
+        enemy.direction = looked;
+        enemy.timer = kGunmanLanded;
+        turn_round(enemy, world);
+    }
+}
+
+// A032: a hop, a long lie, and up again.
+void gunman_down(Object &enemy, const Surroundings &world) {
+    switch (enemy.phase) {
+    case 0:
+        enemy.flags = 0;
+        enemy.gravity = kGunmanHeavy;
+        enemy.speed_y = kGunmanBounce;
+        enemy.phase = 1;
+        break;
+    case 1:
+        enemy.speed_y = wrap16(enemy.speed_y + enemy.gravity);
+        move_y(enemy);
+        if (!look_ahead(enemy, world).no_ground_ahead) {
+            settle(enemy, world);
+            start_animation(enemy.animation, kGunmanLies);
+            enemy.timer = kGunmanDown;
+            enemy.phase = 2;
+        }
+        break;
+    default:
+        if ((world.clock.frame & 1) == 0 && --enemy.timer == 0) {
+            enemy.flags = kind_of(enemy, world).flags;
+            enemy.hit_points = kind_of(enemy, world).hit_points;
+            enemy.state = 1;
+            enemy.phase = 0;
+        }
+        break;
+    }
+}
+
+[[nodiscard]] std::optional<Made> make_bullet(const Object &parent, const Surroundings &world) {
+    for (std::size_t slot = kSlots; slot-- > kFirstDwellerSlot;) {
+        if (world.slots[slot].type != ObjectType::None) {
+            continue;
+        }
+        const assets::EnemyKind &kind = world.pack.enemies[kBulletType];
+        Object bullet;
+        bullet.type = static_cast<ObjectType>(kBulletType);
+        bullet.state = 2;
+        bullet.flags = kind.flags;
+        bullet.hit_points = kind.hit_points;
+        bullet.aux = kBulletFrames;
+        bullet.x = parent.x;
+        bullet.y = (parent.y - kBulletAbove) & 0xFF;
+        start_animation(bullet.animation, static_cast<AnimationId>(kind.animations.front()));
+        go(bullet, world, parent.direction == 0);
+        return Made{bullet, slot};
+    }
+    return std::nullopt;
+}
+
+// A29F: it stops, aims and shoots.
+std::optional<Made> gunman_shoot(Object &enemy, const Surroundings &world) {
+    switch (enemy.phase) {
+    case 0:
+        start_animation(enemy.animation, kGunmanShoots);
+        enemy.timer = kGunmanAim;
+        go_towards_player(enemy, world);
+        enemy.phase = 1;
+        break;
+    case 1:
+        if (--enemy.timer == 0) {
+            enemy.phase = 2;
+        } else if (enemy.timer == kGunmanFire && !outside(enemy)) {
+            return make_bullet(enemy, world);
+        }
+        break;
+    default: {
+        const int random = world.clock.random;
+        enemy.aux = random >= 0x40 ? random : random + 0x60;
+        enemy.state = 1;
+        enemy.phase = 0;
+        break;
+    }
+    }
+    return std::nullopt;
+}
+
+std::optional<Made> gunman(Object &enemy, const Surroundings &world) {
+    switch (enemy.state) {
+    case 0:
+        enemy.flags = kind_of(enemy, world).flags;
+        enemy.hit_points = kind_of(enemy, world).hit_points;
+        enemy.phase = 0;
+        enemy.timer = kGunmanWait;
+        enemy.aux = kGunmanFirstShotWait;
+        next_state(enemy);
+        break;
+    case 1:
+        if (enemy.phase == 0) {
+            gunman_set_off(enemy, world);
+        } else {
+            gunman_step(enemy, world);
+        }
+        break;
+    case 2:
+        gunman_jump(enemy, world);
+        break;
+    case 4:
+        gunman_down(enemy, world);
+        break;
+    case 5:
+        return gunman_shoot(enemy, world);
+    default:
+        break;
+    }
+    return std::nullopt;
+}
+
 bool has_behaviour(ObjectType type) {
     switch (static_cast<int>(type)) {
     case 1:
@@ -1781,6 +2011,8 @@ bool has_behaviour(ObjectType type) {
     case kLickerType:
     case kTongueType:
     case kPickupType:
+    case kGunmanType:
+    case kBulletType:
         return true;
     default:
         return false;
@@ -1796,7 +2028,8 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
     if (enemy.state < 2 && type != 0x10 && type != 0x11 && type != 0x17 && type != kBombType &&
         type != 0x13 && type != 0x14 && type != 0x15 && type != 0x16 && type != 0x23 && type != 7 &&
         type != 8 && type != 0x0F && type != 0x1E && type != kShotType && type != kLurkerType &&
-        type != kThiefType && type != kTongueType && type != kPickupType) {
+        type != kThiefType && type != kTongueType && type != kPickupType && type != kGunmanType &&
+        type != kBulletType) {
         appear(enemy, world);
         return std::nullopt;
     }
@@ -1849,8 +2082,11 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
         homebody(enemy, world);
         break;
     case kShotType:
+    case kBulletType: // The same flight.
         shot_flight(enemy, world);
         break;
+    case kGunmanType:
+        return gunman(enemy, world);
     case kLurkerType:
         lurker(enemy, world);
         break;
