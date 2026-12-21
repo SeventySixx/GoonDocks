@@ -51,6 +51,16 @@ Partial map: datacrystal.tcrf.net/wiki/The_Goonies_II/RAM_map
   cause unknown): the cut row is dropped. The trace now has the enemies' full state (state,
   speeds, timers, animation) and the random number the logic of the frame saw (`rnd`).
 
+### Daily loop for enemy behaviour (scripts in the ignored `local/edge/`, recreate if missing)
+- Replay of every trace: `build/local/tests/gd_replay.exe build/local/bin/goondocks.assets
+  local/traces/*/player.csv` (about 40 s). It prints, per trace, frames matched, appearance
+  differences and `N of M enemy frames act wrongly`; add a probe column, re-run
+  `python tools/emu/record_traces.py ROM` (about 2 min, 100+ runs) when a new field is needed.
+- A frame that differs prints the field (`state`, `x`, `y`, `speed_x`, `speed_y`, `sprite`) ours
+  versus the original's; look at the trace rows around it with a small Python script.
+- Disassemble: `tools/analysis/dis6502.py`, or a helper that prints a bank range with the
+  decoded JSR tables (the `JSR $D4D7` dispatch is followed by a word table, not code).
+
 ### Verifying the asset pack
 `gfx_sets.py ROM --pack FILE [--check RUN]` compares the pack with an independent Python decoding,
 and composes its tiles to compare with emulator CHR-RAM. To check a set whose area you cannot
