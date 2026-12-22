@@ -4,6 +4,7 @@
 #include "core/input_frame.hpp"
 #include "game/inventory.hpp"
 #include "game/objects.hpp"
+#include "game/pause.hpp"
 #include "game/player.hpp"
 #include "game/rooms.hpp"
 
@@ -31,6 +32,7 @@ struct GameState {
     std::size_t area = 0; // Index in the pack.
     std::optional<Visit> visit;
     std::optional<Death> death;
+    std::optional<Pause> pause; // The rest of the game waits.
     InputFrame previous; // Buttons held on the last frame.
     bool up_used = false;
 };

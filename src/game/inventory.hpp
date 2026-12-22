@@ -24,6 +24,7 @@ struct Inventory {
     int max_ammo_1 = 0;
     int ammo_2 = 0;
     int max_ammo_2 = 0;
+    int shoes = 0; // Which pair is worn: 0 the first, 1 and 2 those taken in the rooms.
     int slingshot_shots = 0;
     bool has_slingshot = false; // What the rare prize gives.
     bool has_boomerang = false; // Enemies of type 26 take it away.

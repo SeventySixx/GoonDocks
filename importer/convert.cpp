@@ -978,6 +978,192 @@ bool convert_pictures(std::span<const std::uint8_t> data, assets::AssetPack &pac
                 kMenuText, kBlankStart);
 }
 
+// The pause screen: frames drawn by code, titles and the lives' face from scripts, then what is
+// owned, stamped over it by tables of the fixed bank.
+constexpr std::uint8_t kPauseColors = 0x1D;
+constexpr std::uint8_t kPauseTitles = 0x1E;
+constexpr std::uint8_t kPauseLives = 0x27;
+constexpr std::array<std::uint8_t, 2> kMapNames{0x0B, 0x0C};
+constexpr std::uint16_t kIconRecords = 0xDCDB;
+constexpr std::array<int, 7> kIconCounts{3, 2, 6, 4, 3, 3, 3}; // Records, in the stamps' order:
+constexpr std::array<std::size_t, 7> kIconStamps{
+    assets::kStampWeapons,   assets::kStampSubWeapons,  assets::kStampTools,
+    assets::kStampEquipment, assets::kStampShoes,       assets::kStampGoonies,
+    assets::kStampGoonies + 3};
+constexpr std::uint16_t kCurrentRecords = 0xDD9D;
+constexpr std::uint16_t kCurrentPlaces = 0xDD8B; // Two rows and the attribute, per box.
+constexpr std::uint16_t kMapLists = 0xDBE2;
+constexpr std::uint16_t kCursorColumns = 0xD8AE;
+constexpr std::uint16_t kCursorRows = 0xD8B6;
+constexpr std::uint8_t kMapSquare = 0x5D;
+constexpr std::uint8_t kMapGoonie = 0x5F;
+
+void add_cell(assets::Stamp &stamp, int address, std::uint8_t value, bool &ok) {
+    const int offset = address - kNametable;
+    if (offset < 0 || offset >= static_cast<int>(assets::kStaticScreenBytes)) {
+        ok = false;
+        return;
+    }
+    stamp.push_back({static_cast<std::uint16_t>(offset), value});
+}
+
+// Addresses in these tables are stored high byte first.
+int screen_address(const Prg &prg, std::size_t at, bool &ok) {
+    const int high = fixed_byte(prg, at, ok);
+    return high << 8 | fixed_byte(prg, at + 1, ok);
+}
+
+// A frame as the original draws it: corners and edge of the two horizontal sides.
+void draw_frame(std::vector<std::uint8_t> &screen) {
+    struct Line {
+        int address;
+        int length;
+        bool bottom;
+    };
+    struct Side {
+        int address;
+        int length;
+    };
+    constexpr std::array<Line, 10> kLines{{{0x2141, 6, false},  {0x2241, 6, true},
+                                           {0x208D, 12, false}, {0x216D, 12, true},
+                                           {0x218A, 16, false}, {0x232A, 16, true},
+                                           {0x2261, 6, false},  {0x2301, 6, true},
+                                           {0x2081, 8, false},  {0x2101, 8, true}}};
+    constexpr std::array<Side, 10> kSides{{{0x2161, 7}, {0x2168, 7}, {0x20AD, 6}, {0x20BA, 6},
+                                           {0x21AA, 12}, {0x21BB, 12}, {0x2281, 4}, {0x2288, 4},
+                                           {0x20A1, 3}, {0x20AA, 3}}};
+    constexpr std::uint8_t kCorner = 0x43;
+    constexpr std::uint8_t kEdge = 0x47;
+    constexpr std::uint8_t kEndCorner = 0x45;
+    constexpr std::uint8_t kSide = 0x48;
+    for (const Line &line : kLines) {
+        auto at = static_cast<std::size_t>(line.address - kNametable);
+        screen[at++] = static_cast<std::uint8_t>(kCorner + (line.bottom ? 1 : 0));
+        for (int i = 0; i < line.length; ++i) {
+            screen[at++] = kEdge;
+        }
+        screen[at] = static_cast<std::uint8_t>(kEndCorner + (line.bottom ? 1 : 0));
+    }
+    for (const Side &side : kSides) {
+        for (int i = 0; i < side.length; ++i) {
+            screen[static_cast<std::size_t>(side.address - kNametable + 32 * i)] = kSide;
+        }
+    }
+}
+
+bool convert_icons(const Prg &prg, std::vector<std::uint8_t> &screen, assets::PauseScreen &out) {
+    bool ok = true;
+    for (std::size_t record = 0; record < kIconCounts.size(); ++record) {
+        std::size_t at = fixed_word(prg, kIconRecords + 2 * record, ok);
+        for (int row = 0; row < 2; ++row) {
+            const int address = screen_address(prg, at, ok);
+            at += 2;
+            for (int cell = 0; ok && cell < 2 * kIconCounts[record]; ++cell) {
+                add_cell(out.stamps[kIconStamps[record] + static_cast<std::size_t>(cell / 2)],
+                         address + cell, fixed_byte(prg, at++, ok), ok);
+            }
+        }
+        // The colours of the boxes, whatever is in them.
+        const int attributes = screen_address(prg, at, ok);
+        at += 2;
+        for (int i = 0; ok && fixed_byte(prg, at, ok) != 0xFF; ++i, ++at) {
+            const int offset = attributes - kNametable + i;
+            if (offset < 0 || offset >= static_cast<int>(screen.size())) {
+                return false;
+            }
+            screen[static_cast<std::size_t>(offset)] = fixed_byte(prg, at, ok);
+        }
+    }
+    return ok;
+}
+
+bool convert_current_icons(const Prg &prg, assets::PauseScreen &out) {
+    bool ok = true;
+    for (std::size_t item = 0; item < 9; ++item) {
+        // The box of the weapon, of the sub-weapon, of the shoes; the suit is a weapon.
+        const std::size_t box = item < 3 || item == 8 ? 0 : item < 5 ? 1 : 2;
+        assets::Stamp &stamp = out.stamps[assets::kStampCurrent + item];
+        std::size_t at = fixed_word(prg, kCurrentRecords + 2 * item, ok);
+        for (std::size_t row = 0; row < 3; ++row) {
+            const int address = screen_address(prg, kCurrentPlaces + 6 * box + 2 * row, ok);
+            for (int i = 0; ok && (row < 2 ? i < 2 : fixed_byte(prg, at, ok) != 0xFF); ++i) {
+                add_cell(stamp, address + i, fixed_byte(prg, at++, ok), ok);
+            }
+        }
+    }
+    return ok;
+}
+
+// A list of runs "address, length" of one tile, ended by $FF.
+void add_runs(const Prg &prg, std::size_t at, std::uint8_t tile, assets::Stamp &stamp, bool &ok) {
+    for (; ok && fixed_byte(prg, at, ok) != 0xFF; at += 3) {
+        const int address = screen_address(prg, at, ok);
+        for (int i = 0; ok && i < fixed_byte(prg, at + 2, ok); ++i) {
+            add_cell(stamp, address + i, tile, ok);
+        }
+    }
+}
+
+bool convert_pause_map(const Prg &prg, std::size_t areas, assets::PauseScreen &out) {
+    bool ok = true;
+    // Tables of lists: 0 and 1 the squares, 2 the player by area, 4 and 5 the Goonies.
+    const auto list = [&](std::size_t table, std::size_t index) -> std::size_t {
+        const std::size_t first = fixed_word(prg, kMapLists + 2 * table, ok);
+        return fixed_word(prg, first + 2 * index, ok);
+    };
+    add_runs(prg, list(0, 0), kMapSquare, out.stamps[assets::kStampFrontMap], ok);
+    add_runs(prg, list(1, 0), kMapSquare, out.stamps[assets::kStampBackMap], ok);
+    for (std::size_t area = 0; ok && area < areas; ++area) {
+        out.spots.push_back(
+            static_cast<std::uint16_t>(screen_address(prg, list(2, area), ok) - kNametable));
+    }
+    // By Goonie: which table and entry.
+    constexpr std::array<std::array<std::size_t, 2>, 6> kMarks{
+        {{5, 0}, {4, 0}, {5, 1}, {5, 2}, {5, 3}, {4, 1}}};
+    for (std::size_t goonie = 0; goonie < kMarks.size(); ++goonie) {
+        add_runs(prg, list(kMarks[goonie][0], kMarks[goonie][1]), kMapGoonie,
+                 out.stamps[assets::kStampLocated + goonie], ok);
+    }
+    return ok;
+}
+
+bool convert_pause(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+    const Prg prg(data);
+    assets::PauseScreen &out = pack.pause;
+    out.stamps.resize(assets::kPauseStamps);
+    assets::Picture picture;
+    picture.id = assets::kPausePicture;
+    picture.sets = {0, 1, 0};
+    picture.screen.assign(assets::kStaticScreenBytes, 0);
+    draw_frame(picture.screen);
+    bool ok = write_text(prg, kPauseTitles, false, picture.screen) &&
+              write_text(prg, kPauseLives, false, picture.screen);
+    std::vector<std::uint8_t> colors;
+    ok = ok && palette_of(prg, kPauseColors, colors);
+    colors.resize(assets::kPictureColors, 0x0F); // The sprites keep the area's colours.
+    picture.colors = colors;
+    ok = ok && convert_icons(prg, picture.screen, out) && convert_current_icons(prg, out);
+    for (std::size_t side = 0; ok && side < kMapNames.size(); ++side) {
+        for (const Packet &packet : read_script(prg, kMapNames[side], ok)) {
+            for (std::size_t i = 0; i < packet.data.size(); ++i) {
+                add_cell(out.stamps[assets::kStampFront + side],
+                         packet.address + static_cast<int>(i), packet.data[i], ok);
+            }
+        }
+    }
+    std::size_t areas = 0;
+    for (const assets::Area &area : pack.areas) {
+        areas = std::max(areas, std::size_t{area.index} + 1);
+    }
+    ok = ok && convert_pause_map(prg, areas, out);
+    for (std::size_t i = 0; ok && i < assets::kPauseCursors; ++i) {
+        out.cursors.push_back(
+            {fixed_byte(prg, kCursorColumns + i, ok), fixed_byte(prg, kCursorRows + i, ok)});
+    }
+    pack.pictures.push_back(std::move(picture));
+    return ok;
+}
+
 ConvertResult fail(std::string message) {
     return {std::nullopt, std::move(message)};
 }
@@ -1054,6 +1240,9 @@ ConvertResult convert(const Rom &rom) {
     }
     if (!convert_pictures(rom.prg, pack)) {
         return fail("invalid title data");
+    }
+    if (!convert_pause(rom.prg, pack)) {
+        return fail("invalid pause menu data");
     }
     // The loader also checks every reference between themes, areas and graphics.
     if (!assets::deserialize(assets::serialize(pack)).pack) {

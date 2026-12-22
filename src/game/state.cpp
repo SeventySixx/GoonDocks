@@ -79,6 +79,17 @@ void enter_area(GameState &state, const assets::AssetPack &pack) {
 void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     const InputFrame pressed = input.without(state.previous);
     state.previous = input;
+    if (state.pause) {
+        if (!step_pause(*state.pause, state.inventory, pressed)) {
+            state.pause.reset();
+        }
+        return;
+    }
+    // Start pauses the game while the player is out in the world.
+    if (!state.death && !state.visit && pressed.held(Button::Start)) {
+        state.pause = open_pause(state.inventory);
+        return;
+    }
     ++state.clock.frame;
     state.clock.random = static_cast<std::uint8_t>(state.clock.random + state.clock.frame + 1);
     if (state.death) {

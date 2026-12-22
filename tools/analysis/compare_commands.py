@@ -3,9 +3,10 @@
 
   compare_commands.py ROM GD_RENDER_INTERIOR ASSET_PACK [--jobs N] [NAME...]
 
-Each scenario opens a door, replaces the room number as compare_interiors.py does, gives the
-player some tools and keys, then presses a sequence of buttons and takes one screenshot at the end.
-The game is run through the same presses. Output goes to local/commands/.
+Each scenario gives the player some things (written into the emulator's RAM), presses a sequence
+of buttons and takes one screenshot at the end; the game is run through the same presses. For a
+room it opens a door and replaces the room number as compare_interiors.py does; the others open
+the pause menu at the start of a new game. Output goes to local/commands/.
 """
 import argparse
 import concurrent.futures
@@ -23,7 +24,7 @@ EMU = ROOT / "tools" / "emu"
 OUT = ROOT / "local" / "commands"
 INPUT = ["300-310:start", "700-710:start", "1100-1110:start", "1610-1612:up"]
 FIRST = 2400  # Late enough for a greeting to be typed out,
-PAUSE = 400   # and between presses for what they say.
+GAP = 400     # and between presses for what they say.
 
 # Tool bits, the first of the menu highest.
 CANDLE, HAMMER, LADDER, KEY, GLASSES, TRANSCEIVER, SUIT = 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02
@@ -96,6 +97,63 @@ SCENARIOS = {
 }
 
 
+# The pause menu, on a new game. name: (what the player has, presses after opening it).
+ALL = {"tools": 0xFE, "weapons": 0x1F, "equipment": 0x1F, "rescued": 0x15, "located": 0x3F,
+       "lives": 9}
+PAUSE = {
+    "pause_new": ({}, []),
+    "pause_full": (ALL, []),
+    "pause_weapon": (ALL, ["right"]),
+    "pause_weapon_left": (ALL, ["left"]),
+    "pause_sub": (ALL, ["down"]),
+    "pause_sub_next": (ALL, ["down", "right"]),
+    "pause_shoes": (ALL, ["down", "down", "right"]),
+    "pause_shoes_up": (ALL, ["up", "right", "right"]),
+    "pause_back": (ALL, ["b"]),
+    "pause_back_front": (ALL, ["b", "b"]),
+    "pause_some": ({"tools": 0x6A, "weapons": 0x15, "equipment": 0x0A, "rescued": 0x2A,
+                    "located": 0x2F, "lives": 1}, ["down"]),
+    "pause_skips": ({"weapons": 0x05}, ["down", "right"]),
+    # The mark of the player in other areas, one of each layer's kind: "area" is layer * 16 + area.
+    "pause_layer1": ({"area": 0x12}, []),
+    "pause_layer2": ({"area": 0x23}, []),
+    "pause_layer3": ({"area": 0x31}, []),
+}
+RAM = {"tools": [0x50A], "weapons": [0x50B], "equipment": [0x509], "rescued": [0x50D],
+       "located": [0x508], "lives": [0x22]}  # "area" is forced instead.
+PAUSE_FIRST = 1900
+
+PAUSE_PROBE = """local n = 0
+emu.addEventCallback(function()
+    n = n + 1
+    if n == 1500 then
+        local w = function(a, v) emu.write(a, v, emu.memType.nesDebug) end
+        {writes}
+    end
+end, emu.eventType.endFrame)
+"""
+
+
+def pause_frames(tokens):
+    inputs = ["1600-1602:start"]
+    for i, button in enumerate(tokens):
+        start = PAUSE_FIRST + 60 * i
+        inputs.append("{}-{}:{}".format(start, start + 2, button))
+    return inputs, PAUSE_FIRST + 60 * len(tokens) + 120
+
+
+def shot_of(name):
+    return pause_frames(PAUSE[name][1])[1] if name in PAUSE else frames(SCENARIOS[name][3])[1]
+
+
+def line_of(name):
+    if name in PAUSE:
+        owned, tokens = PAUSE[name]
+        sets = ["set:{}:{}".format(k, v) for k, v in owned.items() if k != "tools"]
+        return "{} -1 {} 0 {}".format(name, owned.get("tools", 0), " ".join(sets + ["open"] + tokens))
+    return "{} {} {} {} {}".format(name, *SCENARIOS[name][:3], " ".join(SCENARIOS[name][3]))
+
+
 def frames(tokens):
     """The emulator's inputs for the presses, and the frame of the screenshot."""
     inputs, start = [], FIRST
@@ -105,7 +163,7 @@ def frames(tokens):
             _, button, held = token.split(":")
             length = int(held)
         inputs.append("{}-{}:{}".format(start, start + length - 1, button))
-        start += length + PAUSE
+        start += length + GAP
     return inputs, start
 
 
@@ -127,17 +185,31 @@ emu.addMemoryCallback(function() if n > 1600 then return {room} end end,
 
 
 def capture(rom, name):
-    room, tools, keys, tokens = SCENARIOS[name]
     out = OUT / name
     out.mkdir(parents=True, exist_ok=True)
-    (out / "probe.lua").write_text(PROBE.replace("{tools}", str(tools))
-                                   .replace("{keys}", str(keys)).replace("{room}", str(room)))
-    inputs, shot = frames(tokens)
+    if name in PAUSE:
+        owned, tokens = PAUSE[name]
+        writes = " ".join("w({}, {})".format(a, v)
+                          for k, v in owned.items() for a in RAM.get(k, []))
+        area = ""
+        if "area" in owned:
+            area = "FORCE_LAYER = {}\nFORCE_AREA = {}\n".format(*divmod(owned["area"], 16))
+        (out / "probe.lua").write_text(area + PAUSE_PROBE.replace("{writes}", writes))
+        inputs, shot = pause_frames(tokens)
+        start, probes = INPUT[:3], [out / "probe.lua"]
+        if "area" in owned:
+            probes.append(EMU / "probes" / "force_area.lua")
+    else:
+        room, tools, keys, tokens = SCENARIOS[name]
+        (out / "probe.lua").write_text(PROBE.replace("{tools}", str(tools))
+                                       .replace("{keys}", str(keys)).replace("{room}", str(room)))
+        inputs, shot = frames(tokens)
+        start, probes = INPUT, [out / "probe.lua", EMU / "probes" / "force_area.lua"]
     command = [sys.executable, str(EMU / "run_mesen.py"), rom, "--frames", str(shot + 10),
                "--out", str(out), "--screenshot", str(shot)]
-    for item in INPUT + inputs:
+    for item in start + inputs:
         command += ["--input", item]
-    for probe in (out / "probe.lua", EMU / "probes" / "force_area.lua"):
+    for probe in probes:
         command += ["--probe", str(probe)]
     subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
 
@@ -150,13 +222,11 @@ def main():
     parser.add_argument("names", nargs="*")
     parser.add_argument("--jobs", type=int, default=8, help="emulators run at once")
     args = parser.parse_args()
-    names = args.names or list(SCENARIOS)
+    names = args.names or list(SCENARIOS) + list(PAUSE)
     ours = OUT / "ours"
     ours.mkdir(parents=True, exist_ok=True)
     listing = OUT / "scenarios.txt"
-    listing.write_text("".join(
-        "{} {} {} {} {}\n".format(name, *SCENARIOS[name][:3], " ".join(SCENARIOS[name][3]))
-        for name in names))
+    listing.write_text("".join(line_of(name) + "\n" for name in names))
     subprocess.run([str(pathlib.Path(args.render).resolve()), args.pack, str(ours), str(listing)],
                    check=True)
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
@@ -164,7 +234,7 @@ def main():
 
     different = 0
     for name in names:
-        theirs = Image.open(OUT / name / "frame_{:06d}.png".format(frames(SCENARIOS[name][3])[1]))
+        theirs = Image.open(OUT / name / "frame_{:06d}.png".format(shot_of(name)))
         pixels = list(theirs.convert("RGB").getdata())
         # The player walks on the spot: either pose will do.
         data = [(ours / (name + suffix + ".bin")).read_bytes() for suffix in ("", "_b")]

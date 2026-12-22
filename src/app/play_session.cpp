@@ -4,6 +4,7 @@
 #include "game/level.hpp"
 #include "game/world.hpp"
 #include "render/interior_image.hpp"
+#include "render/pause_image.hpp"
 #include "render/play_image.hpp"
 #include "render/status_bar.hpp"
 
@@ -20,9 +21,6 @@ constexpr int kHighestRow = 0x40;
 constexpr int kFeet = 16;
 constexpr int kFootSpread = 6;
 constexpr int kFramesPerStep = 30; // Of the player walking on the spot in a room.
-constexpr int kSubWeaponChoices = 3;
-constexpr int kWeaponChoices = 3;
-constexpr int kDevelopmentStock = 9;
 
 bool can_stand(const assets::AssetPack &pack, const assets::Area &area, int world_x, int y) {
     const auto solid = [&](int dx, int dy) {
@@ -81,30 +79,6 @@ bool PlaySession::select(int layer, int area, int screen) {
 }
 
 void PlaySession::step(InputFrame input) {
-    // Start is a development aid, except after the last life, where it goes on.
-    if (!state_.death && input.without(state_.previous).held(Button::Start)) {
-        state_.previous = input;
-        respawn();
-        return;
-    }
-    // Until the pause menu exists, Select chooses the sub-weapon (none, bombs, flames) and fills its
-    // stock; with Up held, the weapon of B (yo-yo, slingshot, boomerang).
-    if (!state_.death && !state_.visit && input.without(state_.previous).held(Button::Select) &&
-        input.held(Button::Up)) {
-        game::Inventory &inventory = state_.inventory;
-        inventory.weapon = (inventory.weapon + 1) % kWeaponChoices;
-        inventory.has_slingshot = inventory.weapon == 1;
-        inventory.slingshot_shots = inventory.weapon == 1 ? kDevelopmentStock : 0;
-        inventory.has_boomerang = inventory.has_boomerang || inventory.weapon == 2;
-    } else if (!state_.death && !state_.visit &&
-               input.without(state_.previous).held(Button::Select)) {
-        game::Inventory &inventory = state_.inventory;
-        inventory.sub_weapon = (inventory.sub_weapon + 1) % kSubWeaponChoices;
-        (inventory.sub_weapon == 1 ? inventory.ammo_1 : inventory.ammo_2) =
-            inventory.sub_weapon == 0 ? 0 : kDevelopmentStock;
-        inventory.max_ammo_1 = std::max(inventory.max_ammo_1, inventory.ammo_1);
-        inventory.max_ammo_2 = std::max(inventory.max_ammo_2, inventory.ammo_2);
-    }
     game::step(state_, pack_, input);
 }
 
@@ -115,6 +89,7 @@ std::optional<std::uint8_t> PlaySession::room() const {
 void PlaySession::respawn() {
     state_.visit.reset();
     state_.death.reset();
+    state_.pause.reset();
     state_.inventory = {}; // What happened so far stays, as after the original's deaths.
     state_.area = start_area_;
     state_.player = spawn_player(pack_, pack_.areas[start_area_], screen_);
@@ -122,6 +97,10 @@ void PlaySession::respawn() {
 }
 
 IndexedImage PlaySession::image() const {
+    if (state_.pause) {
+        return draw_pause(pack_, *state_.pause, state_.inventory, pack_.areas[state_.area],
+                          state_.player);
+    }
     if (state_.visit) {
         const bool other_foot = state_.visit->frames / kFramesPerStep % 2 != 0;
         return draw_interior(pack_, *state_.visit, state_.inventory, other_foot);

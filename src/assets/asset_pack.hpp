@@ -33,7 +33,7 @@
 //         the order they are loaded, 32 colours (background, then sprites), 1024 bytes of screen.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 19;
+inline constexpr std::uint32_t kFormatVersion = 20;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -342,7 +342,43 @@ struct Picture {
     friend bool operator==(const Picture &, const Picture &) = default;
 };
 
+inline constexpr std::uint8_t kPausePicture = 4;
+
+// A few cells of a still screen written over it: tile ids, or attribute bytes past them.
+struct Cell {
+    std::uint16_t offset = 0;
+    std::uint8_t value = 0;
+
+    friend bool operator==(const Cell &, const Cell &) = default;
+};
+using Stamp = std::vector<Cell>;
+
+// The stamps of the pause screen, by their first index and number.
+inline constexpr std::size_t kStampWeapons = 0;      // 3: yo-yo, slingshot, boomerang.
+inline constexpr std::size_t kStampSubWeapons = 3;   // 2: bombs, fire.
+inline constexpr std::size_t kStampTools = 5;        // 6: diving suit ... hammer.
+inline constexpr std::size_t kStampEquipment = 11;   // 4: three pieces and the candle.
+inline constexpr std::size_t kStampShoes = 15;       // 3.
+inline constexpr std::size_t kStampGoonies = 18;     // 6 rescued.
+inline constexpr std::size_t kStampCurrent = 24;     // 9 in use: weapons, sub-weapons, shoes, suit.
+inline constexpr std::size_t kStampFront = 33;       // The map's two sides: their names,
+inline constexpr std::size_t kStampBack = 34;
+inline constexpr std::size_t kStampFrontMap = 35;    // their squares,
+inline constexpr std::size_t kStampBackMap = 36;
+inline constexpr std::size_t kStampLocated = 37;     // and 6 Goonies still to be freed.
+inline constexpr std::size_t kPauseStamps = 43;
+inline constexpr std::size_t kPauseCursors = 8;
+
+struct PauseScreen {
+    std::vector<Stamp> stamps;              // kPauseStamps, or none.
+    std::vector<std::uint16_t> spots;       // Per area number: where the player is on the map.
+    std::vector<std::array<std::uint8_t, 2>> cursors; // x and y of the pointer, by choice.
+
+    friend bool operator==(const PauseScreen &, const PauseScreen &) = default;
+};
+
 struct AssetPack {
+    PauseScreen pause;
     SourceHash source_hash{};
     std::vector<GraphicsSet> graphics_sets;
     std::vector<Palette> palettes;

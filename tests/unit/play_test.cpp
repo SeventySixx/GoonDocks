@@ -57,7 +57,7 @@ TEST_CASE("the sprite is drawn one row below the player, mirrored when facing le
     CHECK(at(image, 99, 101) == kSprite);
 }
 
-TEST_CASE("a session puts the player on the floor and brings them back with Start") {
+TEST_CASE("a session puts the player on the floor, and Start pauses") {
     const assets::AssetPack pack = floor_pack();
     PlaySession session(pack);
     const game::Player start = session.player();
@@ -72,10 +72,18 @@ TEST_CASE("a session puts the player on the floor and brings them back with Star
     }
     CHECK(session.player().x > start.x);
 
-    InputFrame restart;
-    restart.press(Button::Start);
-    session.step(restart);
-    CHECK(session.player() == start);
+    InputFrame pause;
+    pause.press(Button::Start);
+    session.step(pause);
+    const game::Player paused = session.player();
+    for (int i = 0; i < 20; ++i) {
+        session.step(right);
+    }
+    CHECK(session.player() == paused);
+    session.step({});
+    session.step(pause);
+    session.step(right);
+    CHECK(session.player().x > paused.x);
     CHECK_FALSE(session.select(0, 0, 2));
     CHECK(session.select(0, 0, 1));
     CHECK(session.player().camera == 256 * game::kSubpixels);

@@ -3,8 +3,10 @@
 // The second has the player on the other foot, as the original has when the screenshot is taken.
 // A third, _take, is the room after the TAKE command.
 #include "assets/asset_pack.hpp"
+#include "core/screen.hpp"
 #include "game/state.hpp"
 #include "render/interior_image.hpp"
+#include "render/pause_image.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -20,6 +22,71 @@ void write(const std::string &path, const gd::IndexedImage &image) {
     std::ofstream out(path, std::ios::binary);
     out.write(reinterpret_cast<const char *>(image.data()),
               static_cast<std::streamsize>(image.size()));
+}
+
+// A pause scenario (room -1): "set:what:value" tokens, then buttons pressed with the menu open,
+// for a player who has just started a new game.
+void run_pause(const gd::assets::AssetPack &pack, gd::game::GameState &state,
+               std::istringstream &words, const std::string &path) {
+    const auto place = [&](int layer, int index) {
+        for (std::size_t i = 0; i < pack.areas.size(); ++i) {
+            if (pack.areas[i].layer == layer && pack.areas[i].index == index) {
+                state.area = i;
+            }
+        }
+        state.player.camera = pack.areas[state.area].first_screen * gd::kScreenWidth *
+                              gd::game::kSubpixels;
+        state.player.x = 128 * gd::game::kSubpixels;
+        state.player.y = 192 * gd::game::kSubpixels;
+    };
+    place(0, 2);
+    gd::game::Inventory &inventory = state.inventory;
+    std::string token;
+    bool open = false;
+    while (words >> token) {
+        if (token.rfind("set:", 0) == 0) {
+            const std::size_t colon = token.find(':', 4);
+            const std::string what = token.substr(4, colon - 4);
+            const int value = std::stoi(token.substr(colon + 1));
+            const auto byte = static_cast<std::uint8_t>(value);
+            if (what == "equipment") {
+                inventory.equipment = byte;
+            } else if (what == "weapons") {
+                inventory.has_slingshot = (value & 2) != 0;
+                inventory.has_boomerang = (value & 4) != 0;
+                inventory.max_ammo_1 = (value & 8) != 0 ? 5 : 0;
+                inventory.max_ammo_2 = (value & 16) != 0 ? 5 : 0;
+            } else if (what == "rescued") {
+                inventory.rescued = byte;
+            } else if (what == "located") {
+                inventory.locator = byte;
+            } else if (what == "lives") {
+                inventory.lives = value;
+            } else if (what == "area") {
+                place(value / 16, value % 16); // The layer and the area in it.
+            }
+            continue;
+        }
+        if (!open) {
+            state.pause = gd::game::open_pause(inventory);
+            open = true;
+            if (token == "open") {
+                continue;
+            }
+        }
+        const std::map<std::string, gd::Button> buttons{
+            {"up", gd::Button::Up},       {"down", gd::Button::Down}, {"left", gd::Button::Left},
+            {"right", gd::Button::Right}, {"b", gd::Button::B}};
+        gd::InputFrame input;
+        input.press(buttons.at(token));
+        (void)gd::game::step_pause(*state.pause, inventory, input);
+    }
+    if (state.pause) {
+        const gd::IndexedImage image = gd::draw_pause(pack, *state.pause, inventory,
+                                                      pack.areas[state.area], state.player);
+        write(path + ".bin", image);
+        write(path + "_b.bin", image);
+    }
 }
 
 // Scenarios of commands (tools/analysis/compare_commands.py), one per line:
@@ -39,6 +106,10 @@ void run_scenarios(const gd::assets::AssetPack &pack, const std::string &scenari
         state.inventory.tools = static_cast<std::uint8_t>(tools);
         state.inventory.keys = keys;
         state.inventory.max_keys = keys;
+        if (room < 0) {
+            run_pause(pack, state, words, directory + "/" + name);
+            continue;
+        }
         state.visit = gd::game::Visit{static_cast<std::uint8_t>(room)};
         gd::game::look_at(*state.visit, pack, state.inventory,
                           pack.interiors.rooms[static_cast<std::size_t>(room)].character);

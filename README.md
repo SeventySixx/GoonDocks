@@ -37,10 +37,10 @@ Up and Down pick a command and A gives it: GO, then a direction, takes that way 
 it up); HIT moves a fist with the arrows and strikes with A; TAKE picks up what is there; TOOLS
 uses what has been taken (B turns the page, Start closes). People speak. In flooded areas A swims, and gaps in the floor or
 ceiling lead on. There are moving platforms, and enemies that act and hurt as in the original; B throws the
-yo-yo, which kills them. Until the pause menu exists, two development aids
-choose weapons: Select picks what Up and B throws (nothing, bombs, flames), and Select with Up
-held picks what B uses (yo-yo, slingshot, boomerang). What TAKE gives beyond keys, ammunition and weapons has no use yet. Start puts the
-player back at the start of the area; so does falling out of the screen.
+yo-yo, which kills them. Start opens the pause menu: the map, what you have taken, and the
+choice of weapon, sub-weapon and shoes (Up/Down change row, Left/Right choose, B shows the other
+side of the map, Start resumes). Weapons and tools have to be found in the rooms. What the diving
+suit and the other shoes do out in the world is not there yet.
 
 Keyboard: arrows to move, X = jump (A), Z = B, Enter = Start, Right Shift = Select. Gamepads work
 too (south button = jump). With `--view` it browses the rooms instead: Left/Right change screen,

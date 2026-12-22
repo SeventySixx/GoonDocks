@@ -1,0 +1,28 @@
+#pragma once
+
+#include "core/input_frame.hpp"
+#include "game/inventory.hpp"
+
+#include <cstdint>
+
+// The pause menu: the map, what has been taken, and the choice of weapon, sub-weapon and shoes.
+namespace gd::game {
+
+// What can be chosen: three weapons, two sub-weapons and three pairs of shoes.
+inline constexpr int kChoices = 8;
+
+struct Pause {
+    int row = 0;            // 0 the weapons, 1 the sub-weapons, 2 the shoes.
+    int choice = 0;         // Where the pointer is: 0-2, 3-4 or 5-7.
+    bool other_map = false; // Showing the side of the world the player is not on.
+};
+
+[[nodiscard]] bool owns(const Inventory &inventory, int choice);
+
+// Opens the menu, with the pointer on the weapon in use.
+[[nodiscard]] Pause open_pause(const Inventory &inventory);
+
+// Advances one frame with the buttons newly pressed; false once the menu is closed.
+[[nodiscard]] bool step_pause(Pause &pause, Inventory &inventory, InputFrame pressed);
+
+} // namespace gd::game

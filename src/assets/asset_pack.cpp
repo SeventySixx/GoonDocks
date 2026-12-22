@@ -14,6 +14,7 @@ constexpr std::string_view kAreaTag = "AREA";
 constexpr std::string_view kSpriteTag = "SPRT";
 constexpr std::string_view kRoomTag = "ROOM";
 constexpr std::string_view kPictureTag = "PICT";
+constexpr std::string_view kPauseTag = "PAUS";
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -487,6 +488,55 @@ bool read_pictures(Reader reader, const AssetPack &pack, std::vector<Picture> &p
     return reader.finished();
 }
 
+Bytes write_pause(const PauseScreen &pause) {
+    Bytes out;
+    put(out, count_of(pause.stamps), 1);
+    for (const Stamp &stamp : pause.stamps) {
+        put(out, count_of(stamp), 2);
+        for (const Cell &cell : stamp) {
+            put(out, cell.offset, 2);
+            put(out, cell.value, 1);
+        }
+    }
+    put(out, count_of(pause.spots), 1);
+    for (const std::uint16_t spot : pause.spots) {
+        put(out, spot, 2);
+    }
+    put(out, count_of(pause.cursors), 1);
+    for (const auto &cursor : pause.cursors) {
+        out.insert(out.end(), cursor.begin(), cursor.end());
+    }
+    return out;
+}
+
+bool read_pause(Reader reader, PauseScreen &pause) {
+    const int stamps = reader.u8();
+    for (int i = 0; i < stamps && reader.ok(); ++i) {
+        Stamp stamp(reader.u16());
+        for (Cell &cell : stamp) {
+            cell.offset = reader.u16();
+            cell.value = reader.u8();
+            if (cell.offset >= kStaticScreenBytes) {
+                return false;
+            }
+        }
+        pause.stamps.push_back(std::move(stamp));
+    }
+    const int spots = reader.u8();
+    for (int i = 0; i < spots && reader.ok(); ++i) {
+        pause.spots.push_back(reader.u16());
+    }
+    const int cursors = reader.u8();
+    for (int i = 0; i < cursors && reader.ok(); ++i) {
+        std::array<std::uint8_t, 2> cursor{};
+        read_array(reader, cursor);
+        pause.cursors.push_back(cursor);
+    }
+    const bool sized = (pause.stamps.empty() || pause.stamps.size() == kPauseStamps) &&
+                       (pause.cursors.empty() || pause.cursors.size() == kPauseCursors);
+    return sized && reader.finished();
+}
+
 bool read_interiors(Reader reader, Interiors &interiors) {
     const auto screen = reader.bytes(reader.u16());
     if (!screen.empty() && screen.size() != kStaticScreenBytes) {
@@ -726,7 +776,7 @@ LoadResult reject(std::string message) {
 } // namespace
 
 std::vector<std::uint8_t> serialize(const AssetPack &pack) {
-    const std::array<std::pair<std::string_view, Bytes>, 7> sections{{
+    const std::array<std::pair<std::string_view, Bytes>, 8> sections{{
         {kGraphicsTag, write_graphics(pack.graphics_sets)},
         {kPaletteTag, write_palettes(pack.palettes)},
         {kThemeTag, write_themes(pack.themes)},
@@ -734,6 +784,7 @@ std::vector<std::uint8_t> serialize(const AssetPack &pack) {
         {kSpriteTag, write_sprites(pack.sprites, pack.animations, pack)},
         {kRoomTag, write_interiors(pack.interiors)},
         {kPictureTag, write_pictures(pack.pictures)},
+        {kPauseTag, write_pause(pack.pause)},
     }};
     Bytes out;
     put_text(out, kMagic);
@@ -772,6 +823,7 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
     bool has_sprites = false;
     bool has_interiors = false;
     bool has_pictures = false;
+    bool has_pause = false;
     std::optional<Reader> picture_body;
     const std::uint32_t section_count = header.number(4);
     for (std::uint32_t i = 0; i < section_count && header.ok(); ++i) {
@@ -797,11 +849,13 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
             has_interiors = read_interiors(body, pack.interiors);
         } else if (name == kPictureTag && !picture_body) {
             picture_body = body; // After the graphics sets it refers to are known.
+        } else if (name == kPauseTag && !has_pause) {
+            has_pause = read_pause(body, pack.pause);
         }
     }
     has_pictures = has_graphics && picture_body && read_pictures(*picture_body, pack, pack.pictures);
     if (!header.ok() || !has_pictures || !has_graphics || !has_palettes || !has_themes || !has_areas ||
-        !has_sprites || !has_interiors || !references_are_valid(pack) ||
+        !has_sprites || !has_interiors || !has_pause || !references_are_valid(pack) ||
         !interiors_are_valid(pack)) {
         return reject("corrupted asset pack");
     }
