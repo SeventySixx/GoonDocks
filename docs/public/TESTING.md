@@ -133,6 +133,9 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   weapon slot accounts for, and one falling column. On one frame in sixteen the boomerang plays its
   sound, and what that does to its aim depends on the original's sound engine: the replay takes over
   a difference of less than a pixel on those frames.
+- Locked doors: `door1`-`door3` are standard traces, a bomb thrown next to each of the three; the
+  replay compares when the door opens. The opened doorway was compared on screen (2026-12-22): no
+  differing pixel. They were made with a throwaway script (warp to the door, Up and B).
 - Weapons: `record_traces.py ROM --arms WEAPON,SUB,AMMO1,AMMO2` records fights from the places of
   the ordinary fights, with the player given those values of `$0517`, `$0518`, `$0501`, `$0502`
   (and room for 9 of each counter), pressing Up+B often when SUB is not 0, into

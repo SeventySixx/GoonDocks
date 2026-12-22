@@ -21,6 +21,9 @@ constexpr int kDetourShift = 0x6A0; // Columns between the same place in the two
 constexpr int kDoorOffset = 16;
 constexpr int kDoorBefore = -4;
 constexpr int kDoorAfter = 3;
+constexpr std::uint8_t kGoingOff = 2; // State of a bomb or flame.
+constexpr int kBlastAcross = 8;
+constexpr int kBlastDown = 16;
 
 constexpr int kExitColumnWidth = 16;
 
@@ -88,14 +91,46 @@ std::optional<std::size_t> cross_area(const assets::AssetPack &pack, std::size_t
     return std::nullopt;
 }
 
+bool is_open(const assets::Door &door, const Objects &objects) {
+    return door.lock == assets::kOpenDoor || objects.opened[door.flag];
+}
+
+void open_doors(Objects &objects, const assets::AssetPack &pack, std::size_t area, int camera,
+                std::uint8_t frame) {
+    if ((frame & 1U) == 0) {
+        return;
+    }
+    const assets::Area &here = pack.areas[area];
+    for (const assets::Door &door : pack.interiors.doors) {
+        if (door.layer != here.layer || door.area != here.index || is_open(door, objects) ||
+            (door.lock != assets::kBombDoor && door.lock != assets::kFireDoor)) {
+            continue;
+        }
+        const std::uint8_t opener = door.lock == assets::kBombDoor ? Arm::kBomb : Arm::kFire;
+        for (const Arm &arm : objects.arms) {
+            if (arm.type != opener || arm.removed || arm.state != kGoingOff) {
+                continue;
+            }
+            // The original subtracts and flips the bits of what is negative: one short of the
+            // distance on that side. Only across does it then add the one back to the reach.
+            const int across = door.x - (camera + ((arm.x >> 8) & 0xFF) - kDoorOffset);
+            const int down = door.y - ((((arm.y >> 8) & 0xFF) - kDoorOffset) & 0xFF);
+            if ((across >= 0 ? across : -across - 1) < kBlastAcross &&
+                (down >= 0 ? down : -down - 1) < kBlastDown) {
+                objects.opened[door.flag] = true;
+            }
+        }
+    }
+}
+
 std::optional<std::uint8_t> find_door(const assets::AssetPack &pack, std::size_t area,
-                                      const Player &player) {
+                                      const Player &player, const Objects &objects) {
     const assets::Area &here = pack.areas[area];
     const int x = player.camera / kSubpixels + player.x / kSubpixels;
     const int y = player.y / kSubpixels;
     for (const assets::Door &door : pack.interiors.doors) {
         if (door.layer == here.layer && door.area == here.index && near_door(door.x, x) &&
-            near_door(door.y, y)) {
+            near_door(door.y, y) && is_open(door, objects)) {
             return door.room;
         }
     }

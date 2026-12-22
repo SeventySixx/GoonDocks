@@ -507,8 +507,8 @@ bool convert_view(const Prg &prg, std::uint8_t character, assets::Interiors &out
                        [&prg, &out](std::uint8_t next) { return convert_view(prg, next, out); });
 }
 
-// Door records are "room and high bit of x, x and y, lock", in a list per area ended by $FF. Locks
-// are not converted: they need items.
+// Door records are "room and high bit of x, x and y, lock", in a list per area ended by $FF. A
+// lock is the flag it sets and what opens it.
 bool convert_doors(const Prg &prg, const std::vector<assets::Area> &areas,
                    std::vector<assets::Door> &doors) {
     bool ok = true;
@@ -524,6 +524,9 @@ bool convert_doors(const Prg &prg, const std::vector<assets::Area> &areas,
             door.x = static_cast<std::uint16_t>((first & 1) * 1024 + (second & 0xF8) * 4);
             door.y = static_cast<std::uint8_t>((second & 0x07) * 32);
             door.room = first >> 1;
+            const std::uint8_t lock = fixed_byte(prg, at + 2, ok);
+            door.lock = static_cast<std::uint8_t>(lock & 0x0F);
+            door.flag = static_cast<std::uint8_t>(lock >> 4 & 0x03);
             doors.push_back(door);
         }
     }

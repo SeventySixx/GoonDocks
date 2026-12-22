@@ -16,4 +16,8 @@ using IndexedImage = std::vector<std::uint8_t>;
 [[nodiscard]] IndexedImage draw_room(const assets::AssetPack &pack, const assets::Area &area,
                                      std::size_t screen);
 
+// Draws one of the theme's blocks over a place of a screen: `block` counts them row by row.
+void draw_block(const assets::AssetPack &pack, const assets::Area &area, std::size_t screen,
+                std::size_t block, std::uint8_t id, IndexedImage &image);
+
 } // namespace gd

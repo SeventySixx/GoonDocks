@@ -122,6 +122,8 @@ struct Objects {
     Yoyo yoyo{};
     std::array<Arm, 2> shots{}; // Slingshot and boomerang: slot 1 is shared with the yo-yo.
     std::array<Arm, 2> arms{};  // Bombs and flames.
+    // Locked doors that have been opened since the area was loaded, by their flag.
+    std::array<bool, assets::kDoorFlags> opened{};
     std::array<FallingColumn, 2> falling{};
     int columns_camera = 0; // Camera of the last frame the columns were stepped, in whole pixels,
     bool columns_scrolled = false; // and whether it had moved from the frame before.

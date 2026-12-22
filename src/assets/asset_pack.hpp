@@ -24,12 +24,12 @@
 //         views; per view u8 character, u8 dark, 16 block ids, u8 exits, per exit u8 direction,
 //         u8 kind, u8 character or layer, u8 area, u8 column, u8 row. u16 rooms; per room u8
 //         graphics set, u8 palette id, u8 character, u8 faces viewer. u16 doors; per door u8 layer,
-//         u8 area, u16 x, u8 y, u8 room.
+//         u8 area, u16 x, u8 y, u8 room, u8 lock, u8 flag.
 //   PICT: still screens (title, menu). u16 pictures; per picture u8 id, u8 sets, the set ids in
 //         the order they are loaded, 32 colours (background, then sprites), 1024 bytes of screen.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 16;
+inline constexpr std::uint32_t kFormatVersion = 17;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -209,6 +209,11 @@ struct Animation {
     friend bool operator==(const Animation &, const Animation &) = default;
 };
 
+inline constexpr std::uint8_t kOpenDoor = 0;
+inline constexpr std::uint8_t kBombDoor = 2; // Opened by a bomb going off next to it,
+inline constexpr std::uint8_t kFireDoor = 3; // or by a flame: no door of the game asks for one.
+inline constexpr int kDoorFlags = 4;
+
 // Where a door stands in an area, and the first-person room behind it.
 struct Door {
     std::uint8_t layer = 0;
@@ -216,6 +221,8 @@ struct Door {
     std::uint16_t x = 0;   // Left edge, in world pixels.
     std::uint8_t y = 0;    // Top, in screen pixels.
     std::uint8_t room = 0;
+    std::uint8_t lock = 0; // kOpenDoor, or what has to open it first,
+    std::uint8_t flag = 0; // and which of the area's flags remembers that it did.
 
     friend bool operator==(const Door &, const Door &) = default;
 };

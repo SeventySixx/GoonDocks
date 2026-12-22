@@ -1,6 +1,7 @@
 #include "render/play_image.hpp"
 
 #include "game/level.hpp"
+#include "game/world.hpp"
 #include "render/sprite_image.hpp"
 
 #include <algorithm>
@@ -10,9 +11,30 @@ namespace {
 
 constexpr int kSpriteColors = 32;
 
+// A locked door that has been opened shows as the theme's doorway.
+void draw_opened(const assets::AssetPack &pack, const assets::Area &area, std::size_t screen,
+                 const game::Objects &objects, IndexedImage &room) {
+    constexpr std::uint8_t kDoorway = 1; // Block.
+    constexpr int kBlockPixels = assets::kBlockTiles * game::kTileSize;
+    const int first = (area.first_screen + static_cast<int>(screen)) * kScreenWidth;
+    for (const assets::Door &door : pack.interiors.doors) {
+        const int column = door.x - first;
+        const int row = door.y - game::kPlayfieldGridRow * game::kTileSize;
+        if (door.layer != area.layer || door.area != area.index ||
+            door.lock == assets::kOpenDoor || !game::is_open(door, objects) || column < 0 ||
+            column >= kScreenWidth || row < 0) {
+            continue;
+        }
+        draw_block(pack, area, screen,
+                   static_cast<std::size_t>(row / kBlockPixels * assets::kScreenColumns +
+                                            column / kBlockPixels),
+                   kDoorway, room);
+    }
+}
+
 // Copies the two screens under the camera side by side.
 void draw_background(const assets::AssetPack &pack, const assets::Area &area, int camera,
-                     IndexedImage &image) {
+                     const game::Objects &objects, IndexedImage &image) {
     const int screens = static_cast<int>(area.screens.size());
     const int left = camera / kScreenWidth - area.first_screen;
     const int shift = camera % kScreenWidth;
@@ -21,7 +43,8 @@ void draw_background(const assets::AssetPack &pack, const assets::Area &area, in
         if (screen < 0 || screen >= screens) {
             continue;
         }
-        const IndexedImage room = draw_room(pack, area, static_cast<std::size_t>(screen));
+        IndexedImage room = draw_room(pack, area, static_cast<std::size_t>(screen));
+        draw_opened(pack, area, static_cast<std::size_t>(screen), objects, room);
         const int from = i == 0 ? shift : 0;
         const int to = i == 0 ? 0 : kScreenWidth - shift;
         const int width = i == 0 ? kScreenWidth - shift : shift;
@@ -73,7 +96,7 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
     constexpr std::uint8_t kBlack = 0x0F;
     IndexedImage image(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
     const int camera = player.camera / game::kSubpixels;
-    draw_background(pack, area, camera, image);
+    draw_background(pack, area, camera, objects, image);
     for (const game::Object &object : objects.slots) {
         if (object.type != game::ObjectType::None && object.type != game::ObjectType::Removed &&
             object.unwritten) {

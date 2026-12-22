@@ -62,7 +62,7 @@ TEST_CASE("a door is entered within a few pixels of it") {
     const auto at = [&pack](int x, int y) {
         const Player player{
             .camera = 176 * kSubpixels, .x = (x - 176) * kSubpixels, .y = y * kSubpixels};
-        return find_door(pack, 0, player);
+        return find_door(pack, 0, player, Objects{});
     };
     CHECK(at(304, 112) == 9);
     CHECK(at(301, 109) == 9);
@@ -91,3 +91,22 @@ TEST_CASE("a dive comes out where it went in, on the other side") {
     CHECK(player.y == 0x44 * kSubpixels);
     CHECK(player.camera == 0x135 * kSubpixels);
 }
+
+TEST_CASE("a locked door opens to a bomb going off next to it") {
+    assets::AssetPack pack = areas();
+    pack.interiors.doors = {
+        {.layer = 0, .area = 3, .x = 288, .y = 96, .room = 9, .lock = assets::kBombDoor}};
+    Objects objects;
+    const Player player{.camera = 176 * kSubpixels, .x = 128 * kSubpixels, .y = 112 * kSubpixels};
+    CHECK_FALSE(find_door(pack, 0, player, objects));
+    objects.arms[0] = {.type = Arm::kBomb, .x = 128 << 8, .y = 112 << 8};
+    open_doors(objects, pack, 0, 176, 1); // Not gone off yet.
+    CHECK_FALSE(objects.opened[0]);
+    objects.arms[0].state = 2;
+    open_doors(objects, pack, 0, 176, 2); // Looked at on odd frames only.
+    CHECK_FALSE(objects.opened[0]);
+    open_doors(objects, pack, 0, 176, 1);
+    CHECK(objects.opened[0]);
+    CHECK(find_door(pack, 0, player, objects) == 9);
+}
+

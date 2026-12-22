@@ -267,6 +267,8 @@ Bytes write_interiors(const Interiors &interiors) {
         put(out, door.x, 2);
         put(out, door.y, 1);
         put(out, door.room, 1);
+        put(out, door.lock, 1);
+        put(out, door.flag, 1);
     }
     return out;
 }
@@ -512,6 +514,8 @@ bool read_interiors(Reader reader, Interiors &interiors) {
         door.x = reader.u16();
         door.y = reader.u8();
         door.room = reader.u8();
+        door.lock = reader.u8();
+        door.flag = reader.u8();
         interiors.doors.push_back(door);
     }
     return reader.finished();
@@ -551,7 +555,8 @@ bool interiors_are_valid(const AssetPack &pack) {
         }
     }
     return std::all_of(interiors.doors.begin(), interiors.doors.end(),
-                       [&interiors](const Door &d) { return d.room < interiors.rooms.size(); });
+                       [&interiors](const Door &d) { return d.room < interiors.rooms.size() && d.flag < kDoorFlags;
+                       });
 }
 
 // Every reference between sections must resolve, so that users of a pack need no further checks.

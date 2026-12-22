@@ -1,6 +1,7 @@
 #pragma once
 
 #include "assets/asset_pack.hpp"
+#include "game/objects.hpp"
 #include "game/player.hpp"
 
 #include <cstddef>
@@ -19,9 +20,17 @@ namespace gd::game {
 [[nodiscard]] std::optional<std::size_t> cross_area(const assets::AssetPack &pack, std::size_t area,
                                                     AreaExit exit, Player &player);
 
-// The room behind the door the player stands at, if any. Every door is open: locks need items.
+// The room behind the door the player stands at, if any and if it is not locked.
 [[nodiscard]] std::optional<std::uint8_t> find_door(const assets::AssetPack &pack, std::size_t area,
-                                                    const Player &player);
+                                                    const Player &player, const Objects &objects);
+
+// Whether a door of the area the objects belong to can be gone through.
+[[nodiscard]] bool is_open(const assets::Door &door, const Objects &objects);
+
+// A bomb or a flame going off next to a locked door opens it. `camera` is in pixels, `frame` is
+// the original's frame counter: it looks on every other one.
+void open_doors(Objects &objects, const assets::AssetPack &pack, std::size_t area, int camera,
+                std::uint8_t frame);
 
 [[nodiscard]] const assets::RoomView *find_view(const assets::AssetPack &pack,
                                                 std::uint8_t character);

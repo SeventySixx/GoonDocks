@@ -97,7 +97,7 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
                          !input.held(Button::Right) && !input.held(Button::A) &&
                          !input.held(Button::B);
     if (in_reach && only_up && !state.up_used) {
-        if (const auto room = find_door(pack, state.area, player)) {
+        if (const auto room = find_door(pack, state.area, player, state.objects)) {
             state.visit = Visit{*room, pack.interiors.rooms[*room].character, false};
             return;
         }
@@ -109,6 +109,7 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     step_yoyo(player, state.objects, pack);
     step_arms(player, state.objects, state.inventory, pack, pack.areas[state.area],
               state.objects.camera - player.camera / kSubpixels, state.clock.frame);
+    open_doors(state.objects, pack, state.area, player.camera / kSubpixels, state.clock.frame);
     step_objects(state.objects, pack, pack.areas[state.area],
                  {player.camera, player.x, player.y, player.medium == Medium::Water}, state.clock,
                  state.inventory, state.progress);

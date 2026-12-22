@@ -27,7 +27,7 @@ do
         for _, name in ipairs({ "drag", "lift", "up" }) do out:write(",w" .. slot .. name) end
     end
     for slot = 8, 15 do out:write(",e" .. slot .. "hitby") end
-    out:write("\n")
+    out:write(",opened\n")
     local count = 0
     local given, armed = false, false
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
@@ -144,7 +144,7 @@ do
             out:write(string.format(",%d,%d,%d", r(0x47A + i), r(0x48C + i), r(0x456 + i)))
         end
         for i = 8, 15 do out:write("," .. r(0x456 + i)) end
-        out:write("\n")
+        out:write(string.format(",%d\n", r(0x5C)))
         -- A run can be given room for ammunition and keys, and what thieves are after: without
         -- items it would have none. Once, when it has arrived.
         if TRACE_ITEMS and not given and count > 1640 then

@@ -869,6 +869,16 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         gd::game::step_arms(*player, objects, inventory, pack, *area,
                             objects.camera - player->camera / gd::game::kSubpixels,
                             clock_of(row).frame);
+        if (row.has("opened")) {
+            objects.opened[0] = previous.at("opened") != 0;
+            gd::game::open_doors(objects, pack, static_cast<std::size_t>(area - pack.areas.data()),
+                                 player->camera / gd::game::kSubpixels, clock_of(row).frame);
+            if (objects.opened[0] != (row.at("opened") != 0)) {
+                std::fprintf(stderr, "%s: door differs at frame %ld: original %ld\n", path,
+                             row.at("frame"), row.at("opened"));
+                return {};
+            }
+        }
         gd::game::Progress progress = progress_of(previous);
         gd::game::step_objects(objects, pack, *area,
                                {player->camera, player->x, player->y, row.at("slip") == kWater},
