@@ -140,6 +140,28 @@ ITEMS = [(2, 4, 20, 0x80), (2, 4, 60, 0x80), (2, 4, 130, 0x80), (2, 7, 116, 0x50
          (2, 9, 68, 0x70), (2, 9, 83, 0x31), (2, 10, 62, 0x70), (2, 10, 116, 0x40)]
 
 
+def record_arms(rom, number, place, weapons):
+    """A fight with a weapon and a sub-weapon given: weapons = (weapon, sub, ammo1, ammo2)."""
+    out = TRACES / "arms{}".format(number)
+    out.mkdir(parents=True, exist_ok=True)
+    weapon, sub, ammo1, ammo2 = weapons
+    (out / "settings.lua").write_text(
+        WARP.format(*place) + "TRACE_NO_ENEMIES = false\nTRACE_FIRST = 1500\n"
+        "TRACE_SEED = {}\nTRACE_SEED_FROM = 1640\nTRACE_ATTACK = true\n"
+        "TRACE_SUBWEAPON = {}\nTRACE_WEAPONS = {{ weapon = {}, sub = {}, ammo1 = {}, ammo2 = {} }}\n"
+        .format(600 + number, "true" if sub else "false", weapon, sub, ammo1, ammo2))
+    command = [sys.executable, str(EMU / "run_mesen.py"), rom, "--frames", "8000",
+               "--out", str(out)]
+    for item in START_GAME:
+        command += ["--input", item]
+    for probe in (out / "settings.lua", EMU / "probes" / "player_trace.lua"):
+        command += ["--probe", str(probe)]
+    ok = subprocess.run(command, stdout=subprocess.DEVNULL).returncode == 0
+    mend(out / "player.csv")
+    print(out.name, "done" if ok else "FAILED")
+    return ok
+
+
 def mend(path):
     """Once in a few tens of thousands of frames the probe's row is cut short and the next one
     follows on the same line (cause unknown): the cut row is dropped."""
@@ -240,16 +262,28 @@ def record(rom, name, seed, area=None):
 
 
 def main():
+    global TRACES
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("rom")
     parser.add_argument("--water", action="store_true",
                         help="only the runs that attack in the hoppers' water areas, into "
                         "local/scratch/water (the player still diverges there after an attack: "
                         "not part of the standard traces)")
+    parser.add_argument("--arms", metavar="WEAPON,SUB,AMMO1,AMMO2",
+                        help="only fights with this weapon, sub-weapon and ammunition (values of "
+                        "$0517, $0518, $0501, $0502), from the places of the ordinary fights, into "
+                        "local/scratch/arms")
     parser.add_argument("--jobs", type=int, default=8, help="emulators run at once")
     args = parser.parse_args()
+    if args.arms:
+        TRACES = ROOT / "local" / "scratch" / "arms"
+        weapons = tuple(int(v) for v in args.arms.split(","))
+        places = MOBS + GUNMEN + RUFFIANS + RIDES
+        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+            results = list(pool.map(lambda item: record_arms(args.rom, *item, weapons),
+                                    enumerate(places, 1)))
+        sys.exit(0 if all(results) else 1)
     if args.water:
-        global TRACES
         TRACES = ROOT / "local" / "scratch" / "water"
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             results = list(pool.map(lambda item: record_ride(args.rom, *item, True, True),

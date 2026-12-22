@@ -118,6 +118,11 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   The hoppers (type 12) live in water areas: their runs without attacks are standard traces
   (`walk301`-`walk336`); the ones with attacks diverge in the player after sinking onto the bottom,
   and `record_traces.py --water` makes them into `local/scratch/water/` for replaying by hand.
+- Weapons: `record_traces.py ROM --arms WEAPON,SUB,AMMO1,AMMO2` records fights from the places of
+  the ordinary fights, with the player given those values of `$0517`, `$0518`, `$0501`, `$0502`
+  (and room for 9 of each counter), pressing Up+B often when SUB is not 0, into
+  `local/scratch/arms/` (one run is about 20 s). The CSV has the columns `weapon` and `subweapon`
+  at its end. Probe settings: `TRACE_WEAPONS = {weapon, sub, ammo1, ammo2}`, `TRACE_SUBWEAPON`.
   The traces have the falling ceiling columns (`fentry`, `ftimer`): the replay carries them on from
   the row before and compares the timers and whether the player is under one (except on the frame
   it hurts); the second column of two on screen is skipped by a rule that is only approximated, and

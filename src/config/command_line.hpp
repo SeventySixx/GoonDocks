@@ -15,8 +15,8 @@ struct LaunchOptions {
     std::optional<int> frame_limit; // Run exactly this many simulation steps, then exit.
     std::string screenshot_path;    // BMP of the last logical frame; needs frame_limit.
     std::string assets_directory;   // Empty: look in the standard places.
-    int layer = 0;                  // Room shown first.
-    int area = 0;
+    int layer = 0;                  // Room shown first: where the original's new game starts.
+    int area = 2;
     int screen = 0;
     bool view_only = false; // Browse the rooms instead of playing.
 };

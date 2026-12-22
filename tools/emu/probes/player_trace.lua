@@ -16,9 +16,9 @@ do
             out:write(",e" .. slot .. name)
         end
     end
-    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh,noenemies,keys,ammo1,ammo2,maxkeys,max1,max2,levels,items,uses,drop,prize,cycle,fentry0,fentry1,ftimer0,ftimer1\n")
+    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh,noenemies,keys,ammo1,ammo2,maxkeys,max1,max2,levels,items,uses,drop,prize,cycle,fentry0,fentry1,ftimer0,ftimer1,weapon,subweapon\n")
     local count = 0
-    local given = false
+    local given, armed = false, false
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
 
     if TRACE_SEED then
@@ -41,6 +41,14 @@ do
                             { "b", "down" }, { "b", "a" } }) do
                             choices[#choices + 1] = more
                         end
+                    end
+                end
+                -- Runs with a sub-weapon also use it (Up and B), often.
+                if TRACE_SUBWEAPON then
+                    for _ = 1, 3 do
+                        choices[#choices + 1] = { "up", "b" }
+                        choices[#choices + 1] = { "up", "b", "right" }
+                        choices[#choices + 1] = { "up", "b", "left" }
                     end
                 end
                 buttons = choices[random(#choices) + 1]
@@ -110,13 +118,25 @@ do
             if a ~= 0x503 then out:write("," .. r(a)) end
         end
         out:write(string.format(",%d,%d,%d,%d,%d", r(0x50B), r(0x50E), r(0x51D), r(0x524), r(0x525)))
-        out:write(string.format(",%d,%d,%d,%d\n", r(0x52B), r(0x52C), r(0x52D), r(0x52E)))
+        out:write(string.format(",%d,%d,%d,%d", r(0x52B), r(0x52C), r(0x52D), r(0x52E)))
+        out:write(string.format(",%d,%d\n", r(0x517), r(0x518)))
         -- A run can be given room for ammunition and keys, and what thieves are after: without
         -- items it would have none. Once, when it has arrived.
         if TRACE_ITEMS and not given and count > 1640 then
             for a = 0x504, 0x506 do emu.write(a, 9, emu.memType.nesDebug) end
             emu.write(0x50B, r(0x50B) | 4, emu.memType.nesDebug)
             given = true
+        end
+        -- A run can be given a weapon, a sub-weapon and ammunition: TRACE_WEAPONS = { weapon = n,
+        -- sub = n, ammo1 = n, ammo2 = n }. Once, when it has arrived.
+        if TRACE_WEAPONS and not armed and count > 1640 then
+            local w = TRACE_WEAPONS
+            for a = 0x504, 0x506 do emu.write(a, 9, emu.memType.nesDebug) end
+            emu.write(0x517, w.weapon or 0, emu.memType.nesDebug)
+            emu.write(0x518, w.sub or 0, emu.memType.nesDebug)
+            emu.write(0x501, w.ammo1 or 0, emu.memType.nesDebug)
+            emu.write(0x502, w.ammo2 or 0, emu.memType.nesDebug)
+            armed = true
         end
         -- Enemies are not implemented yet: a run can do without them.
         if TRACE_NO_ENEMIES then
