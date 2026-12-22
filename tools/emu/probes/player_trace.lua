@@ -16,7 +16,13 @@ do
             out:write(",e" .. slot .. name)
         end
     end
-    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh,noenemies,keys,ammo1,ammo2,maxkeys,max1,max2,levels,items,uses,drop,prize,cycle,fentry0,fentry1,ftimer0,ftimer1,weapon,subweapon\n")
+    out:write(",scrolled,cursor,checked,clock,random,safety,knocked,blink,hazard,previous,wtype,wstate,wx,wy,wpose,wdelay,wsprite,wtimer,rnd,shiftlow,shifthigh,oldlow,oldhigh,newlow,newhigh,noenemies,keys,ammo1,ammo2,maxkeys,max1,max2,levels,items,uses,drop,prize,cycle,fentry0,fentry1,ftimer0,ftimer1,weapon,subweapon")
+    for slot = 1, 4 do
+        for _, name in ipairs({ "type", "state", "x", "y", "vx", "vy", "timer", "flags", "dir", "sprite", "pose", "delay", "aux" }) do
+            out:write(",w" .. slot .. name)
+        end
+    end
+    out:write(",pflags\n")
     local count = 0
     local given, armed = false, false
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
@@ -119,7 +125,15 @@ do
         end
         out:write(string.format(",%d,%d,%d,%d,%d", r(0x50B), r(0x50E), r(0x51D), r(0x524), r(0x525)))
         out:write(string.format(",%d,%d,%d,%d", r(0x52B), r(0x52C), r(0x52D), r(0x52E)))
-        out:write(string.format(",%d,%d\n", r(0x517), r(0x518)))
+        out:write(string.format(",%d,%d", r(0x517), r(0x518)))
+        -- The player's weapons: slots 1 to 4.
+        for i = 1, 4 do
+            out:write(string.format(",%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", r(0x3C6 + i), r(0x3EA + i),
+                r(0x35A + i) * 256 + r(0x36C + i), r(0x336 + i) * 256 + r(0x348 + i),
+                r(0x3A2 + i) * 256 + r(0x3B4 + i), r(0x37E + i) * 256 + r(0x390 + i), r(0x444 + i),
+                r(0x432 + i), r(0x468 + i), r(0x312 + i), r(0x40E + i), r(0x3FC + i), r(0x47A + i)))
+        end
+        out:write(string.format(",%d\n", r(0x432)))
         -- A run can be given room for ammunition and keys, and what thieves are after: without
         -- items it would have none. Once, when it has arrived.
         if TRACE_ITEMS and not given and count > 1640 then
