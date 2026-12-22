@@ -247,6 +247,10 @@ Bytes write_interiors(const Interiors &interiors) {
         put(out, view.occupant_sprite, 1);
         put(out, view.greeting, 1);
         put(out, view.farewell, 1);
+        for (const std::uint8_t value : {view.flags, view.target_x, view.target_y, view.ladder,
+                                         view.unlocked_item, view.unlock_message}) {
+            put(out, value, 1);
+        }
         out.insert(out.end(), view.blocks.begin(), view.blocks.end());
         put(out, count_of(view.exits), 1);
         for (const Exit &exit : view.exits) {
@@ -281,6 +285,22 @@ Bytes write_interiors(const Interiors &interiors) {
         put(out, count_of(message), 2);
         out.insert(out.end(), message.begin(), message.end());
     }
+    for (const Room &room : interiors.rooms) {
+        put(out, room.hint, 1);
+    }
+    put(out, count_of(interiors.patches), 1);
+    for (const auto &patch : interiors.patches) {
+        out.insert(out.end(), patch.begin(), patch.end());
+    }
+    put(out, count_of(interiors.labels), 1);
+    for (const Label &label : interiors.labels) {
+        put(out, label.column, 1);
+        put(out, label.row, 1);
+        put(out, count_of(label.tiles), 1);
+        out.insert(out.end(), label.tiles.begin(), label.tiles.end());
+    }
+    put(out, count_of(interiors.digits), 1);
+    out.insert(out.end(), interiors.digits.begin(), interiors.digits.end());
     return out;
 }
 
@@ -491,6 +511,10 @@ bool read_interiors(Reader reader, Interiors &interiors) {
         view.occupant_sprite = reader.u8();
         view.greeting = reader.u8();
         view.farewell = reader.u8();
+        for (std::uint8_t *value : {&view.flags, &view.target_x, &view.target_y, &view.ladder,
+                                    &view.unlocked_item, &view.unlock_message}) {
+            *value = reader.u8();
+        }
         read_array(reader, view.blocks);
         const int exits = reader.u8();
         for (int e = 0; e < exits && reader.ok(); ++e) {
@@ -543,6 +567,30 @@ bool read_interiors(Reader reader, Interiors &interiors) {
         }
         interiors.messages.push_back(std::move(message));
     }
+    for (Room &room : interiors.rooms) {
+        room.hint = reader.u8();
+    }
+    const int patches = reader.u8();
+    for (int i = 0; i < patches && reader.ok(); ++i) {
+        std::array<std::uint8_t, 2> patch{};
+        read_array(reader, patch);
+        interiors.patches.push_back(patch);
+    }
+    const int labels = reader.u8();
+    for (int i = 0; i < labels && reader.ok(); ++i) {
+        Label label;
+        label.column = reader.u8();
+        label.row = reader.u8();
+        label.tiles.resize(reader.u8());
+        for (std::uint8_t &tile : label.tiles) {
+            tile = reader.u8();
+        }
+        interiors.labels.push_back(std::move(label));
+    }
+    interiors.digits.resize(reader.u8());
+    for (std::uint8_t &tile : interiors.digits) {
+        tile = reader.u8();
+    }
     return reader.finished();
 }
 
@@ -552,6 +600,11 @@ bool interiors_are_valid(const AssetPack &pack) {
         return std::any_of(interiors.views.begin(), interiors.views.end(),
                            [character](const RoomView &v) { return v.character == character; });
     };
+    for (const auto &patch : interiors.patches) {
+        if (patch[0] >= interiors.blocks.size() || patch[1] >= interiors.blocks.size()) {
+            return false;
+        }
+    }
     for (const RoomView &view : interiors.views) {
         for (const std::uint8_t id : view.blocks) {
             if (id >= interiors.blocks.size()) {

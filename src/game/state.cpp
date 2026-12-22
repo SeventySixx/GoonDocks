@@ -15,11 +15,12 @@ namespace {
 
 constexpr int kOutOfScreenRow = 0xE0;
 
-void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame pressed) {
+void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame held,
+                InputFrame pressed) {
     Visit &visit = *state.visit;
-    step_room(visit, pack, state.inventory, pressed);
+    step_room(visit, pack, state.inventory, held, pressed);
     const assets::RoomView *view = find_view(pack, visit.character);
-    if (!visit.choosing_way || view == nullptr) {
+    if ((visit.mode != Visit::Mode::Way && !visit.diving) || view == nullptr) {
         return;
     }
     constexpr std::array<std::pair<Button, assets::Direction>, assets::kDirections> kWays{{
@@ -29,9 +30,14 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame pres
         {Button::Up, assets::Direction::Up},
     }};
     for (const assets::Exit &exit : view->exits) {
-        const bool chosen = std::any_of(kWays.begin(), kWays.end(), [&](const auto &way) {
-            return way.second == exit.direction && pressed.held(way.first);
-        });
+        // A way up may have to be opened first; the diving suit takes the one through the pool.
+        const bool open = exit.direction != assets::Direction::Up ||
+                          exit.opening == assets::Opening::Always || visit.up_open;
+        const bool chosen =
+            visit.diving ? exit.opening == assets::Opening::Pool
+                         : open && std::any_of(kWays.begin(), kWays.end(), [&](const auto &way) {
+                               return way.second == exit.direction && pressed.held(way.first);
+                           });
         if (!chosen) {
             continue;
         }
@@ -80,7 +86,7 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
         return;
     }
     if (state.visit) {
-        step_visit(state, pack, pressed);
+        step_visit(state, pack, input, pressed);
         return;
     }
     Player &player = state.player;

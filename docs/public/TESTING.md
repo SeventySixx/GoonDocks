@@ -163,7 +163,13 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   build/local/bin/goondocks.assets` draws all 76 rooms and compares them with the emulator (it
   changes the room number as a door opens). Each room is seen as the player enters it, after A
   (GO) and after TAKE, late enough for greetings to be typed out. Output in `local/interiors/`.
-  Last run (2026-12-22): all 228 images match.
+  Last run (2026-12-23): all 228 images match.
+- `python tools/analysis/compare_commands.py ROM build/local/tests/gd_render_interior.exe
+  build/local/bin/goondocks.assets [NAME...]` gives the player tools and keys (written into the
+  emulator's RAM as a door opens), presses a list of buttons in a room and compares one screenshot
+  with the game taken through the same presses. The scenarios cover the tools' menu, HIT, every
+  tool but the diving suit's exit, secrets, locks and a rescue. Output in `local/commands/`.
+  Last run (2026-12-23): all 35 match.
 - `python tools/analysis/reachability.py ROM` lists the areas no ladder, door or exit leads to. It
   fails until milestone 4 is complete. Water and speed items
   never occurred; entering and leaving ladders are thinly covered (64 frames).

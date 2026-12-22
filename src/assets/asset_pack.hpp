@@ -22,16 +22,18 @@
 //         u8 poses, sprite ids.
 //   ROOM: the first-person rooms. u16 screen bytes, the screen. u16 blocks, as in THEM. u16
 //         views; per view u8 character, u8 dark, u8 has item, u8 item, u8 item sprite,
-//         u8 occupant sprite, u8 greeting, u8 greeting once taken, 16 block ids, u8 exits, per exit u8 direction,
+//         u8 occupant sprite, u8 greeting, u8 greeting once taken, u8 flags, u8 target x,
+//         u8 target y, u8 ladder, u8 unlocked item, u8 unlock message, 16 block ids, u8 exits, per exit u8 direction,
 //         u8 kind, u8 character or layer, u8 area, u8 column, u8 row. u16 rooms; per room u8
 //         graphics set, u8 palette id, u8 character, u8 faces viewer. u16 doors; per door u8 layer,
 //         u8 area, u16 x, u8 y, u8 room, u8 lock, u8 flag. u16 messages; per message u16 bytes,
-//         then the bytes.
+//         then the bytes. Per room, at its entry: u8 hint message. u8 patches; 2 block ids each.
+//         u8 labels; per label u8 column, u8 row, u8 length, tiles. u8 length, digit tiles.
 //   PICT: still screens (title, menu). u16 pictures; per picture u8 id, u8 sets, the set ids in
 //         the order they are loaded, 32 colours (background, then sprites), 1024 bytes of screen.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 18;
+inline constexpr std::uint32_t kFormatVersion = 19;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -252,6 +254,16 @@ struct Exit {
 };
 
 inline constexpr std::uint8_t kNoMessage = 0xFF;
+inline constexpr std::uint8_t kNoItem = 0xFF;
+// RoomView::flags.
+inline constexpr std::uint8_t kFlagHidden = 0x40;   // Hitting shows something,
+inline constexpr std::uint8_t kFlagHammer = 0x20;   // only with the hammer.
+inline constexpr std::uint8_t kFlagSecret = 0x08;   // A secret not yet found,
+inline constexpr std::uint8_t kFlagGlasses = 0x04;  // that the glasses see.
+inline constexpr std::uint8_t kSecretKind = 0x03;   // 0 something locked, else a way up.
+inline constexpr std::uint8_t kLadderNone = 0;
+inline constexpr std::uint8_t kLadderHigh = 1;
+inline constexpr std::uint8_t kLadderLow = 2;
 
 // What a room contains, named after its occupant in the original.
 struct RoomView {
@@ -263,6 +275,12 @@ struct RoomView {
     std::uint8_t occupant_sprite = 0;      // Who is here (0: nobody).
     std::uint8_t greeting = kNoMessage;    // What they say as the player comes in,
     std::uint8_t farewell = kNoMessage;    // or once their gift has been taken.
+    std::uint8_t flags = 0;                // What hitting and the tools find here (kFlag...).
+    std::uint8_t target_x = 0;             // Where to hit, the corner of a 16 pixel square.
+    std::uint8_t target_y = 0;
+    std::uint8_t ladder = 0;                    // Where a ladder can go (kLadder...).
+    std::uint8_t unlocked_item = kNoItem;       // Behind a lock, for a key.
+    std::uint8_t unlock_message = kNoMessage;   // Said on using the key here.
     std::array<std::uint8_t, kViewBlocks> blocks{};
     std::vector<Exit> exits{};
 
@@ -274,12 +292,25 @@ struct Room {
     std::uint8_t palette_id = 0;
     std::uint8_t character = 0;
     bool faces_viewer = false; // The player is seen from the front there, not from behind.
+    std::uint8_t hint = kNoMessage; // What the transceiver hears there.
 
     friend bool operator==(const Room &, const Room &) = default;
 };
 
 inline constexpr std::uint8_t kNewLine = 0xFE;
 inline constexpr std::uint8_t kNewPage = 0xFD;
+
+// Words written on the room screen, in tiles.
+struct Label {
+    std::uint8_t column = 0;
+    std::uint8_t row = 0;
+    std::vector<std::uint8_t> tiles;
+
+    friend bool operator==(const Label &, const Label &) = default;
+};
+
+inline constexpr std::size_t kToolLabels = 7; // Candle, hammer, ladder, key, glasses,
+                                              // transceiver, diving suit.
 
 struct Interiors {
     std::vector<std::uint8_t> screen; // What surrounds the view: kStaticScreenBytes, or none.
@@ -289,6 +320,9 @@ struct Interiors {
     std::vector<Door> doors;
     // Of the rooms: tiles of the room's graphics, with kNewLine and kNewPage among them.
     std::vector<std::vector<std::uint8_t>> messages;
+    std::vector<std::array<std::uint8_t, 2>> patches; // Two blocks drawn over a view.
+    std::vector<Label> labels;                        // Names of the tools, or none.
+    std::vector<std::uint8_t> digits;                 // Tiles for a count of keys.
 
     friend bool operator==(const Interiors &, const Interiors &) = default;
 };

@@ -77,6 +77,22 @@ constexpr std::uint16_t kGiftSprites = 0x9EF0;
 constexpr std::uint16_t kGiftItems = 0x9EF2;
 constexpr std::array<std::uint8_t, kGivers> kGiftGreetings{0x22, 0x21};
 constexpr std::uint8_t kGiftGone = 0x55;
+// Secrets, locks and the tools.
+constexpr std::uint8_t kFirstLock = 0xE6;
+constexpr std::uint8_t kAnnie = 0xEF;
+constexpr std::uint16_t kLockedItems = 0x9F5A;     // By item, from the first lock.
+constexpr std::uint16_t kLockHintViews = 0x9F78;   // Characters, from the second entry,
+constexpr std::uint16_t kLockHintMessages = 0x9F84; // and what the key finds out there.
+constexpr std::size_t kLockHints = 11;
+constexpr std::uint16_t kThanks = 0x9FE7; // By prisoner.
+constexpr std::uint16_t kRoomHints = 0x956D; // By room.
+constexpr std::uint16_t kPatchTable = 0xABFC; // Pointers to pairs of view blocks.
+constexpr std::size_t kPatchCount = 24;
+constexpr std::array<std::uint8_t, assets::kToolLabels> kLabelScripts{0x3E, 0x3F, 0x40, 0x41,
+                                                                     0x44, 0x42, 0x43};
+constexpr std::uint16_t kDigitTiles = 0x9338;
+constexpr std::size_t kDigitCount = 9; // Keys go from none to eight.
+constexpr std::array<std::uint8_t, 6> kRoomExtraSprites{0x98, 0x9C, 0xAC, 0xAD, 0xAF, 0xAE};
 constexpr std::uint16_t kExitTable = 0xA67B;
 constexpr std::uint8_t kDarkFlag = 0x10;
 constexpr std::uint8_t kInnerExit = 0xFF;
@@ -424,7 +440,8 @@ bool convert_lone_sprites(std::span<const std::uint8_t> data, assets::AssetPack 
     std::vector<std::uint8_t> wanted(kFigureSprites.begin(), kFigureSprites.end());
     wanted.insert(wanted.end(), kStrokeSprites.begin(), kStrokeSprites.end());
     wanted.insert(wanted.end(), kIconSprites.begin(), kIconSprites.end());
-    // What is in the rooms, or who.
+    // What is in the rooms, or who, and what the commands show there.
+    wanted.insert(wanted.end(), kRoomExtraSprites.begin(), kRoomExtraSprites.end());
     for (const assets::RoomView &view : pack.interiors.views) {
         for (const std::uint8_t id : {view.item_sprite, view.occupant_sprite}) {
             if (id != 0) {
@@ -510,6 +527,23 @@ bool convert_view(const Prg &prg, std::uint8_t character, assets::Interiors &out
         view.blocks[i] = bank_byte(prg, kRoomBank, map + i, ok);
     }
     const bool hidden_up = (bank_byte(prg, kRoomBank, record + 2, ok) & kHiddenRecordBits) != 0;
+    view.flags = kind;
+    const std::uint8_t target = bank_byte(prg, kRoomBank, record, ok);
+    view.target_x = static_cast<std::uint8_t>(target & 0xF0);
+    view.target_y = static_cast<std::uint8_t>(target << 4);
+    if (view.item >= kFirstPrisoner && view.item < kPastPrisoners) {
+        view.unlock_message = bank_byte(
+            prg, kRoomBank, kThanks + static_cast<std::size_t>(view.item - kFirstPrisoner), ok);
+    } else if (view.item == kFirstLock) {
+        for (std::size_t i = 1; i <= kLockHints; ++i) {
+            if (bank_byte(prg, kRoomBank, kLockHintViews + i, ok) == character) {
+                view.unlock_message = bank_byte(prg, kRoomBank, kLockHintMessages + i, ok);
+            }
+        }
+    } else if (view.item > kFirstLock && view.item < kAnnie) {
+        view.unlocked_item = bank_byte(
+            prg, kRoomBank, kLockedItems + static_cast<std::size_t>(view.item - kFirstLock), ok);
+    }
     bool pool = false;
     for (std::size_t i = 0; i < kPoolCharacterCount; ++i) {
         pool = pool || bank_byte(prg, kRoomBank, kPoolCharacters + i, ok) == character;
@@ -518,6 +552,9 @@ bool convert_view(const Prg &prg, std::uint8_t character, assets::Interiors &out
     // through a pool, has its entry even if its direction bit is clear.
     std::size_t at = bank_word(prg, kRoomBank, kExitTable + entry, ok);
     const std::uint8_t mask = bank_byte(prg, kRoomBank, at++, ok);
+    view.ladder = (mask & 0x80) != 0   ? assets::kLadderHigh
+                  : (mask & 0x40) != 0 ? assets::kLadderLow
+                                       : assets::kLadderNone;
     std::vector<std::uint8_t> inner;
     for (int direction = 0; direction < assets::kDirections; ++direction) {
         const bool up = direction == static_cast<int>(assets::Direction::Up);
@@ -618,6 +655,8 @@ bool convert_interiors(std::span<const std::uint8_t> data, assets::AssetPack &pa
             room.faces_viewer =
                 room.faces_viewer || bank_byte(prg, kRoomBank, kFacingRooms + i, ok) == number;
         }
+        room.hint =
+            bank_byte(prg, kRoomBank, kRoomHints + static_cast<std::size_t>(number), ok);
         out.rooms.push_back(room);
         ok = ok && convert_view(prg, room.character, out);
     }
@@ -626,6 +665,34 @@ bool convert_interiors(std::span<const std::uint8_t> data, assets::AssetPack &pa
         for (const std::uint8_t id : view.blocks) {
             blocks = std::max(blocks, std::size_t{id} + 1);
         }
+    }
+    for (std::size_t i = 0; ok && i < kPatchCount; ++i) {
+        const std::uint16_t pair = bank_word(prg, kRoomBank, kPatchTable + 2 * i, ok);
+        out.patches.push_back({bank_byte(prg, kRoomBank, pair, ok),
+                               bank_byte(prg, kRoomBank, pair + 1U, ok)});
+        for (const std::uint8_t id : out.patches.back()) {
+            blocks = std::max(blocks, std::size_t{id} + 1);
+        }
+    }
+    for (std::size_t i = 0; ok && i < kDigitCount; ++i) {
+        out.digits.push_back(bank_byte(prg, kRoomBank, kDigitTiles + i, ok));
+    }
+    // Each tool's name is one video script: an address on screen and the tiles.
+    for (const std::uint8_t script : kLabelScripts) {
+        std::size_t at = fixed_word(prg, kScriptTable + 2 * std::size_t{script}, ok);
+        const int high = fixed_byte(prg, at, ok);
+        const int address = (high << 8 | fixed_byte(prg, at + 1, ok)) - 0x2000;
+        assets::Label label;
+        label.column = static_cast<std::uint8_t>(address % 32);
+        label.row = static_cast<std::uint8_t>(address / 32);
+        for (at += 2; ok && label.tiles.size() < 32; ++at) {
+            const std::uint8_t tile = fixed_byte(prg, at, ok);
+            if (tile >= 0xFD) {
+                break;
+            }
+            label.tiles.push_back(tile);
+        }
+        out.labels.push_back(std::move(label));
     }
     for (std::size_t id = 0; ok && id < blocks; ++id) {
         assets::Block block;

@@ -89,3 +89,27 @@ TEST_CASE("a life is lost, then the player comes back; after the last one, Start
     CHECK(state.inventory.lives == kStartLives);
     CHECK(state.inventory.keys == 0);
 }
+
+TEST_CASE("a way up that has to be opened does not let out until it is") {
+    assets::AssetPack pack = door_pack();
+    pack.interiors.views[0].exits = {{.direction = assets::Direction::Up,
+                                      .column = 20,
+                                      .row = 176,
+                                      .opening = assets::Opening::Hidden}};
+    GameState state = standing();
+    enter_area(state, pack);
+    const auto tap = [&](Button button) {
+        InputFrame input;
+        input.press(button);
+        step(state, pack, input);
+        step(state, pack, {});
+    };
+    tap(Button::Up);
+    REQUIRE(state.visit);
+    tap(Button::A);
+    tap(Button::Up);
+    REQUIRE(state.visit);
+    state.visit->up_open = true;
+    tap(Button::Up);
+    CHECK_FALSE(state.visit);
+}

@@ -35,6 +35,9 @@ struct Inventory {
     std::uint8_t bomb_boxes = 0;
     std::uint8_t fire_boxes = 0;
     std::uint8_t locator = 0;
+    std::uint8_t rescued = 0;   // Goonies freed, a bit for each.
+    bool healer_hit = false;    // Hit once, the healer heals from then on.
+    std::uint8_t lives_had = 0; // Rooms that give a life once.
 
     [[nodiscard]] int max_energy() const { return energy_levels * kEnergyPerLevel; }
 
