@@ -2,6 +2,7 @@
 
 #include "game/damage.hpp"
 #include "game/death.hpp"
+#include "game/weapons.hpp"
 #include "game/world.hpp"
 #include "game/yoyo.hpp"
 
@@ -55,7 +56,13 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame pres
 void enter_area(GameState &state, const assets::AssetPack &pack) {
     const assets::Area &area = pack.areas[state.area];
     Player &player = state.player;
+    const auto arms = state.objects.arms;
     state.objects = load_objects(area, player.camera, state.clock);
+    state.objects.arms = arms;
+    for (Arm &arm : state.objects.arms) {
+        arm.type = 0;
+        arm.removed = false;
+    }
     // Standing still, the player cannot leave the area.
     static_cast<void>(step_player(player, pack, area, state.objects, {}, {}));
     step_objects(state.objects, pack, area,
@@ -93,9 +100,12 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
         }
     }
     const AreaExit exit =
-        step_player(player, pack, pack.areas[state.area], state.objects, input, pressed);
+        step_player(player, pack, pack.areas[state.area], state.objects, input, pressed,
+                    &state.inventory);
     // The original updates the objects even on the frame the player leaves them behind.
     step_yoyo(player, state.objects, pack);
+    step_arms(player, state.objects, state.inventory, pack, pack.areas[state.area],
+              state.objects.camera - player.camera / kSubpixels);
     step_objects(state.objects, pack, pack.areas[state.area],
                  {player.camera, player.x, player.y, player.medium == Medium::Water}, state.clock,
                  state.inventory, state.progress);

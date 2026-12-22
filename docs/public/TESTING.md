@@ -123,6 +123,10 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   compares the pictures pixel for pixel, with colours matched by position. Checked 2026-12-22: no
   difference on the title at rest, the copyright page and the menu with its pointer. Not
   compared: the title's scroll-in, the blinking of START, the timing between the screens.
+- Bombs and flames (Up and B): replay-verified on 100 runs each (about 116,000 frames of bombs,
+  156,000 of flames), with a handful of differences left (four runs of the bombs, one of the flames:
+  an enemy's hit points, a falling column, one extra hurt), not chased. Ten runs of each are
+  standard traces (`armsB*`, `armsF*`, made by `--arms 0,1,9,9` and `--arms 0,2,9,9`).
 - Weapons: `record_traces.py ROM --arms WEAPON,SUB,AMMO1,AMMO2` records fights from the places of
   the ordinary fights, with the player given those values of `$0517`, `$0518`, `$0501`, `$0502`
   (and room for 9 of each counter), pressing Up+B often when SUB is not 0, into

@@ -14,6 +14,8 @@ struct Inventory {
     int energy_levels = kStartEnergyLevels; // Of the energy the player can hold.
     int lives = kStartLives;
 
+    int weapon = 0;     // What B throws: 0 the yo-yo (the others are not made yet).
+    int sub_weapon = 0; // What Up and B throw: 0 nothing, 1 bombs, 2 fire.
     int keys = 0;
     int max_keys = 0;
     int ammo_1 = 0; // Two stocks of ammunition; which weapon takes which is not known yet.

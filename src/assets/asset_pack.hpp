@@ -29,7 +29,7 @@
 //         the order they are loaded, 32 colours (background, then sprites), 1024 bytes of screen.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 15;
+inline constexpr std::uint32_t kFormatVersion = 16;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -138,6 +138,8 @@ struct EnemyKind {
     std::uint8_t flags = 0;
     std::uint8_t damage = 0; // Energy taken from the player.
     std::uint8_t hit_points = 0;
+    std::uint8_t fire_damage = 0; // Taken from a burning flame,
+    std::uint8_t bomb_damage = 0; // and from a bomb that goes off.
     HitBox box{};
     HitBox reach{};          // How far from its position it looks for ground and walls.
     std::uint16_t speed = 0; // 8.8, of the walking or flying it does.
@@ -295,6 +297,7 @@ struct AssetPack {
     HitBox player_box{};
     HitBox crouch_box{};
     HitBox yoyo_box{};
+    std::array<HitBox, 7> weapon_boxes{}; // By weapon type; 0 is not a weapon.
     YoyoPaths yoyo_paths{};
     // How fast a diving enemy goes up or down, by the distance to the player in steps of 16 rows.
     std::array<std::int16_t, 16> dive_speeds{};

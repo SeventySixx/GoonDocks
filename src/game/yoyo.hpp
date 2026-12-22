@@ -6,6 +6,9 @@
 
 namespace gd::game {
 
+// Back to what the player was doing, as when the yo-yo comes back.
+void end_attack(Player &player);
+
 // Throws it, if it is not out already; the player attacks until it is back.
 void throw_yoyo(Player &player, Objects &objects);
 

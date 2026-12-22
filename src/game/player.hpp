@@ -3,6 +3,7 @@
 #include "assets/asset_pack.hpp"
 #include "core/input_frame.hpp"
 #include "game/animation.hpp"
+#include "game/inventory.hpp"
 #include "game/objects.hpp"
 
 #include <cstdint>
@@ -51,6 +52,7 @@ struct Player {
     int timer = 0;        // Frames left of a ladder step, a stage of a dive or a knockback.
     int safety = 0;       // Frames during which nothing can hurt again.
     int blink = 0;        // Changes the colours of the sprite while safe.
+    int attack_timer = 0; // Frames left of an attack that ends by itself (the flame); 0: not one.
     int stroke_delay = 0; // Frames between swimming poses, 8.8: each stroke lasts longer.
     PlayerState state = PlayerState::Standing;
     PlayerState previous = PlayerState::Standing; // What an attacking player was doing.
@@ -72,6 +74,6 @@ struct Player {
 // The objects of the area can be stood on, and are told so.
 [[nodiscard]] AreaExit step_player(Player &player, const assets::AssetPack &pack,
                                    const assets::Area &area, Objects &objects, InputFrame held,
-                                   InputFrame pressed);
+                                   InputFrame pressed, Inventory *inventory = nullptr);
 
 } // namespace gd::game

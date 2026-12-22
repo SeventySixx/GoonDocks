@@ -183,6 +183,8 @@ Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animat
         put(out, kind.flags, 1);
         put(out, kind.damage, 1);
         put(out, kind.hit_points, 1);
+        put(out, kind.fire_damage, 1);
+        put(out, kind.bomb_damage, 1);
         put(out, kind.box.x, 1);
         put(out, kind.box.y, 1);
         put(out, kind.reach.x, 1);
@@ -190,6 +192,10 @@ Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animat
         put(out, kind.speed, 2);
     }
     for (const HitBox &box : {pack.player_box, pack.crouch_box, pack.yoyo_box}) {
+        put(out, box.x, 1);
+        put(out, box.y, 1);
+    }
+    for (const HitBox &box : pack.weapon_boxes) {
         put(out, box.x, 1);
         put(out, box.y, 1);
     }
@@ -308,6 +314,8 @@ bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Anima
         kind.flags = reader.u8();
         kind.damage = reader.u8();
         kind.hit_points = reader.u8();
+        kind.fire_damage = reader.u8();
+        kind.bomb_damage = reader.u8();
         kind.box.x = reader.u8();
         kind.box.y = reader.u8();
         kind.reach.x = reader.u8();
@@ -318,6 +326,10 @@ bool read_sprites(Reader reader, std::vector<Sprite> &sprites, std::vector<Anima
     for (HitBox *box : {&pack.player_box, &pack.crouch_box, &pack.yoyo_box}) {
         box->x = reader.u8();
         box->y = reader.u8();
+    }
+    for (HitBox &box : pack.weapon_boxes) {
+        box.x = reader.u8();
+        box.y = reader.u8();
     }
     for (auto &path : pack.yoyo_paths) {
         for (Offset &offset : path) {

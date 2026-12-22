@@ -32,6 +32,7 @@ constexpr std::uint16_t kEnemyReachTable = 0x9AA7; // Two bytes a type: sideways
 constexpr std::uint16_t kEnemySpeedTable = 0x9A27; // Two bytes a type, 8.8.
 constexpr std::uint16_t kEnemyListsEnd = 0x87EB;   // Where the lists of animations stop.
 constexpr std::size_t kEnemyAnimationStates = 3;   // Animations a type has: by routines 8692-869A.
+constexpr std::uint16_t kWeaponDamageTable = 0xB580; // Per enemy type: yo-yo class, fire, bomb.
 constexpr std::uint16_t kPlayerBoxTable = 0xB50B;  // Crouching, then standing.
 constexpr int kPlayerBank = 6;
 constexpr std::uint16_t kYoyoPathTable = 0x94B1; // Pointers to the four paths.
@@ -71,9 +72,10 @@ constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics 
 constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
 // Of the player: stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive
 // in water. And the moving platform's.
-constexpr std::array<std::uint8_t, 36> kAnimations{0,  1,  2,  3,  4,  5,  6,  7,  9,  10, 11, 12,
+constexpr std::array<std::uint8_t, 38> kAnimations{0,  1,  2,  3,  4,  5,  6,  7,  9,  10, 11, 12,
                                                    13, 22, 49, 61, 25, 50, 53, 55, 71, 72, 73, 74,
-                                                   75, 23, 38, 41, 54, 78, 26, 42, 81, 88, 90, 92};
+                                                   75, 23, 38, 41, 54, 78, 26, 42, 81, 88, 90, 92,
+                                                   59, 60}; // The last two: a flame in flight and burning.
 // Swimming poses beyond the one of the dive; the game cycles them itself.
 constexpr std::array<std::uint8_t, 2> kStrokeSprites{29, 30};
 constexpr std::array<std::uint8_t, 1> kIconSprites{1}; // The yo-yo, in the status bar.
@@ -317,6 +319,8 @@ bool read_enemy_kinds(std::span<const std::uint8_t> data, assets::AssetPack &pac
             .flags = byte(kEnemyFlagTable + 2 * type),
             .damage = byte(kEnemyDamageTable + type),
             .hit_points = byte(kEnemyFlagTable + 2 * type + 1),
+            .fire_damage = byte(kWeaponDamageTable + 3 * type + 1),
+            .bomb_damage = byte(kWeaponDamageTable + 3 * type + 2),
             .box = hit_box(byte(kEnemyBoxTable + type)),
             .reach = {byte(kEnemyReachTable + 2 * type), byte(kEnemyReachTable + 2 * type + 1)},
             .speed = static_cast<std::uint16_t>(byte(kEnemySpeedTable + 2 * type) |
@@ -339,6 +343,9 @@ bool read_enemy_kinds(std::span<const std::uint8_t> data, assets::AssetPack &pac
     pack.crouch_box = hit_box(byte(kPlayerBoxTable));
     pack.player_box = hit_box(byte(kPlayerBoxTable + 1U));
     pack.yoyo_box = hit_box(byte(kPlayerBoxTable + 2U)); // Boxes of weapons follow, by type.
+    for (std::size_t type = 1; type < pack.weapon_boxes.size(); ++type) {
+        pack.weapon_boxes[type] = hit_box(byte(kPlayerBoxTable + 1U + type));
+    }
     for (std::size_t step = 0; step < pack.dive_speeds.size(); ++step) {
         pack.dive_speeds[step] = static_cast<std::int16_t>(
             byte(kDiveSpeedTable + 2 * step) | byte(kDiveSpeedTable + 2 * step + 1) << 8);

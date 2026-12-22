@@ -21,6 +21,7 @@ add_executable(gd_tests
     unit/player_test.cpp unit/damage_test.cpp unit/yoyo_test.cpp unit/objects_test.cpp
     unit/play_test.cpp
     unit/program_test.cpp
+    unit/weapons_test.cpp
     unit/world_test.cpp
     unit/state_test.cpp
     unit/room_viewer_test.cpp

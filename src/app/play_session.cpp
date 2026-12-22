@@ -20,6 +20,8 @@ constexpr int kHighestRow = 0x40;
 constexpr int kFeet = 16;
 constexpr int kFootSpread = 6;
 constexpr int kFramesPerStep = 30; // Of the player walking on the spot in a room.
+constexpr int kSubWeaponChoices = 3;
+constexpr int kDevelopmentStock = 9;
 
 bool can_stand(const assets::AssetPack &pack, const assets::Area &area, int world_x, int y) {
     const auto solid = [&](int dx, int dy) {
@@ -83,6 +85,16 @@ void PlaySession::step(InputFrame input) {
         state_.previous = input;
         respawn();
         return;
+    }
+    // Until the pause menu exists, Select chooses the sub-weapon (none, bombs, flames) and fills its
+    // stock.
+    if (!state_.death && !state_.visit && input.without(state_.previous).held(Button::Select)) {
+        game::Inventory &inventory = state_.inventory;
+        inventory.sub_weapon = (inventory.sub_weapon + 1) % kSubWeaponChoices;
+        (inventory.sub_weapon == 1 ? inventory.ammo_1 : inventory.ammo_2) =
+            inventory.sub_weapon == 0 ? 0 : kDevelopmentStock;
+        inventory.max_ammo_1 = std::max(inventory.max_ammo_1, inventory.ammo_1);
+        inventory.max_ammo_2 = std::max(inventory.max_ammo_2, inventory.ammo_2);
     }
     game::step(state_, pack_, input);
 }

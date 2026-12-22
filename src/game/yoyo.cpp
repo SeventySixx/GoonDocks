@@ -31,7 +31,8 @@ void place(Yoyo &yoyo, const Player &player, const assets::AssetPack &pack, bool
     return state.pose == kLastPose && state.delay == 0;
 }
 
-// Back to what the player was doing.
+} // namespace
+
 void end_attack(Player &player) {
     player.state = player.previous;
     if (player.medium == Medium::Water) {
@@ -61,8 +62,6 @@ void end_attack(Player &player) {
     }
 }
 
-} // namespace
-
 void throw_yoyo(Player &player, Objects &objects) {
     if (objects.yoyo.stage != Yoyo::Stage::Gone) {
         return;
@@ -71,6 +70,7 @@ void throw_yoyo(Player &player, Objects &objects) {
         player.previous = player.state;
         player.state = PlayerState::Attacking;
     }
+    player.attack_timer = 0; // The yo-yo sets the original's counter so high that it never runs out.
     const bool in_water = player.medium == Medium::Water;
     if (in_water &&
         (player.previous == PlayerState::Swimming || player.previous == PlayerState::Sinking)) {

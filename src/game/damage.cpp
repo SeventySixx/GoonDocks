@@ -11,6 +11,7 @@ namespace gd::game {
 namespace {
 
 constexpr int kSafeFrames = 60;
+constexpr int kWeaponSafeFrames = 62; // The same, set before the frame's own count.
 constexpr int kKnockbackFrames = 8;
 constexpr int kKnockbackSpeed = 0x180; // Away from where the player faces.
 constexpr int kStandingCentre = 4;     // Rows below the reference point; none while crouching.
@@ -18,6 +19,8 @@ constexpr int kCrouchRise = 8;         // A crouching player stands up.
 constexpr int kStunFrames = 0x20;
 constexpr int kYoyoDamage = 1;
 constexpr std::uint8_t kYoyoReaches = 0x80; // Flag of an enemy the yo-yo can hit.
+constexpr std::uint8_t kArmReaches = 0xEE;  // Flags that must be on both an enemy and a weapon.
+constexpr std::uint8_t kBurning = 2;
 // These do not die when their hit points run out: it is for their behaviour to deal with.
 constexpr int kFirstSturdy = 0x25;
 constexpr int kLastSturdy = 0x27;
@@ -38,7 +41,7 @@ constexpr int kTheftFrames = 0x60;
            std::abs(enemy.y - centre) < box.y + kind.box.y;
 }
 
-void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage) {
+void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage, bool by_weapon = false) {
     player.safety = kSafeFrames;
     inventory.energy = std::max(inventory.energy - damage, 0);
     const PlayerState stance = player.stance();
@@ -48,8 +51,12 @@ void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage) {
     if (inventory.energy == 0 || !grounded || player.medium == Medium::Water) {
         return;
     }
-    // The original empties the weapon's slot whether or not it is in use.
-    if (player.state == PlayerState::Attacking || stance == PlayerState::Crouching) {
+    // The original empties the weapon's slot whether or not it is in use. A blast does it only to
+    // a player attacking on his feet; contact also does it to one who crouches.
+    const bool crouching = stance == PlayerState::Crouching;
+    const bool frees = by_weapon ? player.state == PlayerState::Attacking && !crouching
+                                 : player.state == PlayerState::Attacking || crouching;
+    if (frees) {
         yoyo.stage = Yoyo::Stage::Removed;
     }
     if (stance == PlayerState::Crouching) {
@@ -60,6 +67,15 @@ void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage) {
     player.timer = kKnockbackFrames;
     player.state = PlayerState::Hurt;
 }
+
+} // namespace
+
+void hurt_by_weapon(Player &player, Inventory &inventory, Yoyo &yoyo, int damage) {
+    hurt(player, inventory, yoyo, damage, true);
+    player.safety = kWeaponSafeFrames;
+}
+
+namespace {
 
 void take(Object &pickup, Inventory &inventory) {
     const auto add = [](int &stock, int amount, int most) {
@@ -107,17 +123,9 @@ void rob(const Player &player, Object &thief, Inventory &inventory, const assets
     thief.state = 4;
 }
 
-void strike(Object &enemy, const Yoyo &yoyo, const assets::AssetPack &pack,
-            const assets::EnemyKind &kind) {
-    const bool on_it = yoyo.flying() && (enemy.flags & kYoyoReaches) != 0 &&
-                       std::abs((enemy.x >> 8) - yoyo.x) < pack.yoyo_box.x + kind.box.x &&
-                       std::abs(enemy.y - yoyo.y) < pack.yoyo_box.y + kind.box.y;
-    if (!on_it || enemy.struck) {
-        enemy.struck = on_it;
-        return;
-    }
-    enemy.struck = true;
-    enemy.hit_points = std::max(enemy.hit_points - kYoyoDamage, 0);
+// One landed blow: the enemy flashes, or dies, or (the sturdy ones) is knocked down.
+void wound(Object &enemy, int damage) {
+    enemy.hit_points = std::max(enemy.hit_points - damage, 0);
     const int type = static_cast<int>(enemy.type);
     if (enemy.hit_points > 0) {
         enemy.stun = kStunFrames;
@@ -133,6 +141,39 @@ void strike(Object &enemy, const Yoyo &yoyo, const assets::AssetPack &pack,
         enemy.state = 4;
         enemy.phase = 0;
     }
+}
+
+void strike(Object &enemy, const Yoyo &yoyo, const assets::AssetPack &pack,
+            const assets::EnemyKind &kind) {
+    const bool on_it = yoyo.flying() && (enemy.flags & kYoyoReaches) != 0 &&
+                       std::abs((enemy.x >> 8) - yoyo.x) < pack.yoyo_box.x + kind.box.x &&
+                       std::abs(enemy.y - yoyo.y) < pack.yoyo_box.y + kind.box.y;
+    if (!on_it || enemy.struck) {
+        enemy.struck = on_it;
+        return;
+    }
+    enemy.struck = true;
+    wound(enemy, kYoyoDamage);
+}
+
+// A bomb counts only while it goes off; a flame hits with a small box while it flies and a large
+// one while it burns. Only the first of the two slots hits anything.
+void strike_arm(Object &enemy, const Arm &arm, const assets::AssetPack &pack,
+                const assets::EnemyKind &kind) {
+    bool on_it = false;
+    if (arm.type != 0 && !arm.removed && (enemy.flags & arm.flags & kArmReaches) != 0 &&
+        (arm.type != Arm::kBomb || arm.state == kBurning)) {
+        const std::size_t box = arm.type == Arm::kBomb ? 5 : arm.state == kBurning ? 6 : 2;
+        const assets::HitBox &reach = pack.weapon_boxes[box];
+        on_it = std::abs((enemy.x >> 8) - ((arm.x >> 8) & 0xFF)) < reach.x + kind.box.x &&
+                std::abs(enemy.y - ((arm.y >> 8) & 0xFF)) < reach.y + kind.box.y;
+    }
+    if (!on_it || enemy.struck_by_arm) {
+        enemy.struck_by_arm = on_it;
+        return;
+    }
+    enemy.struck_by_arm = true;
+    wound(enemy, arm.type == Arm::kBomb ? kind.bomb_damage : kind.fire_damage);
 }
 
 // The world columns of the falling ceilings, in the order of the original's list, with the offset
@@ -246,6 +287,7 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
             }
         } else {
             strike(enemy, objects.yoyo, pack, kind);
+            strike_arm(enemy, objects.arms[0], pack, kind);
         }
     }
 }

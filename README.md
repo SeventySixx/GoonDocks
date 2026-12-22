@@ -35,7 +35,8 @@ The current build lets you move the player around the world:
 walk, jump, crouch and climb; ladders lead to other areas and Up at a door enters a room. There,
 A chooses GO and a direction takes that way out. In flooded areas A swims, and gaps in the floor or
 ceiling lead on. There are moving platforms, and enemies that hurt on contact but do not move yet; B throws the
-yo-yo, which kills them. No other weapons or items yet. Start puts the
+yo-yo, which kills them. Select (a development aid until the pause menu exists) chooses a sub-weapon, bombs or flames, with
+nine of them; Up and B throws it. No other weapons or items yet. Start puts the
 player back at the start of the area; so does falling out of the screen.
 
 Keyboard: arrows to move, X = jump (A), Z = B, Enter = Start, Right Shift = Select. Gamepads work

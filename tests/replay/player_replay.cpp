@@ -14,6 +14,7 @@
 #include "game/player.hpp"
 #include "game/state.hpp"
 #include "game/world.hpp"
+#include "game/weapons.hpp"
 #include "game/yoyo.hpp"
 
 #include <algorithm>
@@ -232,11 +233,70 @@ void load_enemies(Objects &objects, const Row &row) {
     }
 }
 
+// The original's weapon slots 3 and 4 as bombs and flames.
+std::array<gd::game::Arm, 2> arms_of(const Row &row) {
+    std::array<gd::game::Arm, 2> arms{};
+    if (!row.has("w3type")) {
+        return arms;
+    }
+    for (std::size_t i = 0; i < arms.size(); ++i) {
+        const std::string name = "w" + std::to_string(i + 3);
+        const long type = row.at(name + "type");
+        gd::game::Arm &arm = arms[i];
+        arm.type = static_cast<std::uint8_t>(type & 0x7F);
+        arm.removed = (type & 0x80) != 0;
+        // A free slot keeps its fractions and its speed, which the next use starts from.
+        arm.state = static_cast<std::uint8_t>(row.at(name + "state"));
+        arm.x = static_cast<int>(row.at(name + "x"));
+        arm.y = static_cast<int>(row.at(name + "y"));
+        arm.speed_x = static_cast<int>(row.at(name + "vx"));
+        arm.speed_y = static_cast<int>(static_cast<std::int16_t>(row.at(name + "vy")));
+        arm.timer = static_cast<int>(row.at(name + "timer"));
+        arm.left = row.at(name + "dir") != 0;
+        arm.flags = static_cast<std::uint8_t>(row.at(name + "flags"));
+        arm.animation.sprite = static_cast<std::uint8_t>(row.at(name + "sprite"));
+        arm.animation.pose = static_cast<int>(row.at(name + "pose"));
+        arm.animation.delay = static_cast<int>(row.at(name + "delay"));
+        const bool bomb = arm.type == gd::game::Arm::kBomb;
+        arm.animation.id = static_cast<gd::game::AnimationId>(
+            bomb ? (arm.state == 2 ? 0x1A : 0x19) : (arm.state == 0 ? 0x3B : 0x3C));
+    }
+    return arms;
+}
+
+std::string compare_arms(const std::array<gd::game::Arm, 2> &ours, const Row &row) {
+    const auto theirs = arms_of(row);
+    std::ostringstream text;
+    for (std::size_t i = 0; i < ours.size(); ++i) {
+        const gd::game::Arm &a = ours[i];
+        const gd::game::Arm &b = theirs[i];
+        const bool same =
+            a.type == b.type && a.removed == b.removed &&
+            (a.type == 0 || a.removed ||
+             (a.state == b.state && a.x == b.x && a.y == b.y && a.timer == b.timer &&
+              a.animation.sprite == b.animation.sprite && a.speed_y == b.speed_y));
+        if (!same) {
+            text << " slot " << i + 3 << ": ours type " << int{a.type} << (a.removed ? "x" : "")
+                 << " state " << int{a.state} << " at " << a.x << ',' << a.y << " vy " << a.speed_y
+                 << " timer " << a.timer << " sprite " << int{a.animation.sprite}
+                 << "; original type " << int{b.type} << (b.removed ? "x" : "") << " state "
+                 << int{b.state} << " at " << b.x << ',' << b.y << " vy " << b.speed_y << " timer "
+                 << b.timer << " sprite " << int{b.animation.sprite};
+        }
+    }
+    return text.str();
+}
+
 // What the player carries, as the original has it.
 gd::game::Inventory inventory_of(const Row &row) {
     const auto at = [&](const char *name) { return static_cast<int>(row.at(name)); };
+    const auto optional = [&](const char *name) {
+        return row.has(name) ? static_cast<int>(row.at(name)) : 0;
+    };
     return {.energy = at("health"),
             .energy_levels = at("levels"),
+            .weapon = optional("weapon"),
+            .sub_weapon = optional("subweapon"),
             .keys = at("keys"),
             .max_keys = at("maxkeys"),
             .ammo_1 = at("ammo1"),
@@ -720,11 +780,16 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                                              .sprite = static_cast<std::uint8_t>(row.at("pose"))}};
                     objects = objects_of(row);
                     objects.yoyo = yoyo_of(row);
+                    objects.arms = arms_of(row);
                     if (const auto was = state_of(row.at("previous"), row.at("slip"))) {
                         player->previous = *was;
                     }
                     inventory = inventory_of(row);
                     player->safety = static_cast<int>(row.at("safety"));
+                    // The flame's attack counts down in the original's player flags.
+                    if (row.has("pflags") && row.at("state") == 4 && row.at("pflags") < 0x80) {
+                        player->attack_timer = static_cast<int>(row.at("pflags"));
+                    }
                     if (placed) {
                         player->state = *state_of(row.at("state"), row.at("slip"));
                     }
@@ -732,9 +797,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             }
             continue;
         }
-        static_cast<void>(gd::game::step_player(
-            *player, pack, *area, objects, input_of(row.at("held")), input_of(row.at("pressed"))));
+        static_cast<void>(gd::game::step_player(*player, pack, *area, objects,
+                                                input_of(row.at("held")),
+                                                input_of(row.at("pressed")), &inventory));
         gd::game::step_yoyo(*player, objects, pack);
+        gd::game::step_arms(*player, objects, inventory, pack, *area,
+                            objects.camera - player->camera / gd::game::kSubpixels);
         gd::game::Progress progress = progress_of(previous);
         gd::game::step_objects(objects, pack, *area,
                                {player->camera, player->x, player->y, row.at("slip") == kWater},
@@ -796,8 +864,13 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                 i >= 2 && (rows[i - 2].at("camera") >> 8) != (previous.at("camera") >> 8);
         }
         const int energy = inventory.energy;
+        const int thrown_1 = inventory.ammo_1;
+        const int thrown_2 = inventory.ammo_2;
         inventory = inventory_of(previous);
         inventory.energy = energy;
+        // What was thrown this frame is spent; the rest comes from the original.
+        inventory.ammo_1 = std::min(inventory.ammo_1, thrown_1);
+        inventory.ammo_2 = std::min(inventory.ammo_2, thrown_2);
         gd::game::resolve_contacts(*player, inventory, objects, pack, clock_of(row));
         gd::game::step_falling_columns(*player, inventory, objects, *area);
         if (columns_known) {
@@ -839,7 +912,8 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             return {};
         }
         if (std::string difference =
-                compare_yoyo(objects.yoyo, row) + compare_enemies(objects, row);
+                compare_yoyo(objects.yoyo, row) + compare_arms(objects.arms, row) +
+                compare_enemies(objects, row);
             !difference.empty()) {
             std::fprintf(stderr, "%s: attack differs at frame %ld: %s\n", path, row.at("frame"),
                          difference.c_str());

@@ -28,10 +28,13 @@ AssetPack sample_pack() {
                                            .flags = kHarmful,
                                            .damage = 4,
                                            .hit_points = 3,
+                                           .fire_damage = 2,
+                                           .bomb_damage = 3,
                                            .box = {8, 9},
                                            .reach = {8, 12},
                                            .speed = 0xC0}};
     pack.yoyo_box = {8, 2};
+    pack.weapon_boxes[5] = {15, 15};
     pack.yoyo_paths[3][5] = {13, 5};
     pack.dive_speeds = {-0x200, 0x180};
     pack.player_box = {5, 9};

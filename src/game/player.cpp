@@ -3,6 +3,7 @@
 #include "core/screen.hpp"
 #include "game/collision.hpp"
 #include "game/level.hpp"
+#include "game/weapons.hpp"
 #include "game/yoyo.hpp"
 #include <cstdio>
 
@@ -82,8 +83,9 @@ constexpr std::array<int, 2> kCrouchingHeights{-8, 0};
 
 class Step {
 public:
-    Step(Player &player, const assets::AssetPack &pack, const assets::Area &area, Objects &objects)
-        : player_(player), pack_(pack), area_(area), objects_(objects),
+    Step(Player &player, const assets::AssetPack &pack, const assets::Area &area, Objects &objects,
+         Inventory *inventory)
+        : player_(player), pack_(pack), area_(area), objects_(objects), inventory_(inventory),
           slippery_(player.medium == Medium::Ice), water_(player.medium == Medium::Water) {}
 
     AreaExit run(InputFrame held, InputFrame pressed) {
@@ -107,8 +109,10 @@ public:
             crouch(held, pressed);
             break;
         case PlayerState::Attacking:
-            if (player_.previous == PlayerState::Jumping ||
-                player_.previous == PlayerState::Falling) {
+            if (player_.attack_timer > 0 && --player_.attack_timer == 0) {
+                end_attack(player_);
+            } else if (player_.previous == PlayerState::Jumping ||
+                       player_.previous == PlayerState::Falling) {
                 in_air(direction, pressed);
             } else {
                 brake();
@@ -398,10 +402,12 @@ private:
         return false;
     }
 
-    // Up with B is for the other weapons.
+    // Up with B is for the sub-weapons.
     void attack(InputFrame held) {
         if (!held.held(Button::Up)) {
             throw_yoyo(player_, objects_);
+        } else if (inventory_ != nullptr) {
+            throw_arm(player_, objects_, *inventory_);
         }
     }
 
@@ -673,6 +679,7 @@ private:
     const assets::AssetPack &pack_;
     const assets::Area &area_;
     Objects &objects_;
+    Inventory *inventory_;
     const bool slippery_;
     const bool water_;
 };
@@ -680,8 +687,8 @@ private:
 } // namespace
 
 AreaExit step_player(Player &player, const assets::AssetPack &pack, const assets::Area &area,
-                     Objects &objects, InputFrame held, InputFrame pressed) {
-    return Step(player, pack, area, objects).run(held, pressed);
+                     Objects &objects, InputFrame held, InputFrame pressed, Inventory *inventory) {
+    return Step(player, pack, area, objects, inventory).run(held, pressed);
 }
 
 } // namespace gd::game
