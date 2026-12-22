@@ -46,7 +46,14 @@ AssetPack sample_pack() {
     view.exits = {
         Exit{.direction = Direction::Up, .inner = true, .target = 4, .opening = Opening::Hidden},
         Exit{.direction = Direction::Down, .column = 7, .row = 112}};
+    view.has_item = true;
+    view.item = 0xC4;
+    view.item_sprite = 7;
+    view.occupant_sprite = 8;
+    view.greeting = 9;
+    view.farewell = 10;
     pack.interiors.views = {view};
+    pack.interiors.messages = {{1, 2, kNewLine, 3}, {}};
     pack.interiors.rooms = {Room{.palette_id = 6, .character = 4, .faces_viewer = true}};
     pack.interiors.doors = {Door{.x = 1800, .y = 96}};
     Picture picture;

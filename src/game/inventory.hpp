@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 // What the player carries, and what has happened so far: both outlast areas and rooms
 // (decision 19). Items join them with the behaviour that uses them.
 namespace gd::game {
@@ -25,6 +27,14 @@ struct Inventory {
     int slingshot_shots = 0;
     bool has_slingshot = false; // What the rare prize gives.
     bool has_boomerang = false; // Enemies of type 26 take it away.
+
+    // What has been taken in the rooms, a bit for each thing.
+    std::uint8_t tools = 0;       // The ladder is bit 5, the key holder bit 4.
+    std::uint8_t equipment = 0;
+    std::uint8_t key_holders = 0;
+    std::uint8_t bomb_boxes = 0;
+    std::uint8_t fire_boxes = 0;
+    std::uint8_t locator = 0;
 
     [[nodiscard]] int max_energy() const { return energy_levels * kEnergyPerLevel; }
 

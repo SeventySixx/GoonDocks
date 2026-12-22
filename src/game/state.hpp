@@ -5,6 +5,7 @@
 #include "game/inventory.hpp"
 #include "game/objects.hpp"
 #include "game/player.hpp"
+#include "game/rooms.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -13,14 +14,6 @@
 // The whole game at one frame, grouped by how long it lasts (decision 19), and the step that
 // advances it: moving, doors and rooms, going from area to area, objects, damage and losing lives.
 namespace gd::game {
-
-// A stay in a first-person room.
-struct Visit {
-    std::uint8_t room = 0;
-    std::uint8_t character = 0; // Of the view being looked at.
-    bool choosing_way = false;
-    int frames = 0; // Spent in the room.
-};
 
 // A life being lost.
 struct Death {

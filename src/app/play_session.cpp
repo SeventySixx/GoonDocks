@@ -123,11 +123,8 @@ void PlaySession::respawn() {
 
 IndexedImage PlaySession::image() const {
     if (state_.visit) {
-        if (const auto *view = game::find_view(pack_, state_.visit->character)) {
-            const bool other_foot = state_.visit->frames / kFramesPerStep % 2 != 0;
-            return draw_interior(pack_, state_.visit->room, *view, state_.visit->choosing_way,
-                                 other_foot);
-        }
+        const bool other_foot = state_.visit->frames / kFramesPerStep % 2 != 0;
+        return draw_interior(pack_, *state_.visit, state_.inventory, other_foot);
     }
     const assets::Area &area = pack_.areas[state_.area];
     const int camera = state_.player.camera / game::kSubpixels;

@@ -21,15 +21,17 @@
 //         u8 attributes. Then u16 animations; per animation u8 id, u8 duration, u8 holds,
 //         u8 poses, sprite ids.
 //   ROOM: the first-person rooms. u16 screen bytes, the screen. u16 blocks, as in THEM. u16
-//         views; per view u8 character, u8 dark, 16 block ids, u8 exits, per exit u8 direction,
+//         views; per view u8 character, u8 dark, u8 has item, u8 item, u8 item sprite,
+//         u8 occupant sprite, u8 greeting, u8 greeting once taken, 16 block ids, u8 exits, per exit u8 direction,
 //         u8 kind, u8 character or layer, u8 area, u8 column, u8 row. u16 rooms; per room u8
 //         graphics set, u8 palette id, u8 character, u8 faces viewer. u16 doors; per door u8 layer,
-//         u8 area, u16 x, u8 y, u8 room, u8 lock, u8 flag.
+//         u8 area, u16 x, u8 y, u8 room, u8 lock, u8 flag. u16 messages; per message u16 bytes,
+//         then the bytes.
 //   PICT: still screens (title, menu). u16 pictures; per picture u8 id, u8 sets, the set ids in
 //         the order they are loaded, 32 colours (background, then sprites), 1024 bytes of screen.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 17;
+inline constexpr std::uint32_t kFormatVersion = 18;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -249,12 +251,20 @@ struct Exit {
     friend bool operator==(const Exit &, const Exit &) = default;
 };
 
+inline constexpr std::uint8_t kNoMessage = 0xFF;
+
 // What a room contains, named after its occupant in the original.
 struct RoomView {
     std::uint8_t character = 0;
     bool dark = false;
+    bool has_item = false; // Something is here to be taken,
+    std::uint8_t item = 0; // by the original's number,
+    std::uint8_t item_sprite = 0; // and how it looks (0: not to be seen).
+    std::uint8_t occupant_sprite = 0;      // Who is here (0: nobody).
+    std::uint8_t greeting = kNoMessage;    // What they say as the player comes in,
+    std::uint8_t farewell = kNoMessage;    // or once their gift has been taken.
     std::array<std::uint8_t, kViewBlocks> blocks{};
-    std::vector<Exit> exits;
+    std::vector<Exit> exits{};
 
     friend bool operator==(const RoomView &, const RoomView &) = default;
 };
@@ -268,12 +278,17 @@ struct Room {
     friend bool operator==(const Room &, const Room &) = default;
 };
 
+inline constexpr std::uint8_t kNewLine = 0xFE;
+inline constexpr std::uint8_t kNewPage = 0xFD;
+
 struct Interiors {
     std::vector<std::uint8_t> screen; // What surrounds the view: kStaticScreenBytes, or none.
     std::vector<Block> blocks;
     std::vector<RoomView> views;
     std::vector<Room> rooms;
     std::vector<Door> doors;
+    // Of the rooms: tiles of the room's graphics, with kNewLine and kNewPage among them.
+    std::vector<std::vector<std::uint8_t>> messages;
 
     friend bool operator==(const Interiors &, const Interiors &) = default;
 };

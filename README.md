@@ -33,11 +33,12 @@ screen and does nothing yet. `--area` (with `--screen`) skips all that and plays
 
 The current build lets you move the player around the world:
 walk, jump, crouch and climb; ladders lead to other areas and Up at a door enters a room. There,
-A chooses GO and a direction takes that way out. In flooded areas A swims, and gaps in the floor or
+Up and Down pick a command and A gives it: GO, then a direction, takes that way out (Start gives
+it up), and TAKE picks up what is there. HIT and TOOLS do nothing yet. People speak. In flooded areas A swims, and gaps in the floor or
 ceiling lead on. There are moving platforms, and enemies that act and hurt as in the original; B throws the
 yo-yo, which kills them. Until the pause menu exists, two development aids
 choose weapons: Select picks what Up and B throws (nothing, bombs, flames), and Select with Up
-held picks what B uses (yo-yo, slingshot, boomerang). No other items yet. Start puts the
+held picks what B uses (yo-yo, slingshot, boomerang). What TAKE gives beyond keys, ammunition and weapons has no use yet. Start puts the
 player back at the start of the area; so does falling out of the screen.
 
 Keyboard: arrows to move, X = jump (A), Z = B, Enter = Start, Right Shift = Select. Gamepads work

@@ -2,10 +2,12 @@
 
 #include "core/screen.hpp"
 #include "game/level.hpp"
+#include "game/world.hpp"
 #include "render/sprite_image.hpp"
 
 #include <algorithm>
 #include <array>
+#include <span>
 #include <vector>
 
 namespace gd {
@@ -35,12 +37,23 @@ struct Mark {
     int row;
     std::uint8_t tile;
 };
-constexpr Mark kCursor{3, 7, 0x42}; // Next to GO, the only command so far.
+constexpr Mark kCursor{3, 7, 0x42}; // Next to GO; the other commands are below.
+constexpr int kCommandRows = 2;
+constexpr int kTextColumn = 12;
+constexpr int kTextRow = 22;
+constexpr int kLineRows = 2;
+constexpr int kItemX = 128;
+constexpr int kItemY = 129;
+constexpr std::uint8_t kFirstPrisoner = 0xE0;
+constexpr int kOccupantX = 160;
+constexpr int kTalkerY = 125;
+constexpr int kPrisonerY = 105;
 constexpr std::array<Mark, 4> kArrows{{{8, 23, 0x52}, {4, 23, 0x53}, {6, 21, 0x54}, {6, 25, 0x55}}};
 
 // The tile ids and attributes of the whole screen.
 std::vector<std::uint8_t> compose_screen(const assets::Interiors &interiors,
-                                         const assets::RoomView &view, bool choosing_way) {
+                                         const assets::RoomView &view, const game::Visit &visit,
+                                         std::span<const std::uint8_t> text, bool typing) {
     std::vector<std::uint8_t> screen = interiors.screen;
     for (std::size_t i = 0; i < view.blocks.size(); ++i) {
         const assets::Block &block = interiors.blocks[view.blocks[i]];
@@ -59,8 +72,24 @@ std::vector<std::uint8_t> compose_screen(const assets::Interiors &interiors,
     const auto put = [&screen](const Mark &mark) {
         screen[static_cast<std::size_t>(mark.row * kColumns + mark.column)] = mark.tile;
     };
-    put(kCursor);
-    if (choosing_way) {
+    if (!typing) {
+        put({kCursor.column, kCursor.row + visit.command * kCommandRows, kCursor.tile});
+    }
+    int column = kTextColumn;
+    int row = kTextRow;
+    for (const std::uint8_t byte : text) {
+        if (byte == assets::kNewPage) {
+            // The next page starts over the last one.
+            column = kTextColumn;
+            row = kTextRow;
+        } else if (byte == assets::kNewLine) {
+            column = kTextColumn;
+            row += kLineRows;
+        } else if (column < kColumns && row < kRows) {
+            put({column++, row, byte});
+        }
+    }
+    if (visit.choosing_way) {
         std::for_each(kArrows.begin(), kArrows.end(), put);
     }
     return screen;
@@ -81,18 +110,26 @@ void draw_figure(const assets::Sprite &figure,
 
 } // namespace
 
-IndexedImage draw_interior(const assets::AssetPack &pack, std::size_t room,
-                           const assets::RoomView &view, bool choosing_way, bool other_foot) {
+IndexedImage draw_interior(const assets::AssetPack &pack, const game::Visit &visit,
+                           const game::Inventory &inventory, bool other_foot) {
     IndexedImage image(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
-    const assets::Room &here = pack.interiors.rooms[room];
+    const assets::Room &here = pack.interiors.rooms[visit.room];
+    const assets::RoomView *found = game::find_view(pack, visit.character);
+    if (found == nullptr) {
+        return image;
+    }
+    const assets::RoomView &view = *found;
+    const bool typing = visit.typing(pack);
     const assets::Palette *palette =
         game::find_palette(pack, view.dark ? kDarkPalette : here.palette_id);
-    if (palette == nullptr || palette->colors.size() < kSpriteColors ||
+    // Darkness does not reach the sprites.
+    const assets::Palette *lit = game::find_palette(pack, here.palette_id);
+    if (palette == nullptr || lit == nullptr || lit->colors.size() < kSpriteColors || palette->colors.size() < kSpriteColors ||
         pack.interiors.screen.empty()) {
         return image;
     }
 
-    const std::vector<std::uint8_t> screen = compose_screen(pack.interiors, view, choosing_way);
+    const std::vector<std::uint8_t> screen = compose_screen(pack.interiors, view, visit, visit.text(pack), typing);
     assets::Theme graphics;
     graphics.graphics_set = here.graphics_set;
     const auto tiles = game::compose_tiles(pack, graphics);
@@ -115,11 +152,25 @@ IndexedImage draw_interior(const assets::AssetPack &pack, std::size_t room,
         }
     }
 
+    const auto draw_at = [&](std::uint8_t id, int x, int y) {
+        const auto sprite =
+            std::find_if(pack.sprites.begin(), pack.sprites.end(),
+                         [id](const assets::Sprite &s) { return s.id == id; });
+        if (id != 0 && sprite != pack.sprites.end()) {
+            draw_sprite(*sprite, tiles, *lit, x, y, false, image);
+        }
+    };
+    draw_at(view.occupant_sprite, kOccupantX,
+            view.item >= kFirstPrisoner && !view.has_item ? kPrisonerY : kTalkerY);
+    if (game::can_take(view, inventory)) {
+        draw_at(view.item_sprite, kItemX, kItemY);
+    }
+
     const std::uint8_t wanted = here.faces_viewer ? kFrontFigure : kBackFigure;
     const auto figure = std::find_if(pack.sprites.begin(), pack.sprites.end(),
                                      [wanted](const assets::Sprite &s) { return s.id == wanted; });
     if (figure != pack.sprites.end()) {
-        draw_figure(*figure, tiles, *palette, other_foot, image);
+        draw_figure(*figure, tiles, *lit, other_foot, image);
     }
     return image;
 }

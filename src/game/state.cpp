@@ -17,9 +17,7 @@ constexpr int kOutOfScreenRow = 0xE0;
 
 void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame pressed) {
     Visit &visit = *state.visit;
-    ++visit.frames;
-    // Once chosen, GO cannot be given up: a way has to be taken.
-    visit.choosing_way = visit.choosing_way || pressed.held(Button::A);
+    step_room(visit, pack, state.inventory, pressed);
     const assets::RoomView *view = find_view(pack, visit.character);
     if (!visit.choosing_way || view == nullptr) {
         return;
@@ -38,8 +36,7 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame pres
             continue;
         }
         if (exit.inner) {
-            visit.character = exit.target;
-            visit.choosing_way = false;
+            look_at(visit, pack, state.inventory, exit.target);
         } else if (const auto arrival = leave_room(pack, exit)) {
             state.area = arrival->area;
             state.player = arrival->player;
@@ -98,7 +95,8 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
                          !input.held(Button::B);
     if (in_reach && only_up && !state.up_used) {
         if (const auto room = find_door(pack, state.area, player, state.objects)) {
-            state.visit = Visit{*room, pack.interiors.rooms[*room].character, false};
+            state.visit = Visit{static_cast<std::uint8_t>(*room)};
+            look_at(*state.visit, pack, state.inventory, pack.interiors.rooms[*room].character);
             return;
         }
     }

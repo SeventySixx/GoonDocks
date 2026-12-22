@@ -24,6 +24,7 @@ add_executable(gd_tests
     unit/weapons_test.cpp
     unit/world_test.cpp
     unit/state_test.cpp
+    unit/rooms_test.cpp
     unit/room_viewer_test.cpp
     ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp
     ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp

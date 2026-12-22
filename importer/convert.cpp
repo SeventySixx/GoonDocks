@@ -58,7 +58,25 @@ constexpr std::uint8_t kStripEnd = 0x39;
 constexpr std::uint16_t kViewBlockTable = 0xB058;
 constexpr std::uint16_t kViewAttributes = 0xAFA1;
 constexpr std::uint16_t kRoomCharacters = 0x9C8F;
-constexpr std::uint16_t kCharacterRecords = 0xA381;
+constexpr std::uint16_t kCharacterRecords = 0xA381; // Cursor place, sprite, kind, item.
+constexpr std::uint8_t kItemKind = 0x80;             // There is something to take.
+constexpr std::uint16_t kMessageTable = 0x80B5;
+constexpr int kMessageCount = 96;
+constexpr std::uint8_t kMessageEnd = 0xFF;
+constexpr std::size_t kMaxMessage = 512;
+// Items from $80 up to $BF are people. The first ten only speak; two more give something, told by
+// tables of sprites and items.
+constexpr std::uint8_t kFirstTalker = 0x80;
+constexpr std::uint8_t kPastTalkers = 0xC0;
+constexpr std::uint8_t kFirstPrisoner = 0xE0;
+constexpr std::uint8_t kPastPrisoners = 0xE6; // From here up they are behind something.
+constexpr int kSpeakers = 10;
+constexpr int kGivers = 2;
+constexpr std::uint16_t kGreetings = 0x9EE4;
+constexpr std::uint16_t kGiftSprites = 0x9EF0;
+constexpr std::uint16_t kGiftItems = 0x9EF2;
+constexpr std::array<std::uint8_t, kGivers> kGiftGreetings{0x22, 0x21};
+constexpr std::uint8_t kGiftGone = 0x55;
 constexpr std::uint16_t kExitTable = 0xA67B;
 constexpr std::uint8_t kDarkFlag = 0x10;
 constexpr std::uint8_t kInnerExit = 0xFF;
@@ -406,6 +424,14 @@ bool convert_lone_sprites(std::span<const std::uint8_t> data, assets::AssetPack 
     std::vector<std::uint8_t> wanted(kFigureSprites.begin(), kFigureSprites.end());
     wanted.insert(wanted.end(), kStrokeSprites.begin(), kStrokeSprites.end());
     wanted.insert(wanted.end(), kIconSprites.begin(), kIconSprites.end());
+    // What is in the rooms, or who.
+    for (const assets::RoomView &view : pack.interiors.views) {
+        for (const std::uint8_t id : {view.item_sprite, view.occupant_sprite}) {
+            if (id != 0) {
+                wanted.push_back(id);
+            }
+        }
+    }
     {
         for (const std::uint8_t id : wanted) {
             if (std::any_of(pack.sprites.begin(), pack.sprites.end(),
@@ -456,7 +482,29 @@ bool convert_view(const Prg &prg, std::uint8_t character, assets::Interiors &out
     view.character = character;
     const std::size_t entry = std::size_t{character} * 2;
     const std::uint16_t record = bank_word(prg, kRoomBank, kCharacterRecords + entry, ok);
-    view.dark = (bank_byte(prg, kRoomBank, record + 2, ok) & kDarkFlag) != 0;
+    const std::uint8_t kind = bank_byte(prg, kRoomBank, record + 2, ok);
+    view.dark = (kind & kDarkFlag) != 0;
+    view.has_item = (kind & kItemKind) != 0;
+    view.item_sprite = bank_byte(prg, kRoomBank, record + 1, ok);
+    view.item = bank_byte(prg, kRoomBank, record + 3, ok);
+    const bool talker = view.item >= kFirstTalker && view.item < kPastTalkers;
+    const bool prisoner = view.item >= kFirstPrisoner && view.item < kPastPrisoners;
+    if (!view.has_item && (talker || prisoner)) {
+        view.occupant_sprite = view.item_sprite;
+        view.item_sprite = 0;
+    }
+    const int speaker = view.item - kFirstTalker;
+    if (!view.has_item && talker && speaker < kSpeakers) {
+        view.greeting =
+            bank_byte(prg, kRoomBank, kGreetings + static_cast<std::size_t>(speaker), ok);
+    } else if (!view.has_item && talker && speaker < kSpeakers + kGivers) {
+        const auto giver = static_cast<std::size_t>(speaker - kSpeakers);
+        view.has_item = true;
+        view.item_sprite = bank_byte(prg, kRoomBank, kGiftSprites + giver, ok);
+        view.item = bank_byte(prg, kRoomBank, kGiftItems + giver, ok);
+        view.greeting = kGiftGreetings[giver];
+        view.farewell = kGiftGone;
+    }
     const std::uint16_t map = fixed_word(prg, kViewMapTable + entry, ok);
     for (std::size_t i = 0; i < view.blocks.size(); ++i) {
         view.blocks[i] = bank_byte(prg, kRoomBank, map + i, ok);
@@ -505,6 +553,24 @@ bool convert_view(const Prg &prg, std::uint8_t character, assets::Interiors &out
     out.views.push_back(std::move(view));
     return std::all_of(inner.begin(), inner.end(),
                        [&prg, &out](std::uint8_t next) { return convert_view(prg, next, out); });
+}
+
+bool convert_messages(const Prg &prg, std::vector<std::vector<std::uint8_t>> &messages) {
+    bool ok = true;
+    for (int number = 0; ok && number < kMessageCount; ++number) {
+        std::size_t at = bank_word(prg, kRoomBank,
+                                   kMessageTable + 2 * static_cast<std::size_t>(number), ok);
+        std::vector<std::uint8_t> message;
+        while (ok && message.size() < kMaxMessage) {
+            const std::uint8_t value = bank_byte(prg, kRoomBank, at++, ok);
+            if (value == kMessageEnd) {
+                break;
+            }
+            message.push_back(value);
+        }
+        messages.push_back(std::move(message));
+    }
+    return ok;
 }
 
 // Door records are "room and high bit of x, x and y, lock", in a list per area ended by $FF. A
@@ -570,7 +636,7 @@ bool convert_interiors(std::span<const std::uint8_t> data, assets::AssetPack &pa
         }
         out.blocks.push_back(block);
     }
-    return ok && convert_doors(prg, pack.areas, out.doors);
+    return ok && convert_messages(prg, out.messages) && convert_doors(prg, pack.areas, out.doors);
 }
 
 // A theme list is one theme, or $80 followed by (last block column, theme) pairs.
@@ -913,11 +979,11 @@ ConvertResult convert(const Rom &rom) {
     if (!convert_themes(rom.prg, pack.themes) || !convert_areas(rom.prg, pack.areas)) {
         return fail("invalid room data");
     }
-    if (!convert_animations(rom.prg, pack) || !convert_lone_sprites(rom.prg, pack)) {
-        return fail("invalid sprite data");
-    }
     if (!convert_interiors(rom.prg, pack)) {
         return fail("invalid first-person room data");
+    }
+    if (!convert_animations(rom.prg, pack) || !convert_lone_sprites(rom.prg, pack)) {
+        return fail("invalid sprite data");
     }
     if (!convert_pictures(rom.prg, pack)) {
         return fail("invalid title data");

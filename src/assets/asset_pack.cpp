@@ -241,6 +241,12 @@ Bytes write_interiors(const Interiors &interiors) {
     for (const RoomView &view : interiors.views) {
         put(out, view.character, 1);
         put(out, view.dark ? 1 : 0, 1);
+        put(out, view.has_item ? 1 : 0, 1);
+        put(out, view.item, 1);
+        put(out, view.item_sprite, 1);
+        put(out, view.occupant_sprite, 1);
+        put(out, view.greeting, 1);
+        put(out, view.farewell, 1);
         out.insert(out.end(), view.blocks.begin(), view.blocks.end());
         put(out, count_of(view.exits), 1);
         for (const Exit &exit : view.exits) {
@@ -269,6 +275,11 @@ Bytes write_interiors(const Interiors &interiors) {
         put(out, door.room, 1);
         put(out, door.lock, 1);
         put(out, door.flag, 1);
+    }
+    put(out, count_of(interiors.messages), 2);
+    for (const auto &message : interiors.messages) {
+        put(out, count_of(message), 2);
+        out.insert(out.end(), message.begin(), message.end());
     }
     return out;
 }
@@ -474,6 +485,12 @@ bool read_interiors(Reader reader, Interiors &interiors) {
         RoomView view;
         view.character = reader.u8();
         view.dark = reader.u8() != 0;
+        view.has_item = reader.u8() != 0;
+        view.item = reader.u8();
+        view.item_sprite = reader.u8();
+        view.occupant_sprite = reader.u8();
+        view.greeting = reader.u8();
+        view.farewell = reader.u8();
         read_array(reader, view.blocks);
         const int exits = reader.u8();
         for (int e = 0; e < exits && reader.ok(); ++e) {
@@ -517,6 +534,14 @@ bool read_interiors(Reader reader, Interiors &interiors) {
         door.lock = reader.u8();
         door.flag = reader.u8();
         interiors.doors.push_back(door);
+    }
+    const int messages = reader.u16();
+    for (int i = 0; i < messages && reader.ok(); ++i) {
+        std::vector<std::uint8_t> message(reader.u16());
+        for (std::uint8_t &byte : message) {
+            byte = reader.u8();
+        }
+        interiors.messages.push_back(std::move(message));
     }
     return reader.finished();
 }
