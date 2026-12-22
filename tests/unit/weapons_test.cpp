@@ -35,7 +35,7 @@ Player standing(int x, int y) {
 void run(Objects &objects, Player &player, Inventory &inventory, const assets::AssetPack &pack,
          int frames) {
     for (int i = 0; i < frames; ++i) {
-        step_arms(player, objects, inventory, pack, pack.areas[0], 0);
+        step_arms(player, objects, inventory, pack, pack.areas[0], 0, 1);
     }
 }
 
@@ -114,3 +114,41 @@ TEST_CASE("a bomb that goes off next to the player hurts, once the player is not
     CHECK(inventory.energy == before - 8);
     CHECK(player.safety > 0);
 }
+
+TEST_CASE("the slingshot shoots twice at once, and the last shot gives the yo-yo back") {
+    const assets::AssetPack pack = floor_pack();
+    Objects objects;
+    Player player = standing(100, 150);
+    Inventory inventory;
+    inventory.weapon = 1;
+    inventory.has_slingshot = true;
+    inventory.slingshot_shots = 2;
+    throw_weapon(player, objects, inventory, {});
+    CHECK(player.state == PlayerState::Attacking);
+    throw_weapon(player, objects, inventory, {});
+    CHECK(objects.shots[0].type == Arm::kShot);
+    CHECK(objects.shots[1].type == Arm::kShot);
+    CHECK(inventory.weapon == 0);
+    CHECK_FALSE(inventory.has_slingshot);
+    // Both slots are taken: not even the yo-yo goes out.
+    throw_weapon(player, objects, inventory, {});
+    CHECK(objects.yoyo.stage == Yoyo::Stage::Gone);
+    run(objects, player, inventory, pack, 60);
+    CHECK(objects.shots[0].type == 0);
+    CHECK(objects.shots[1].type == 0);
+}
+
+TEST_CASE("the boomerang flies out and comes back to the player") {
+    const assets::AssetPack pack = floor_pack();
+    Objects objects;
+    Player player = standing(100, 100);
+    Inventory inventory;
+    inventory.weapon = 2;
+    throw_weapon(player, objects, inventory, {});
+    CHECK(objects.shots[0].type == Arm::kBoomerang);
+    run(objects, player, inventory, pack, 20);
+    CHECK((objects.shots[0].x >> 8) > 120); // Ahead, to the right.
+    run(objects, player, inventory, pack, 200);
+    CHECK(objects.shots[0].type == 0);
+}
+

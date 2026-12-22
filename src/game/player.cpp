@@ -103,7 +103,7 @@ public:
             break;
         case PlayerState::Jumping:
         case PlayerState::Falling:
-            in_air(direction, pressed);
+            in_air(direction, held, pressed);
             break;
         case PlayerState::Crouching:
             crouch(held, pressed);
@@ -113,7 +113,7 @@ public:
                 end_attack(player_);
             } else if (player_.previous == PlayerState::Jumping ||
                        player_.previous == PlayerState::Falling) {
-                in_air(direction, pressed);
+                in_air(direction, held, pressed);
             } else {
                 brake();
             }
@@ -402,10 +402,18 @@ private:
         return false;
     }
 
+    void fire(InputFrame held) {
+        if (inventory_ != nullptr) {
+            throw_weapon(player_, objects_, *inventory_, held);
+        } else {
+            throw_yoyo(player_, objects_);
+        }
+    }
+
     // Up with B is for the sub-weapons.
     void attack(InputFrame held) {
         if (!held.held(Button::Up)) {
-            throw_yoyo(player_, objects_);
+            fire(held);
         } else if (inventory_ != nullptr) {
             throw_arm(player_, objects_, *inventory_);
         }
@@ -451,7 +459,7 @@ private:
     void crouch(InputFrame held, InputFrame pressed) {
         brake();
         if (held.held(Button::Down) && pressed.held(Button::B)) {
-            throw_yoyo(player_, objects_);
+            fire(held);
         } else if (held.held(Button::Down)) {
             face(held.held(Button::Right) ? 1 : held.held(Button::Left) ? -1 : 0);
         } else {
@@ -465,14 +473,14 @@ private:
                is_solid(probe(0, kHead)) || is_solid(probe(kFootSpread, kHead));
     }
 
-    void in_air(int direction, InputFrame pressed) {
+    void in_air(int direction, InputFrame held, InputFrame pressed) {
         if (direction != 0 && slippery_) {
             accelerate(direction);
         } else if (direction != 0 && player_.speed_x != direction * kWalkSpeed) {
             player_.speed_x = direction * kAirSteerSpeed;
         }
         if (pressed.held(Button::B)) {
-            throw_yoyo(player_, objects_);
+            fire(held);
         }
         fall(kGravity);
     }

@@ -104,10 +104,10 @@ TEST_CASE("a thief takes what it is after, and gives up on a player without it")
         Object &thief = contact.objects.slots[kSlot];
         thief.type = ObjectType::Thief;
         thief.state = 1;
-        contact.inventory.guarded_item = guarded;
+        contact.inventory.has_boomerang = guarded;
         contact.touch();
         CHECK(thief.state == (guarded ? 4 : 5));
-        CHECK_FALSE(contact.inventory.guarded_item);
+        CHECK_FALSE(contact.inventory.has_boomerang);
         CHECK(contact.inventory.energy == kStartEnergy);
     }
 }

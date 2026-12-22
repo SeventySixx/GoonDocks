@@ -28,6 +28,22 @@ constexpr std::uint8_t kBurstAnimation = 0x1A;
 constexpr std::uint8_t kFlameFlightAnimation = 0x3B;
 constexpr std::uint8_t kFlameAnimation = 0x3C;
 constexpr std::uint8_t kBurning = 2;
+constexpr std::uint8_t kShotFlags = 0x40;
+constexpr std::uint8_t kBoomerangFlags = 0x02;
+constexpr int kShotSpeed = 0x300;
+constexpr int kBoomerangTimer = 0x28; // Frames of its flight out.
+constexpr int kThrowAttackFrames = 0x10;
+constexpr int kCatchReach = 6; // How near the player the boomerang has to come back.
+constexpr int kHomingSpeed = 0x280;
+constexpr std::uint8_t kBoomerangAnimation = 0x1B;
+constexpr std::uint8_t kShotAnimation = 0x43;
+constexpr std::uint8_t kShootAnimation = 0x41;
+constexpr std::uint8_t kCrouchShootAnimation = 0x42;
+// The stages of the boomerang: out, slowing down, turning, coming back.
+constexpr std::uint8_t kOut = 0;
+constexpr std::uint8_t kSlowing = 1;
+constexpr std::uint8_t kTurning = 2;
+constexpr std::uint8_t kHoming = 3;
 
 int whole(int fixed) {
     return (fixed >> 8) & 0xFF;
@@ -72,6 +88,166 @@ bool near(int player, int arm) {
 void remove(Arm &arm) {
     arm.type = 0;
     arm.removed = true;
+}
+
+// What a throw that is an attack does to the player.
+void attack_pose(Player &player, AnimationId standing, AnimationId crouching) {
+    if (player.state != PlayerState::Attacking) {
+        player.previous = player.state;
+        player.state = PlayerState::Attacking;
+    }
+    player.attack_timer = kThrowAttackFrames;
+    start_animation(player.animation,
+                    player.previous == PlayerState::Crouching ? crouching : standing);
+}
+
+// The way the directions held send the boomerang: ahead when they say nothing, or nonsense.
+void aim(Arm &arm, const Player &player, InputFrame held) {
+    const bool right = held.held(Button::Right);
+    const bool left = held.held(Button::Left);
+    const bool up = held.held(Button::Up);
+    const bool down = held.held(Button::Down);
+    const bool odd = (right && left) || (up && down);
+    const bool sideways = !odd && (right || left);
+    const bool upright = !odd && (up || down);
+    if (sideways && upright) {
+        arm.up = up;
+        arm.left = left;
+        arm.speed_x = arm.speed_y = 0x1D0;
+        arm.drag = arm.lift = 0x17;
+    } else if (upright) {
+        arm.up = up;
+        arm.speed_x = 0;
+        arm.speed_y = 0x280;
+        arm.drag = 0;
+        arm.lift = 0x20;
+    } else {
+        arm.left = sideways ? left : player.facing_left;
+        arm.speed_x = 0x280;
+        arm.speed_y = 0;
+        arm.drag = 0x20;
+        arm.lift = 0;
+    }
+}
+
+// Moves it by its speeds, which are 16-bit and go negative as the boomerang turns.
+void fly(Arm &arm) {
+    arm.x = (arm.x + (arm.left ? -arm.speed_x : arm.speed_x)) & 0xFFFF;
+    arm.y = (arm.y + (arm.up ? -arm.speed_y : arm.speed_y)) & 0xFFFF;
+}
+
+// The screen moves under it. False when that leaves it out of the screen.
+bool stays_on_screen(Arm &arm, int shift) {
+    if (whole(arm.y) < kEdge || whole(arm.y) >= 0x100 - kEdge) {
+        return false;
+    }
+    arm.x = with_whole(arm.x, whole(arm.x) + shift);
+    return whole(arm.x) >= kEdge && whole(arm.x) < 0x100 - kEdge;
+}
+
+// How far apart, and which side, as the original subtracts: one more when it carries a borrow.
+struct Gap {
+    int distance = 0;
+    bool before = false; // The player is left of it, or above.
+};
+Gap gap(int player, int arm, bool borrow) {
+    const int difference = player - arm - (borrow ? 1 : 0);
+    return difference >= 0 ? Gap{difference, false} : Gap{-difference - 1, true};
+}
+
+// Heads for the player: full speed along the longer way, in proportion along the other.
+void home(Arm &arm, const Player &player, std::uint8_t frame) {
+    // Every sixteenth frame the original plays the boomerang's sound first, which changes what
+    // its first subtraction borrows.
+    Gap rows = gap(player.y / kSubpixels, whole(arm.y), (frame & 0x0F) != 0);
+    Gap columns = gap(player.x / kSubpixels, whole(arm.x), rows.before);
+    rows.distance = std::max(rows.distance, 1);
+    columns.distance = std::max(columns.distance, 1);
+    arm.up = rows.before;
+    arm.left = columns.before;
+    const bool sideways = columns.distance >= rows.distance;
+    const int longer = sideways ? columns.distance : rows.distance;
+    const int shorter = sideways ? rows.distance : columns.distance;
+    const int ratio = longer < 0x80 ? shorter * 0x100 / longer : shorter * 0x80 / (longer >> 1);
+    const int other = 2 * ratio + (ratio >> 1);
+    arm.speed_x = sideways ? kHomingSpeed : other;
+    arm.speed_y = sideways ? other : kHomingSpeed;
+}
+
+[[nodiscard]] bool negative(int speed) {
+    return (speed & 0x8000) != 0;
+}
+
+// Whether a speed has turned back as fast as the boomerang flies. `limit` is negative.
+[[nodiscard]] bool past(int speed, int limit) {
+    return limit != 0 && (speed >> 8) == (limit >> 8) && (speed & 0xFF) < (limit & 0xFF);
+}
+
+void step_shot(Arm &arm, int shift) {
+    arm.x = (arm.x + (arm.left ? -arm.speed_x : arm.speed_x)) & 0xFFFF;
+    if (!stays_on_screen(arm, shift)) {
+        remove(arm);
+    }
+}
+
+void step_boomerang(Arm &arm, const Player &player, int shift, std::uint8_t frame) {
+    // Out of the screen it starts back at once.
+    const auto move = [&] {
+        fly(arm);
+        if (!stays_on_screen(arm, shift)) {
+            arm.state = kHoming;
+            return false;
+        }
+        return true;
+    };
+    switch (arm.state) {
+    case kOut:
+        if (--arm.timer == 0) {
+            arm.state = kSlowing;
+        } else {
+            move();
+        }
+        break;
+    case kSlowing:
+        arm.speed_x = (arm.speed_x - arm.drag) & 0xFFFF;
+        if (!negative(arm.speed_x)) {
+            arm.speed_y = (arm.speed_y - arm.lift) & 0xFFFF;
+        }
+        if (negative(arm.speed_x) || negative(arm.speed_y)) {
+            arm.speed_x = arm.speed_y = 0;
+            arm.state = kTurning;
+        } else {
+            move();
+        }
+        break;
+    case kTurning: {
+        arm.speed_x = (arm.speed_x - arm.drag) & 0xFFFF;
+        arm.speed_y = (arm.speed_y - arm.lift) & 0xFFFF;
+        const bool both = arm.drag != 0 && arm.lift != 0;
+        const int limit_x = both ? 0xFE30 : arm.drag != 0 ? 0xFD80 : 0;
+        const int limit_y = both ? 0xFE30 : arm.drag == 0 ? 0xFD80 : 0;
+        if (past(arm.speed_y, limit_y) || past(arm.speed_x, limit_x)) {
+            arm.state = kHoming;
+        } else {
+            move();
+        }
+        break;
+    }
+    default: {
+        home(arm, player, frame);
+        const bool inside = move();
+        // Caught. The first comparison carries a borrow when the boomerang is on the screen.
+        const auto caught = [](int of_player, int of_arm, bool borrow) {
+            const int difference = of_player - of_arm - (borrow ? 1 : 0);
+            return (difference >= 0 ? difference : -difference - 1) < kCatchReach;
+        };
+        if (caught(player.x / kSubpixels, whole(arm.x), inside) &&
+            caught(player.y / kSubpixels, whole(arm.y), true)) {
+            remove(arm);
+        }
+        break;
+    }
+    }
 }
 
 void hurt_player(Arm &arm, Player &player, Inventory &inventory, Objects &objects) {
@@ -177,8 +353,71 @@ void throw_arm(Player &player, Objects &objects, Inventory &inventory) {
     arm.y = with_whole(arm.y, y);
 }
 
+void throw_weapon(Player &player, Objects &objects, Inventory &inventory, InputFrame held) {
+    Arm &first = objects.shots[0];
+    const bool first_free =
+        objects.yoyo.stage == Yoyo::Stage::Gone && first.type == 0 && !first.removed;
+    const int x = player.x / kSubpixels;
+    const int y = player.y / kSubpixels;
+    if (inventory.weapon == 0) {
+        if (first.type == 0 && !first.removed) {
+            throw_yoyo(player, objects);
+        }
+        return;
+    }
+    Arm *arm = first_free ? &first : nullptr;
+    if (inventory.weapon == 1) {
+        Arm &second = objects.shots[1];
+        if (arm == nullptr && second.type == 0 && !second.removed) {
+            arm = &second;
+        }
+        if (arm == nullptr) {
+            return;
+        }
+        // The last shot leaves the player with the yo-yo, and without a slingshot.
+        inventory.slingshot_shots = std::max(inventory.slingshot_shots - 1, 0);
+        if (inventory.slingshot_shots == 0) {
+            inventory.weapon = 0;
+            inventory.has_slingshot = false;
+        }
+        attack_pose(player, static_cast<AnimationId>(kShootAnimation),
+                    static_cast<AnimationId>(kCrouchShootAnimation));
+        arm->type = Arm::kShot;
+        arm->flags = kShotFlags;
+        arm->left = player.facing_left;
+        arm->speed_x = kShotSpeed;
+        start_animation(arm->animation, static_cast<AnimationId>(kShotAnimation));
+    } else if (inventory.weapon == 2 && arm != nullptr) {
+        attack_pose(player, AnimationId::Attack, AnimationId::CrouchAttack);
+        arm->type = Arm::kBoomerang;
+        arm->flags = kBoomerangFlags;
+        arm->timer = kBoomerangTimer;
+        aim(*arm, player, held);
+        start_animation(arm->animation, static_cast<AnimationId>(kBoomerangAnimation));
+    } else {
+        return;
+    }
+    arm->state = 0;
+    arm->x = with_whole(arm->x, x);
+    arm->y = with_whole(arm->y, y);
+}
+
 void step_arms(Player &player, Objects &objects, Inventory &inventory,
-               const assets::AssetPack &pack, const assets::Area &area, int shift) {
+               const assets::AssetPack &pack, const assets::Area &area, int shift,
+               std::uint8_t frame) {
+    for (Arm &arm : objects.shots) {
+        if (arm.removed) {
+            arm.removed = false;
+            arm.y = with_whole(arm.y, 0xF8);
+        } else if (arm.type != 0) {
+            if (arm.type == Arm::kShot) {
+                step_shot(arm, shift);
+            } else {
+                step_boomerang(arm, player, shift, frame);
+            }
+            advance_animation(arm.animation, pack);
+        }
+    }
     for (Arm &arm : objects.arms) {
         if (arm.removed) {
             arm.removed = false;
@@ -190,14 +429,8 @@ void step_arms(Player &player, Objects &objects, Inventory &inventory,
         }
         (arm.type == Arm::kBomb ? step_bomb : step_fire)(arm, player, inventory, objects, pack,
                                                          area);
-        // Out of the screen it is gone; the screen moves under it as the camera scrolls.
-        if (whole(arm.y) < kEdge || whole(arm.y) >= 0x100 - kEdge) {
+        if (!stays_on_screen(arm, shift)) {
             remove(arm);
-        } else {
-            arm.x = with_whole(arm.x, whole(arm.x) + shift);
-            if (whole(arm.x) < kEdge || whole(arm.x) >= 0x100 - kEdge) {
-                remove(arm);
-            }
         }
         advance_animation(arm.animation, pack);
     }

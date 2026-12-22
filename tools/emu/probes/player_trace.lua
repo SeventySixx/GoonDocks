@@ -22,7 +22,12 @@ do
             out:write(",w" .. slot .. name)
         end
     end
-    out:write(",pflags\n")
+    out:write(",pflags")
+    for slot = 1, 2 do
+        for _, name in ipairs({ "drag", "lift", "up" }) do out:write(",w" .. slot .. name) end
+    end
+    for slot = 8, 15 do out:write(",e" .. slot .. "hitby") end
+    out:write("\n")
     local count = 0
     local given, armed = false, false
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
@@ -133,7 +138,13 @@ do
                 r(0x3A2 + i) * 256 + r(0x3B4 + i), r(0x37E + i) * 256 + r(0x390 + i), r(0x444 + i),
                 r(0x432 + i), r(0x468 + i), r(0x312 + i), r(0x40E + i), r(0x3FC + i), r(0x47A + i)))
         end
-        out:write(string.format(",%d\n", r(0x432)))
+        out:write(string.format(",%d", r(0x432)))
+        -- Slots 1 and 2 as a boomerang needs them, and which weapons each enemy still has on it.
+        for i = 1, 2 do
+            out:write(string.format(",%d,%d,%d", r(0x47A + i), r(0x48C + i), r(0x456 + i)))
+        end
+        for i = 8, 15 do out:write("," .. r(0x456 + i)) end
+        out:write("\n")
         -- A run can be given room for ammunition and keys, and what thieves are after: without
         -- items it would have none. Once, when it has arrived.
         if TRACE_ITEMS and not given and count > 1640 then
@@ -150,6 +161,13 @@ do
             emu.write(0x518, w.sub or 0, emu.memType.nesDebug)
             emu.write(0x501, w.ammo1 or 0, emu.memType.nesDebug)
             emu.write(0x502, w.ammo2 or 0, emu.memType.nesDebug)
+            -- The slingshot has its shots; it and the boomerang are owned (thieves are after it).
+            if w.weapon == 1 then
+                emu.write(0x50E, 40, emu.memType.nesDebug)
+                emu.write(0x50B, r(0x50B) | 2, emu.memType.nesDebug)
+            elseif w.weapon == 2 then
+                emu.write(0x50B, r(0x50B) | 4, emu.memType.nesDebug)
+            end
             armed = true
         end
         -- Enemies are not implemented yet: a run can do without them.

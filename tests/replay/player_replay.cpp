@@ -264,6 +264,63 @@ std::array<gd::game::Arm, 2> arms_of(const Row &row) {
     return arms;
 }
 
+// The original's weapon slots 1 and 2 as slingshot shots and the boomerang. A freed slot (type 0
+// or $80) is read as such: which weapon was in it does not matter.
+std::array<gd::game::Arm, 2> shots_of(const Row &row) {
+    std::array<gd::game::Arm, 2> shots{};
+    if (!row.has("w1drag")) {
+        return shots;
+    }
+    for (std::size_t i = 0; i < shots.size(); ++i) {
+        const std::string name = "w" + std::to_string(i + 1);
+        const long type = row.at(name + "type");
+        gd::game::Arm &shot = shots[i];
+        const long kind = type & 0x7F;
+        shot.type = kind == 2 || kind == 3 ? static_cast<std::uint8_t>(kind) : 0;
+        // A slot freed while the yo-yo is the weapon was the yo-yo's, except the second.
+        shot.removed = type == 0x80 && (i == 1 || row.at("weapon") != 0);
+        shot.state = static_cast<std::uint8_t>(row.at(name + "state"));
+        shot.x = static_cast<int>(row.at(name + "x"));
+        shot.y = static_cast<int>(row.at(name + "y"));
+        shot.speed_x = static_cast<int>(row.at(name + "vx")) & 0xFFFF;
+        shot.speed_y = static_cast<int>(row.at(name + "vy")) & 0xFFFF;
+        shot.timer = static_cast<int>(row.at(name + "timer"));
+        shot.left = row.at(name + "dir") != 0;
+        shot.up = row.at(name + "up") != 0;
+        shot.drag = static_cast<int>(row.at(name + "drag"));
+        shot.lift = static_cast<int>(row.at(name + "lift"));
+        shot.flags = static_cast<std::uint8_t>(row.at(name + "flags"));
+        shot.animation.sprite = static_cast<std::uint8_t>(row.at(name + "sprite"));
+        shot.animation.pose = static_cast<int>(row.at(name + "pose"));
+        shot.animation.delay = static_cast<int>(row.at(name + "delay"));
+        shot.animation.id = static_cast<gd::game::AnimationId>(kind == 2 ? 0x43 : 0x1B);
+    }
+    return shots;
+}
+
+std::string compare_shots(const std::array<gd::game::Arm, 2> &ours, const Row &row) {
+    const auto theirs = shots_of(row);
+    std::ostringstream text;
+    for (std::size_t i = 0; row.has("w1drag") && i < ours.size(); ++i) {
+        const gd::game::Arm &a = ours[i];
+        const gd::game::Arm &b = theirs[i];
+        // Slot 1 freed may be the yo-yo's: the caller's yo-yo comparison cannot tell them apart.
+        const bool freed = i == 0 && row.at("w1type") == 0x80;
+        const bool same = freed ? a.type == 0 : a.type == b.type && a.removed == b.removed &&
+                          (a.type == 0 || a.removed ||
+                           (a.state == b.state && a.x == b.x && a.y == b.y &&
+                            a.animation.sprite == b.animation.sprite));
+        if (!same) {
+            text << " slot " << i + 1 << ": ours type " << int{a.type} << (a.removed ? "x" : "")
+                 << " state " << int{a.state} << " at " << a.x << ',' << a.y << " speed "
+                 << a.speed_x << ',' << a.speed_y << "; original type " << int{b.type}
+                 << (b.removed ? "x" : "") << " state " << int{b.state} << " at " << b.x << ','
+                 << b.y << " speed " << b.speed_x << ',' << b.speed_y;
+        }
+    }
+    return text.str();
+}
+
 std::string compare_arms(const std::array<gd::game::Arm, 2> &ours, const Row &row) {
     const auto theirs = arms_of(row);
     std::ostringstream text;
@@ -303,9 +360,9 @@ gd::game::Inventory inventory_of(const Row &row) {
             .max_ammo_1 = at("max1"),
             .ammo_2 = at("ammo2"),
             .max_ammo_2 = at("max2"),
-            .special_uses = at("uses"),
-            .has_special = (at("items") & 2) != 0,
-            .guarded_item = (at("items") & 4) != 0};
+            .slingshot_shots = at("uses"),
+            .has_slingshot = (at("items") & 2) != 0,
+            .has_boomerang = (at("items") & 4) != 0};
 }
 
 gd::game::Progress progress_of(const Row &row) {
@@ -449,7 +506,10 @@ void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Ar
 gd::game::Yoyo yoyo_of(const Row &row) {
     using Stage = gd::game::Yoyo::Stage;
     const long type = row.at("wtype");
-    if (type == 0) {
+    const bool other = (type & 0x7F) == 2 || (type & 0x7F) == 3 ||
+                       (type == 0x80 && row.has("weapon") && row.at("weapon") != 0);
+    // The slingshot's last shot is freed with the yo-yo back as the weapon.
+    if (type == 0 || other) {
         return {};
     }
     constexpr Stage kStages[]{Stage::Out, Stage::Held, Stage::Back};
@@ -461,6 +521,10 @@ gd::game::Yoyo yoyo_of(const Row &row) {
 
 std::string compare_yoyo(const gd::game::Yoyo &ours, const Row &row) {
     const gd::game::Yoyo theirs = yoyo_of(row);
+    // A freed slot 1 may have been a shot's (compared with the shots).
+    if (row.at("wtype") == 0x80 && ours.stage == gd::game::Yoyo::Stage::Gone) {
+        return {};
+    }
     const bool same = ours.stage == theirs.stage &&
                       (!ours.flying() || (ours.x == theirs.x && ours.y == theirs.y &&
                                           ours.animation.sprite == row.at("wsprite")));
@@ -781,6 +845,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                     objects = objects_of(row);
                     objects.yoyo = yoyo_of(row);
                     objects.arms = arms_of(row);
+                    objects.shots = shots_of(row);
                     if (const auto was = state_of(row.at("previous"), row.at("slip"))) {
                         player->previous = *was;
                     }
@@ -802,7 +867,8 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                                                 input_of(row.at("pressed")), &inventory));
         gd::game::step_yoyo(*player, objects, pack);
         gd::game::step_arms(*player, objects, inventory, pack, *area,
-                            objects.camera - player->camera / gd::game::kSubpixels);
+                            objects.camera - player->camera / gd::game::kSubpixels,
+                            clock_of(row).frame);
         gd::game::Progress progress = progress_of(previous);
         gd::game::step_objects(objects, pack, *area,
                                {player->camera, player->x, player->y, row.at("slip") == kWater},
@@ -847,7 +913,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             const bool unset =
                 brought_out || (previous.at(name + "kind") == 0 && row.at(name + "kind") != 0);
             enemy.hit_points = static_cast<int>((unset ? row : previous).at(name + "hp"));
-            enemy.struck = (previous.at(name + "struck") & 1) != 0;
+            enemy.struck = static_cast<std::uint8_t>(previous.at(name + "struck") & 7);
         }
         const Objects loaded = objects;
         // The falling columns of the caves are carried on from the last row, as the enemies are.
@@ -866,8 +932,17 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         const int energy = inventory.energy;
         const int thrown_1 = inventory.ammo_1;
         const int thrown_2 = inventory.ammo_2;
+        const int shots = inventory.slingshot_shots;
         inventory = inventory_of(previous);
         inventory.energy = energy;
+        // The last shot leaves the player without the slingshot.
+        if (shots < inventory.slingshot_shots) {
+            inventory.slingshot_shots = shots;
+            if (shots == 0) {
+                inventory.weapon = 0;
+                inventory.has_slingshot = false;
+            }
+        }
         // What was thrown this frame is spent; the rest comes from the original.
         inventory.ammo_1 = std::min(inventory.ammo_1, thrown_1);
         inventory.ammo_2 = std::min(inventory.ammo_2, thrown_2);
@@ -911,8 +986,21 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                          theirs.keys, theirs.ammo_1, theirs.ammo_2);
             return {};
         }
+        // On the frames of the boomerang's sound, what the original borrows depends on what its
+        // sound engine was doing, which is not known: the small difference is taken over.
+        if (row.has("w1drag") && (row.at("clock") & 0x0F) == 0) {
+            const gd::game::Arm shot = shots_of(row)[0];
+            gd::game::Arm &ours = objects.shots[0];
+            if (ours.type == gd::game::Arm::kBoomerang && shot.type == ours.type &&
+                ours.state == 3 && shot.state == 3 && std::abs(ours.x - shot.x) < 0x100 &&
+                std::abs(ours.y - shot.y) < 0x100) {
+                ours.x = shot.x;
+                ours.y = shot.y;
+            }
+        }
         if (std::string difference =
-                compare_yoyo(objects.yoyo, row) + compare_arms(objects.arms, row) +
+                compare_yoyo(objects.yoyo, row) + compare_shots(objects.shots, row) +
+                compare_arms(objects.arms, row) +
                 compare_enemies(objects, row);
             !difference.empty()) {
             std::fprintf(stderr, "%s: attack differs at frame %ld: %s\n", path, row.at("frame"),

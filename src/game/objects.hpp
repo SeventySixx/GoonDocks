@@ -61,17 +61,19 @@ struct Object {
     int mark = 0;        // and a fourth.
     int stun = 0;        // Frames left of the flash of an enemy that was hit.
     int blink = 0;       // Changes the colours of its sprite.
-    bool struck = false; // The yo-yo is still on it since it last hurt,
-    bool struck_by_arm = false; // and a bomb or flame.
+    std::uint8_t struck = 0; // Weapon slots 1-3 (bits 0-2) still on it since they last hurt.
     int delay = 0;       // Checks of the list left before an enemy comes back to this slot.
     AnimationState animation{};
 
     friend bool operator==(const Object &, const Object &) = default;
 };
 
-// A bomb or a flame thrown with Up and B: the original's slots 3 and 4. A slot keeps the
-// fractions of its position and its speed from one use to the next.
+// Something the player has thrown: a slingshot's shot or the boomerang (the original's slots 1
+// and 2; the yo-yo uses slot 1 too), a bomb or a flame (slots 3 and 4). A slot keeps the fractions
+// of its position and its speed from one use to the next.
 struct Arm {
+    static constexpr std::uint8_t kShot = 2;
+    static constexpr std::uint8_t kBoomerang = 3;
     static constexpr std::uint8_t kBomb = 5;
     static constexpr std::uint8_t kFire = 6;
     std::uint8_t type = 0; // 0: the slot is free.
@@ -83,6 +85,9 @@ struct Arm {
     int speed_y = 0; // 8.8, positive upwards.
     int timer = 0;
     bool left = false;
+    bool up = false; // Of the boomerang, which way speed_y takes it,
+    int drag = 0;    // and what its speeds lose on each frame.
+    int lift = 0;
     std::uint8_t flags = 0;
     AnimationState animation{};
 
@@ -115,7 +120,8 @@ struct FallingColumn {
 
 struct Objects {
     Yoyo yoyo{};
-    std::array<Arm, 2> arms{};
+    std::array<Arm, 2> shots{}; // Slingshot and boomerang: slot 1 is shared with the yo-yo.
+    std::array<Arm, 2> arms{};  // Bombs and flames.
     std::array<FallingColumn, 2> falling{};
     int columns_camera = 0; // Camera of the last frame the columns were stepped, in whole pixels,
     bool columns_scrolled = false; // and whether it had moved from the frame before.

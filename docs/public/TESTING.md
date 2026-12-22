@@ -127,6 +127,12 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   156,000 of flames), with a handful of differences left (four runs of the bombs, one of the flames:
   an enemy's hit points, a falling column, one extra hurt), not chased. Ten runs of each are
   standard traces (`armsB*`, `armsF*`, made by `--arms 0,1,9,9` and `--arms 0,2,9,9`).
+- Slingshot and boomerang: replay-verified on 44 runs each (`--arms 1,0,0,0` and
+  `--arms 2,0,0,0`; the probe gives the slingshot 40 shots and makes both owned). Ten runs of each
+  are standard traces (`armsS*`, `armsR*`). Left: two runs where an enemy loses a hit point that no
+  weapon slot accounts for, and one falling column. On one frame in sixteen the boomerang plays its
+  sound, and what that does to its aim depends on the original's sound engine: the replay takes over
+  a difference of less than a pixel on those frames.
 - Weapons: `record_traces.py ROM --arms WEAPON,SUB,AMMO1,AMMO2` records fights from the places of
   the ordinary fights, with the player given those values of `$0517`, `$0518`, `$0501`, `$0502`
   (and room for 9 of each counter), pressing Up+B often when SUB is not 0, into

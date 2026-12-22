@@ -52,7 +52,8 @@ void fall(GameState &state, const assets::AssetPack &pack) {
 // Back at the restart place for the part of the area where the life was lost.
 void come_back(GameState &state, const assets::AssetPack &pack) {
     const assets::Area &area = pack.areas[state.area];
-    const int page = (state.player.camera + state.player.x) / kSubpixels / kScreenWidth;
+    // The original adds the whole pixels of camera and player: the fractions are not carried.
+    const int page = (state.player.camera / kSubpixels + state.player.x / kSubpixels) / kScreenWidth;
     const auto found = std::find_if(area.restarts.begin(), area.restarts.end(),
                                     [page](const auto &restart) { return restart.page > page; });
     Inventory &inventory = state.inventory;
@@ -72,8 +73,8 @@ void start_over(Inventory &inventory) {
     inventory.keys = 0;
     inventory.ammo_1 = 0;
     inventory.ammo_2 = 0;
-    inventory.special_uses = 0;
-    inventory.has_special = false;
+    inventory.slingshot_shots = 0;
+    inventory.has_slingshot = false;
 }
 
 } // namespace

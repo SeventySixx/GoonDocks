@@ -14,7 +14,7 @@ struct Inventory {
     int energy_levels = kStartEnergyLevels; // Of the energy the player can hold.
     int lives = kStartLives;
 
-    int weapon = 0;     // What B throws: 0 the yo-yo (the others are not made yet).
+    int weapon = 0;     // What B throws: 0 the yo-yo, 1 the slingshot, 2 the boomerang.
     int sub_weapon = 0; // What Up and B throw: 0 nothing, 1 bombs, 2 fire.
     int keys = 0;
     int max_keys = 0;
@@ -22,9 +22,9 @@ struct Inventory {
     int max_ammo_1 = 0;
     int ammo_2 = 0;
     int max_ammo_2 = 0;
-    int special_uses = 0;      // Of what the rare prize gives,
-    bool has_special = false;  // and whether there is any.
-    bool guarded_item = false; // Something enemies of type 26 take away; which item, not known.
+    int slingshot_shots = 0;
+    bool has_slingshot = false; // What the rare prize gives.
+    bool has_boomerang = false; // Enemies of type 26 take it away.
 
     [[nodiscard]] int max_energy() const { return energy_levels * kEnergyPerLevel; }
 

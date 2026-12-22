@@ -17,7 +17,7 @@ constexpr int kKnockbackSpeed = 0x180; // Away from where the player faces.
 constexpr int kStandingCentre = 4;     // Rows below the reference point; none while crouching.
 constexpr int kCrouchRise = 8;         // A crouching player stands up.
 constexpr int kStunFrames = 0x20;
-constexpr int kYoyoDamage = 1;
+constexpr int kYoyoDamage = 1; // And of the slingshot and the boomerang.
 constexpr std::uint8_t kYoyoReaches = 0x80; // Flag of an enemy the yo-yo can hit.
 constexpr std::uint8_t kArmReaches = 0xEE;  // Flags that must be on both an enemy and a weapon.
 constexpr std::uint8_t kBurning = 2;
@@ -26,7 +26,7 @@ constexpr int kFirstSturdy = 0x25;
 constexpr int kLastSturdy = 0x27;
 constexpr int kPrizeAmount = 3; // Keys or ammunition in a pick-up,
 constexpr int kHeartEnergy = 8;
-constexpr int kSpecialUses = 0x28;
+constexpr int kSlingshotShots = 0x28;
 constexpr int kTheftReachX = 9; // A thief has to be this close, on top of touching.
 constexpr int kTheftReachY = 12;
 constexpr int kTheftFrames = 0x60;
@@ -56,7 +56,7 @@ void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage, bool by_
     const bool crouching = stance == PlayerState::Crouching;
     const bool frees = by_weapon ? player.state == PlayerState::Attacking && !crouching
                                  : player.state == PlayerState::Attacking || crouching;
-    if (frees) {
+    if (frees && inventory.weapon == 0) {
         yoyo.stage = Yoyo::Stage::Removed;
     }
     if (stance == PlayerState::Crouching) {
@@ -94,12 +94,26 @@ void take(Object &pickup, Inventory &inventory) {
     case Gift::Keys:
         add(inventory.keys, kPrizeAmount, inventory.max_keys);
         break;
-    case Gift::Special:
-        inventory.special_uses = kSpecialUses;
-        inventory.has_special = true;
+    case Gift::Slingshot:
+        inventory.slingshot_shots = kSlingshotShots;
+        inventory.has_slingshot = true;
         break;
     }
     pickup.type = ObjectType::Removed;
+}
+
+// The thief makes off with the boomerang.
+void steal(Object &thief, Inventory &inventory, const assets::AssetPack &pack) {
+    inventory.has_boomerang = false;
+    if (inventory.weapon == 2) {
+        inventory.weapon = 0;
+    }
+    const auto &animations = pack.enemies[static_cast<std::size_t>(thief.type)].animations;
+    if (animations.size() > 1) {
+        start_animation(thief.animation, static_cast<AnimationId>(animations[1]));
+    }
+    thief.gravity = kTheftFrames;
+    thief.state = 4;
 }
 
 // A thief on the player takes what it is after, or gives up.
@@ -109,18 +123,12 @@ void rob(const Player &player, Object &thief, Inventory &inventory, const assets
         std::abs(player.y / kSubpixels - thief.y) >= kTheftReachY) {
         return;
     }
-    if (!inventory.guarded_item) {
+    if (!inventory.has_boomerang) {
         send_off(thief, pack, player.x / kSubpixels);
         thief.fall_limit = 0;
         return;
     }
-    inventory.guarded_item = false;
-    const auto &animations = pack.enemies[static_cast<std::size_t>(thief.type)].animations;
-    if (animations.size() > 1) {
-        start_animation(thief.animation, static_cast<AnimationId>(animations[1]));
-    }
-    thief.gravity = kTheftFrames;
-    thief.state = 4;
+    steal(thief, inventory, pack);
 }
 
 // One landed blow: the enemy flashes, or dies, or (the sturdy ones) is knocked down.
@@ -143,37 +151,66 @@ void wound(Object &enemy, int damage) {
     }
 }
 
-void strike(Object &enemy, const Yoyo &yoyo, const assets::AssetPack &pack,
-            const assets::EnemyKind &kind) {
-    const bool on_it = yoyo.flying() && (enemy.flags & kYoyoReaches) != 0 &&
-                       std::abs((enemy.x >> 8) - yoyo.x) < pack.yoyo_box.x + kind.box.x &&
-                       std::abs(enemy.y - yoyo.y) < pack.yoyo_box.y + kind.box.y;
-    if (!on_it || enemy.struck) {
-        enemy.struck = on_it;
-        return;
-    }
-    enemy.struck = true;
-    wound(enemy, kYoyoDamage);
+// Each weapon slot counts once for as long as it stays on an enemy. True on the frame it lands.
+bool lands(Object &enemy, int slot, bool on_it) {
+    const auto bit = static_cast<std::uint8_t>(1U << slot);
+    const bool was = (enemy.struck & bit) != 0;
+    enemy.struck = static_cast<std::uint8_t>(on_it ? enemy.struck | bit : enemy.struck & ~bit);
+    return on_it && !was;
 }
 
-// A bomb counts only while it goes off; a flame hits with a small box while it flies and a large
-// one while it burns. Only the first of the two slots hits anything.
-void strike_arm(Object &enemy, const Arm &arm, const assets::AssetPack &pack,
-                const assets::EnemyKind &kind) {
-    bool on_it = false;
-    if (arm.type != 0 && !arm.removed && (enemy.flags & arm.flags & kArmReaches) != 0 &&
-        (arm.type != Arm::kBomb || arm.state == kBurning)) {
-        const std::size_t box = arm.type == Arm::kBomb ? 5 : arm.state == kBurning ? 6 : 2;
-        const assets::HitBox &reach = pack.weapon_boxes[box];
-        on_it = std::abs((enemy.x >> 8) - ((arm.x >> 8) & 0xFF)) < reach.x + kind.box.x &&
-                std::abs(enemy.y - ((arm.y >> 8) & 0xFF)) < reach.y + kind.box.y;
+[[nodiscard]] bool overlaps(const Object &enemy, int x, int y, const assets::HitBox &reach,
+                            const assets::EnemyKind &kind) {
+    return std::abs((enemy.x >> 8) - x) < reach.x + kind.box.x &&
+           std::abs(enemy.y - y) < reach.y + kind.box.y;
+}
+
+// The yo-yo, or what else is in the first two weapon slots, or a bomb or flame in the third (the
+// fourth never hits). A bomb counts only while it goes off; a flame hits with a small box while it
+// flies and a large one while it burns. A slingshot's shot is gone once it has hit.
+void strike(Object &enemy, Objects &objects, Inventory &inventory, const assets::AssetPack &pack,
+            const assets::EnemyKind &kind) {
+    const Yoyo &yoyo = objects.yoyo;
+    const bool yoyo_on = yoyo.flying() && (enemy.flags & kYoyoReaches) != 0 &&
+                         overlaps(enemy, yoyo.x, yoyo.y, pack.yoyo_box, kind);
+    std::array<Arm *, 3> slots{&objects.shots[0], &objects.shots[1], &objects.arms[0]};
+    for (int slot = 0; slot < 3; ++slot) {
+        Arm &arm = *slots[static_cast<std::size_t>(slot)];
+        const bool used = arm.type != 0 && !arm.removed;
+        if (slot == 0 && !used) {
+            if (lands(enemy, slot, yoyo_on)) {
+                wound(enemy, kYoyoDamage);
+            }
+            continue;
+        }
+        bool on_it = false;
+        if (used && (enemy.flags & arm.flags & kArmReaches) != 0 &&
+            (arm.type != Arm::kBomb || arm.state == kBurning)) {
+            const std::size_t box = arm.type < Arm::kBomb    ? arm.type
+                                    : arm.type == Arm::kBomb ? 5U
+                                    : arm.state == kBurning  ? 6U
+                                                             : 2U;
+            on_it = overlaps(enemy, (arm.x >> 8) & 0xFF, (arm.y >> 8) & 0xFF,
+                             pack.weapon_boxes[box], kind);
+        }
+        if (!lands(enemy, slot, on_it)) {
+            continue;
+        }
+        if (arm.type == Arm::kBoomerang && enemy.type == ObjectType::Thief) {
+            arm.type = 0;
+            arm.removed = true;
+            steal(enemy, inventory, pack);
+            continue;
+        }
+        const int damage = arm.type == Arm::kBomb   ? kind.bomb_damage
+                           : arm.type == Arm::kFire ? kind.fire_damage
+                                                    : kYoyoDamage;
+        if (arm.type == Arm::kShot) {
+            arm.type = 0;
+            arm.removed = true;
+        }
+        wound(enemy, damage);
     }
-    if (!on_it || enemy.struck_by_arm) {
-        enemy.struck_by_arm = on_it;
-        return;
-    }
-    enemy.struck_by_arm = true;
-    wound(enemy, arm.type == Arm::kBomb ? kind.bomb_damage : kind.fire_damage);
 }
 
 // The world columns of the falling ceilings, in the order of the original's list, with the offset
@@ -270,7 +307,7 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
         const auto type = static_cast<std::size_t>(enemy.type);
         const int column = enemy.x >> 8;
         if ((slot & 3U) != (clock.frame & 3U) || type == 0 || type >= pack.enemies.size() ||
-            column < 0 || column >= kScreenWidth) {
+            column < 0 || column >= kScreenWidth || enemy.hidden) {
             continue;
         }
         const assets::EnemyKind &kind = pack.enemies[type];
@@ -281,13 +318,16 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
             if (special) {
                 take(enemy, inventory);
             } else if (enemy.type == ObjectType::Thief) {
-                rob(player, enemy, inventory, pack);
+                // It cannot take a boomerang that is in the air.
+                const Arm &first = objects.shots[0];
+                if (first.type != Arm::kBoomerang || first.removed || !inventory.has_boomerang) {
+                    rob(player, enemy, inventory, pack);
+                }
             } else {
                 hurt(player, inventory, objects.yoyo, kind.damage);
             }
         } else {
-            strike(enemy, objects.yoyo, pack, kind);
-            strike_arm(enemy, objects.arms[0], pack, kind);
+            strike(enemy, objects, inventory, pack, kind);
         }
     }
 }

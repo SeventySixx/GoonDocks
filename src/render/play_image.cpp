@@ -90,10 +90,12 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
         draw_thing(pack, area, camera, yoyo.animation.sprite, yoyo.x, yoyo.y, yoyo.facing_left,
                    image);
     }
-    for (const game::Arm &arm : objects.arms) {
-        if (arm.type != 0) {
-            draw_thing(pack, area, camera, arm.animation.sprite, (arm.x >> 8) & 0xFF,
-                       (arm.y >> 8) & 0xFF, arm.left, image);
+    for (const auto *slots : {&objects.shots, &objects.arms}) {
+        for (const game::Arm &arm : *slots) {
+            if (arm.type != 0) {
+                draw_thing(pack, area, camera, arm.animation.sprite, (arm.x >> 8) & 0xFF,
+                           (arm.y >> 8) & 0xFF, arm.left, image);
+            }
         }
     }
     // The player, in front of the rest.

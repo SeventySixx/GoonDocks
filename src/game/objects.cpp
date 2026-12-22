@@ -465,10 +465,13 @@ Objects load_objects(const assets::Area &area, int camera, Clock clock, const Ob
     objects.camera = camera / kSubpixels;
     objects.scroll = camera;
     // The slots of the player's weapons are not cleared: they keep their fractions and speeds.
+    objects.shots = before.shots;
     objects.arms = before.arms;
-    for (Arm &arm : objects.arms) {
-        arm.type = 0;
-        arm.removed = false;
+    for (auto *slots : {&objects.shots, &objects.arms}) {
+        for (Arm &arm : *slots) {
+            arm.type = 0;
+            arm.removed = false;
+        }
     }
     for (std::size_t i = kFirstPlatformSlot; i < kFirstPlatformSlot + kPlatformSlots; ++i) {
         objects.slots[i].x = before.slots[i].x & 0xFF;

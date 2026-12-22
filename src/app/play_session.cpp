@@ -21,6 +21,7 @@ constexpr int kFeet = 16;
 constexpr int kFootSpread = 6;
 constexpr int kFramesPerStep = 30; // Of the player walking on the spot in a room.
 constexpr int kSubWeaponChoices = 3;
+constexpr int kWeaponChoices = 3;
 constexpr int kDevelopmentStock = 9;
 
 bool can_stand(const assets::AssetPack &pack, const assets::Area &area, int world_x, int y) {
@@ -87,8 +88,16 @@ void PlaySession::step(InputFrame input) {
         return;
     }
     // Until the pause menu exists, Select chooses the sub-weapon (none, bombs, flames) and fills its
-    // stock.
-    if (!state_.death && !state_.visit && input.without(state_.previous).held(Button::Select)) {
+    // stock; with Up held, the weapon of B (yo-yo, slingshot, boomerang).
+    if (!state_.death && !state_.visit && input.without(state_.previous).held(Button::Select) &&
+        input.held(Button::Up)) {
+        game::Inventory &inventory = state_.inventory;
+        inventory.weapon = (inventory.weapon + 1) % kWeaponChoices;
+        inventory.has_slingshot = inventory.weapon == 1;
+        inventory.slingshot_shots = inventory.weapon == 1 ? kDevelopmentStock : 0;
+        inventory.has_boomerang = inventory.has_boomerang || inventory.weapon == 2;
+    } else if (!state_.death && !state_.visit &&
+               input.without(state_.previous).held(Button::Select)) {
         game::Inventory &inventory = state_.inventory;
         inventory.sub_weapon = (inventory.sub_weapon + 1) % kSubWeaponChoices;
         (inventory.sub_weapon == 1 ? inventory.ammo_1 : inventory.ammo_2) =

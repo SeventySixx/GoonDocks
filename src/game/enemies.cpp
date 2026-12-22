@@ -1748,7 +1748,7 @@ struct Prize {
             return std::nullopt;
         }
         progress.prize_countdown = kRarePeriod;
-        return Prize{Gift::Special, kRareAnimation};
+        return Prize{Gift::Slingshot, kRareAnimation};
     }
     if (++progress.prize_cycle < kHeartPeriod) {
         switch ((world.clock.random >> 2) & 3) {
