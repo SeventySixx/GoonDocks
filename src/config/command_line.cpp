@@ -1,5 +1,7 @@
 #include "config/command_line.hpp"
 
+#include <algorithm>
+#include <array>
 #include <charconv>
 
 namespace gd {
@@ -37,6 +39,22 @@ bool parse_area(std::string_view text, LaunchOptions &options) {
     return true;
 }
 
+// NAME@STEP, with a button name in lower case.
+std::optional<ScriptedPress> parse_press(std::string_view text) {
+    static constexpr std::array<std::string_view, kButtonCount> kNames{
+        "up", "down", "left", "right", "a", "b", "select", "start"};
+    const std::size_t at = text.find('@');
+    if (at == std::string_view::npos) {
+        return std::nullopt;
+    }
+    const auto found = std::find(kNames.begin(), kNames.end(), text.substr(0, at));
+    const auto step = parse_number(text.substr(at + 1));
+    if (found == kNames.end() || !step) {
+        return std::nullopt;
+    }
+    return ScriptedPress{static_cast<Button>(found - kNames.begin()), *step};
+}
+
 } // namespace
 
 ParseResult parse_command_line(std::span<const std::string_view> arguments) {
@@ -52,7 +70,8 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
             continue;
         }
         if (name != "--scale" && name != "--frames" && name != "--screenshot" &&
-            name != "--assets" && name != "--area" && name != "--screen") {
+            name != "--assets" && name != "--area" && name != "--screen" &&
+            name != "--press") {
             return fail("unknown option: " + std::string(name));
         }
         if (++i == arguments.size()) {
@@ -70,10 +89,19 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
             options.assets_directory = value;
             continue;
         }
+        if (name == "--press") {
+            const auto press = parse_press(value);
+            if (!press) {
+                return invalid();
+            }
+            options.presses.push_back(*press);
+            continue;
+        }
         if (name == "--area") {
             if (!parse_area(value, options)) {
                 return invalid();
             }
+            options.direct = true;
             continue;
         }
         const std::optional<int> number = parse_number(value);
@@ -83,6 +111,7 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
         }
         if (name == "--screen") {
             options.screen = *number;
+            options.direct = true;
         } else if (name == "--scale") {
             options.window_scale = *number;
         } else {

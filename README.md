@@ -27,12 +27,16 @@ or to your user data directory if that folder is read-only.
     build/windows-debug/bin/goondocks [--area LAYER:AREA] [--screen N] [--view] [--scale N]
                                       [--ntsc-aspect] [--assets DIR]
 
-The current build lets you move the player around one area (`--area`, starting at `--screen`):
+The game opens on the title; Start leads to the copyright page, Start again to the menu (Select
+moves the pointer), and START begins a new game where the original does. CONTINUE needs the password
+screen and does nothing yet. `--area` (with `--screen`) skips all that and plays from that place.
+
+The current build lets you move the player around the world:
 walk, jump, crouch and climb; ladders lead to other areas and Up at a door enters a room. There,
 A chooses GO and a direction takes that way out. In flooded areas A swims, and gaps in the floor or
 ceiling lead on. There are moving platforms, and enemies that hurt on contact but do not move yet; B throws the
 yo-yo, which kills them. No other weapons or items yet. Start puts the
-player back; so does falling out of the screen.
+player back at the start of the area; so does falling out of the screen.
 
 Keyboard: arrows to move, X = jump (A), Z = B, Enter = Start, Right Shift = Select. Gamepads work
 too (south button = jump). With `--view` it browses the rooms instead: Left/Right change screen,

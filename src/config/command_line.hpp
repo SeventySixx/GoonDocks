@@ -1,13 +1,24 @@
 #pragma once
 
+#include "core/input_frame.hpp"
 #include "core/viewport.hpp"
 
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace gd {
+
+// A button held for one simulation step of a frame-limited run (--press NAME@STEP), which reads
+// no input devices.
+struct ScriptedPress {
+    Button button = Button::Start;
+    int step = 0; // Counted from 0.
+
+    friend bool operator==(const ScriptedPress &, const ScriptedPress &) = default;
+};
 
 struct LaunchOptions {
     int window_scale = 3;
@@ -18,6 +29,8 @@ struct LaunchOptions {
     int layer = 0;                  // Room shown first: where the original's new game starts.
     int area = 2;
     int screen = 0;
+    std::vector<ScriptedPress> presses;
+    bool direct = false;    // --area or --screen given: play at once, without the title.
     bool view_only = false; // Browse the rooms instead of playing.
 };
 

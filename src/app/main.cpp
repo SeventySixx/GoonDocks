@@ -1,5 +1,5 @@
 #include "app/asset_loader.hpp"
-#include "app/play_session.hpp"
+#include "app/program.hpp"
 #include "app/room_viewer.hpp"
 #include "config/command_line.hpp"
 #include "core/fixed_timestep.hpp"
@@ -116,13 +116,20 @@ int main(int argc, char *argv[]) {
         }
     }
     std::optional<gd::RoomViewer> viewer;
-    std::optional<gd::PlaySession> session;
+    std::optional<gd::Program> session;
     if (assets.pack) {
-        const bool selected = options.view_only
-                                  ? select_room(viewer.emplace(*assets.pack), options)
-                                  : select_room(session.emplace(*assets.pack), options);
-        if (!selected) {
-            return 2;
+        if (options.view_only) {
+            if (!select_room(viewer.emplace(*assets.pack), options)) {
+                return 2;
+            }
+        } else {
+            session.emplace(*assets.pack, options.layer, options.area, options.screen);
+            // A chosen place skips the title (and tells at once if there is no such place).
+            if (options.direct && !session->play_now()) {
+                std::fprintf(stderr, "no such room: area %d:%d screen %d\n", options.layer,
+                             options.area, options.screen);
+                return 2;
+            }
         }
     }
 
@@ -142,6 +149,13 @@ int main(int argc, char *argv[]) {
         for (int i = 0; i < steps; ++i) {
             if (live_input) {
                 input = read_input(gamepads);
+            } else {
+                input = {};
+                for (const auto &press : options.presses) {
+                    if (press.step == simulated_steps) {
+                        input.press(press.button);
+                    }
+                }
             }
             if (viewer) {
                 viewer->step(input);

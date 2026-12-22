@@ -13,6 +13,7 @@ constexpr std::string_view kThemeTag = "THEM";
 constexpr std::string_view kAreaTag = "AREA";
 constexpr std::string_view kSpriteTag = "SPRT";
 constexpr std::string_view kRoomTag = "ROOM";
+constexpr std::string_view kPictureTag = "PICT";
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -206,6 +207,19 @@ Bytes write_sprites(const std::vector<Sprite> &sprites, const std::vector<Animat
 
 template <class T> std::uint32_t count_of(const std::vector<T> &values) {
     return static_cast<std::uint32_t>(values.size());
+}
+
+Bytes write_pictures(const std::vector<Picture> &pictures) {
+    Bytes out;
+    put(out, count_of(pictures), 2);
+    for (const Picture &picture : pictures) {
+        put(out, picture.id, 1);
+        put(out, count_of(picture.sets), 1);
+        out.insert(out.end(), picture.sets.begin(), picture.sets.end());
+        out.insert(out.end(), picture.colors.begin(), picture.colors.end());
+        out.insert(out.end(), picture.screen.begin(), picture.screen.end());
+    }
+    return out;
 }
 
 Bytes write_interiors(const Interiors &interiors) {
@@ -402,6 +416,32 @@ bool read_areas(Reader reader, std::vector<Area> &areas) {
     return reader.finished();
 }
 
+bool read_pictures(Reader reader, const AssetPack &pack, std::vector<Picture> &pictures) {
+    const int count = reader.u16();
+    for (int i = 0; i < count && reader.ok(); ++i) {
+        Picture picture;
+        picture.id = reader.u8();
+        const int sets = reader.u8();
+        for (int s = 0; s < sets && reader.ok(); ++s) {
+            picture.sets.push_back(reader.u8());
+        }
+        const auto colors = reader.bytes(kPictureColors);
+        picture.colors.assign(colors.begin(), colors.end());
+        const auto screen = reader.bytes(kStaticScreenBytes);
+        picture.screen.assign(screen.begin(), screen.end());
+        const bool known = std::all_of(picture.sets.begin(), picture.sets.end(), [&pack](auto id) {
+            return id < pack.graphics_sets.size();
+        });
+        const bool valid_colors = std::all_of(picture.colors.begin(), picture.colors.end(),
+                                              [](auto c) { return c < kMasterColors; });
+        if (!known || !valid_colors) {
+            return false;
+        }
+        pictures.push_back(std::move(picture));
+    }
+    return reader.finished();
+}
+
 bool read_interiors(Reader reader, Interiors &interiors) {
     const auto screen = reader.bytes(reader.u16());
     if (!screen.empty() && screen.size() != kStaticScreenBytes) {
@@ -591,13 +631,14 @@ LoadResult reject(std::string message) {
 } // namespace
 
 std::vector<std::uint8_t> serialize(const AssetPack &pack) {
-    const std::array<std::pair<std::string_view, Bytes>, 6> sections{{
+    const std::array<std::pair<std::string_view, Bytes>, 7> sections{{
         {kGraphicsTag, write_graphics(pack.graphics_sets)},
         {kPaletteTag, write_palettes(pack.palettes)},
         {kThemeTag, write_themes(pack.themes)},
         {kAreaTag, write_areas(pack.areas)},
         {kSpriteTag, write_sprites(pack.sprites, pack.animations, pack)},
         {kRoomTag, write_interiors(pack.interiors)},
+        {kPictureTag, write_pictures(pack.pictures)},
     }};
     Bytes out;
     put_text(out, kMagic);
@@ -635,6 +676,8 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
     bool has_areas = false;
     bool has_sprites = false;
     bool has_interiors = false;
+    bool has_pictures = false;
+    std::optional<Reader> picture_body;
     const std::uint32_t section_count = header.number(4);
     for (std::uint32_t i = 0; i < section_count && header.ok(); ++i) {
         const auto tag = header.bytes(4);
@@ -657,9 +700,12 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
             has_sprites = read_sprites(body, pack.sprites, pack.animations, pack);
         } else if (name == kRoomTag && !has_interiors) {
             has_interiors = read_interiors(body, pack.interiors);
+        } else if (name == kPictureTag && !picture_body) {
+            picture_body = body; // After the graphics sets it refers to are known.
         }
     }
-    if (!header.ok() || !has_graphics || !has_palettes || !has_themes || !has_areas ||
+    has_pictures = has_graphics && picture_body && read_pictures(*picture_body, pack, pack.pictures);
+    if (!header.ok() || !has_pictures || !has_graphics || !has_palettes || !has_themes || !has_areas ||
         !has_sprites || !has_interiors || !references_are_valid(pack) ||
         !interiors_are_valid(pack)) {
         return reject("corrupted asset pack");

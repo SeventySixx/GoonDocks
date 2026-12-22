@@ -20,11 +20,13 @@ add_executable(gd_tests
     unit/level_test.cpp
     unit/player_test.cpp unit/damage_test.cpp unit/yoyo_test.cpp unit/objects_test.cpp
     unit/play_test.cpp
+    unit/program_test.cpp
     unit/world_test.cpp
     unit/state_test.cpp
     unit/room_viewer_test.cpp
     ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp
-    ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp)
+    ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/program.cpp)
 target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render doctest::doctest)
 gd_copy_runtime_dlls(gd_tests)
 add_test(NAME unit COMMAND gd_tests)

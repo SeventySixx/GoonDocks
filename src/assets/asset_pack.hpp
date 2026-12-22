@@ -25,9 +25,11 @@
 //         u8 kind, u8 character or layer, u8 area, u8 column, u8 row. u16 rooms; per room u8
 //         graphics set, u8 palette id, u8 character, u8 faces viewer. u16 doors; per door u8 layer,
 //         u8 area, u16 x, u8 y, u8 room.
+//   PICT: still screens (title, menu). u16 pictures; per picture u8 id, u8 sets, the set ids in
+//         the order they are loaded, 32 colours (background, then sprites), 1024 bytes of screen.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 14;
+inline constexpr std::uint32_t kFormatVersion = 15;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -41,6 +43,7 @@ inline constexpr int kViewBlocks = 4 * 4; // A first-person view is this many bl
 inline constexpr int kDirections = 4;
 // A whole screen of tile ids, followed by its attribute table.
 inline constexpr std::size_t kStaticScreenBytes = 1024;
+inline constexpr std::size_t kPictureColors = 32;
 
 using Tile = std::array<std::uint8_t, kTilePixels>; // Row by row, values below kColorValues.
 using SourceHash = std::array<std::uint8_t, 20>;
@@ -266,6 +269,21 @@ struct Interiors {
     friend bool operator==(const Interiors &, const Interiors &) = default;
 };
 
+// The still screens of the original's title, copyright page and menu.
+inline constexpr std::uint8_t kTitlePicture = 0;
+inline constexpr std::uint8_t kCopyrightPicture = 1;
+inline constexpr std::uint8_t kMenuPicture = 2;
+inline constexpr std::uint8_t kMenuBlinkPicture = 3; // The menu while START is blanked.
+
+struct Picture {
+    std::uint8_t id = 0;
+    std::vector<std::uint8_t> sets;   // Graphics sets, loaded in this order over empty tiles.
+    std::vector<std::uint8_t> colors; // 32 indices: background palettes, then sprite palettes.
+    std::vector<std::uint8_t> screen; // kStaticScreenBytes: tile ids, then attributes.
+
+    friend bool operator==(const Picture &, const Picture &) = default;
+};
+
 struct AssetPack {
     SourceHash source_hash{};
     std::vector<GraphicsSet> graphics_sets;
@@ -282,6 +300,7 @@ struct AssetPack {
     std::array<std::int16_t, 16> dive_speeds{};
     std::vector<Animation> animations;
     Interiors interiors;
+    std::vector<Picture> pictures;
 
     friend bool operator==(const AssetPack &, const AssetPack &) = default;
 };

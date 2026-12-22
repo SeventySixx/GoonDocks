@@ -46,6 +46,12 @@ AssetPack sample_pack() {
     pack.interiors.views = {view};
     pack.interiors.rooms = {Room{.palette_id = 6, .character = 4, .faces_viewer = true}};
     pack.interiors.doors = {Door{.x = 1800, .y = 96}};
+    Picture picture;
+    picture.id = kMenuPicture;
+    picture.sets = {0};
+    picture.colors.assign(kPictureColors, 0x21);
+    picture.screen.assign(kStaticScreenBytes, 7);
+    pack.pictures = {picture};
     return pack;
 }
 
@@ -55,6 +61,12 @@ TEST_CASE("asset pack survives a round trip") {
     const LoadResult result = deserialize(serialize(sample_pack()));
     REQUIRE(result.pack);
     CHECK(*result.pack == sample_pack());
+}
+
+TEST_CASE("asset pack rejects a picture that loads a graphics set that does not exist") {
+    AssetPack pack = sample_pack();
+    pack.pictures[0].sets = {static_cast<std::uint8_t>(pack.graphics_sets.size())};
+    CHECK_FALSE(deserialize(serialize(pack)).pack);
 }
 
 TEST_CASE("asset pack rejects foreign, newer and truncated data") {

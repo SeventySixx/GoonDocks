@@ -21,11 +21,13 @@ add_library(gd_render STATIC render/renderer.cpp render/room_image.cpp
     render/play_image.cpp
     render/status_bar.cpp
     render/interior_image.cpp
+    render/picture_image.cpp
     render/sprite_image.cpp)
 target_link_libraries(gd_render PUBLIC gd_game SDL3::SDL3)
 
 add_executable(goondocks app/main.cpp app/asset_loader.cpp app/room_viewer.cpp
-    app/play_session.cpp)
+    app/play_session.cpp
+    app/program.cpp)
 target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render)
 
 gd_copy_runtime_dlls(goondocks)

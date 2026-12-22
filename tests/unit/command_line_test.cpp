@@ -38,6 +38,26 @@ TEST_CASE("command line selects a room") {
     CHECK(result.options->screen == 0);
 }
 
+TEST_CASE("a chosen place skips the title, and the default is where a new game starts") {
+    const auto plain = parse({});
+    CHECK_FALSE(plain.options->direct);
+    CHECK(plain.options->layer == 0);
+    CHECK(plain.options->area == 2);
+    CHECK(parse({"--area", "1:3"}).options->direct);
+    CHECK(parse({"--screen", "1"}).options->direct);
+}
+
+TEST_CASE("command line reads scripted presses") {
+    const auto result = parse({"--press", "start@5", "--press", "select@12"});
+    REQUIRE(result.options);
+    REQUIRE(result.options->presses.size() == 2);
+    CHECK(result.options->presses[0] == gd::ScriptedPress{gd::Button::Start, 5});
+    CHECK(result.options->presses[1] == gd::ScriptedPress{gd::Button::Select, 12});
+    CHECK_FALSE(parse({"--press", "start"}).options);
+    CHECK_FALSE(parse({"--press", "fire@3"}).options);
+    CHECK_FALSE(parse({"--press", "start@x"}).options);
+}
+
 TEST_CASE("command line rejects bad input") {
     CHECK_FALSE(parse({"--unknown"}).options);
     CHECK_FALSE(parse({"--area", "1"}).options);

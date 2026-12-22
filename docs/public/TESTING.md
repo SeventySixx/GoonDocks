@@ -118,6 +118,11 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   The hoppers (type 12) live in water areas: their runs without attacks are standard traces
   (`walk301`-`walk336`); the ones with attacks diverge in the player after sinking onto the bottom,
   and `record_traces.py --water` makes them into `local/scratch/water/` for replaying by hand.
+- Title, copyright page and menu: `python tools/analysis/compare_pictures.py ROM goondocks PACK_DIR`
+  runs the original and ours (`--press start@STEP`, a scripted button for frame-limited runs) and
+  compares the pictures pixel for pixel, with colours matched by position. Checked 2026-12-22: no
+  difference on the title at rest, the copyright page and the menu with its pointer. Not
+  compared: the title's scroll-in, the blinking of START, the timing between the screens.
 - Weapons: `record_traces.py ROM --arms WEAPON,SUB,AMMO1,AMMO2` records fights from the places of
   the ordinary fights, with the player given those values of `$0517`, `$0518`, `$0501`, `$0502`
   (and room for 9 of each counter), pressing Up+B often when SUB is not 0, into

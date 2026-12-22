@@ -698,6 +698,142 @@ bool convert_areas(std::span<const std::uint8_t> data, std::vector<assets::Area>
     return ok;
 }
 
+// The still screens of the title, the copyright page and the menu. Each is a screen of strips
+// (7:DEA3 holds, per screen, a pointer to four strip pointers; the strips are in bank 6) with
+// text from video scripts written over it, and the palettes of two scripts.
+constexpr int kStillBank = 6;
+constexpr std::uint16_t kStillScreens = 0xDEA3;
+constexpr std::size_t kTitleScreen = 2;      // Offsets in that table.
+constexpr std::size_t kCopyrightScreen = 0;  // Also the empty screen under the menu.
+constexpr std::uint8_t kTitleText = 1;       // PUSH START KEY.
+constexpr std::uint8_t kTitlePalette = 6;    // 32 colours, the only ones with sprites.
+constexpr std::uint8_t kCopyrightText = 0x4B;
+constexpr std::uint8_t kCopyrightPalette = 0x4C;
+constexpr std::uint8_t kMenuText = 0x45;     // START and CONTINUE.
+constexpr std::uint8_t kBlankStart = 0x48;   // START written as blanks, to make it blink.
+constexpr std::uint16_t kNametable = 0x2000;
+
+std::uint8_t mapped_byte(const Prg &prg, std::size_t address, bool &ok) {
+    return address >= 0xC000 ? fixed_byte(prg, address, ok) : bank_byte(prg, kStillBank, address, ok);
+}
+
+struct Packet {
+    std::uint16_t address = 0;
+    std::vector<std::uint8_t> data;
+};
+
+std::vector<Packet> read_script(const Prg &prg, std::uint8_t id, bool &ok) {
+    std::vector<Packet> packets;
+    std::size_t at = fixed_word(prg, kScriptTable + 2 * static_cast<std::size_t>(id), ok);
+    while (ok) {
+        const std::uint8_t high = fixed_byte(prg, at, ok);
+        if (high >= 0xFD) {
+            break;
+        }
+        Packet packet;
+        packet.address = static_cast<std::uint16_t>(high << 8 | fixed_byte(prg, at + 1, ok));
+        at += 2;
+        while (ok && fixed_byte(prg, at, ok) < 0xFD) {
+            packet.data.push_back(fixed_byte(prg, at++, ok));
+        }
+        packets.push_back(std::move(packet));
+        if (fixed_byte(prg, at, ok) != 0xFD) {
+            break;
+        }
+        ++at;
+    }
+    return packets;
+}
+
+bool convert_still(const Prg &prg, std::size_t table_offset, std::vector<std::uint8_t> &screen) {
+    bool ok = true;
+    const std::size_t list = fixed_word(prg, kStillScreens + table_offset, ok);
+    for (int strip = 0; strip < kStripCount && ok; ++strip) {
+        const std::size_t entry = list + 2 * static_cast<std::size_t>(strip);
+        std::size_t at = mapped_byte(prg, entry, ok) |
+                         static_cast<std::size_t>(mapped_byte(prg, entry + 1, ok)) << 8;
+        while (ok && screen.size() < 2 * assets::kStaticScreenBytes) {
+            const std::uint8_t value = mapped_byte(prg, at++, ok);
+            if (value == kStripEnd) {
+                break;
+            }
+            if (value == kRunMarker) {
+                const int count = mapped_byte(prg, at++, ok);
+                const std::uint8_t repeated = mapped_byte(prg, at++, ok);
+                screen.insert(screen.end(), static_cast<std::size_t>(count == 0 ? 256 : count),
+                              repeated);
+            } else {
+                screen.push_back(value);
+            }
+        }
+    }
+    if (!ok || screen.size() < assets::kStaticScreenBytes) {
+        return false;
+    }
+    screen.resize(assets::kStaticScreenBytes); // The rest is the second screen, left empty.
+    return true;
+}
+
+// Writes the text packets of a script over the screen, as blanks when `blank`.
+bool write_text(const Prg &prg, std::uint8_t script, bool blank, std::vector<std::uint8_t> &screen) {
+    bool ok = true;
+    for (const Packet &packet : read_script(prg, script, ok)) {
+        if (packet.address < kNametable ||
+            packet.address - kNametable + packet.data.size() > assets::kStaticScreenBytes) {
+            return false;
+        }
+        for (std::size_t i = 0; i < packet.data.size(); ++i) {
+            screen[packet.address - kNametable + i] = blank ? 0 : packet.data[i];
+        }
+    }
+    return ok;
+}
+
+bool palette_of(const Prg &prg, std::uint8_t script, std::vector<std::uint8_t> &colors) {
+    bool ok = true;
+    const std::vector<Packet> packets = read_script(prg, script, ok);
+    if (!ok || packets.empty() || packets[0].address != kPaletteAddress) {
+        return false;
+    }
+    colors = packets[0].data;
+    return colors.size() == 16 || colors.size() == assets::kPictureColors;
+}
+
+bool convert_pictures(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+    const Prg prg(data);
+    std::vector<std::uint8_t> title_colors;
+    std::vector<std::uint8_t> copyright_colors;
+    if (!palette_of(prg, kTitlePalette, title_colors) || title_colors.size() != 32 ||
+        !palette_of(prg, kCopyrightPalette, copyright_colors)) {
+        return false;
+    }
+    // The page's palette sets the background only: the sprites keep the title's colours.
+    copyright_colors.resize(assets::kPictureColors);
+    std::copy(title_colors.begin() + 16, title_colors.end(), copyright_colors.begin() + 16);
+
+    const auto make = [&](std::uint8_t id, std::size_t table, std::vector<std::uint8_t> sets,
+                          const std::vector<std::uint8_t> &colors, std::uint8_t text,
+                          std::uint8_t blanked) {
+        assets::Picture picture;
+        picture.id = id;
+        picture.sets = std::move(sets);
+        picture.colors = colors;
+        if (!convert_still(prg, table, picture.screen) ||
+            !write_text(prg, text, false, picture.screen) ||
+            (blanked != 0 && !write_text(prg, blanked, true, picture.screen))) {
+            return false;
+        }
+        pack.pictures.push_back(std::move(picture));
+        return true;
+    };
+    return make(assets::kTitlePicture, kTitleScreen, {0, 1}, title_colors, kTitleText, 0) &&
+           make(assets::kCopyrightPicture, kCopyrightScreen, {0, 1}, copyright_colors,
+                kCopyrightText, 0) &&
+           make(assets::kMenuPicture, kCopyrightScreen, {0, 1, 0}, copyright_colors, kMenuText, 0) &&
+           make(assets::kMenuBlinkPicture, kCopyrightScreen, {0, 1, 0}, copyright_colors,
+                kMenuText, kBlankStart);
+}
+
 ConvertResult fail(std::string message) {
     return {std::nullopt, std::move(message)};
 }
@@ -771,6 +907,9 @@ ConvertResult convert(const Rom &rom) {
     }
     if (!convert_interiors(rom.prg, pack)) {
         return fail("invalid first-person room data");
+    }
+    if (!convert_pictures(rom.prg, pack)) {
+        return fail("invalid title data");
     }
     // The loader also checks every reference between themes, areas and graphics.
     if (!assets::deserialize(assets::serialize(pack)).pack) {
