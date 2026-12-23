@@ -32,6 +32,8 @@ struct Death {
 // few frames, when it is late. Measured: 26 frames from leaving to the first of play, and 24 more black ones
 // before loading after a life is lost.
 inline constexpr int kLoadFrames = 26;
+inline constexpr int kWayFrames = 3; // The direction counts from the second frame after GO.
+inline constexpr int kViewChangeFrames = 6; // Another view of a room takes this long to appear.
 inline constexpr int kLateFrames = 7;
 inline constexpr int kDeathDarkFrames = 24;
 

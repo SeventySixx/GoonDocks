@@ -109,29 +109,38 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame held
     Visit &visit = *state.visit;
     step_room(visit, pack, state.inventory, held, pressed);
     const assets::RoomView *view = find_view(pack, visit.character);
-    if ((visit.mode != Visit::Mode::Way && !visit.diving) || view == nullptr) {
+    visit.asked = visit.mode == Visit::Mode::Way ? std::min(visit.asked + 1, kWayFrames) : 0;
+    if ((visit.asked < kWayFrames && !visit.diving) || view == nullptr) {
         return;
     }
-    constexpr std::array<std::pair<Button, assets::Direction>, assets::kDirections> kWays{{
-        {Button::Right, assets::Direction::Right},
-        {Button::Left, assets::Direction::Left},
-        {Button::Down, assets::Direction::Down},
-        {Button::Up, assets::Direction::Up},
-    }};
+    // 1:8F6C: what is held, not what has just been pressed; with more than one direction, the
+    // first in this order counts, and leads to its way out or to the next one there is.
+    constexpr std::array<Button, assets::kDirections> kWays{Button::Right, Button::Left,
+                                                            Button::Down, Button::Up};
+    const auto way_of = [](const assets::Exit &exit) {
+        return static_cast<std::size_t>(exit.direction);
+    };
+    // A way up may have to be opened first.
+    const auto open = [&](const assets::Exit &exit) {
+        return exit.direction != assets::Direction::Up || exit.opening == assets::Opening::Always ||
+               visit.up_open;
+    };
+    const auto first = static_cast<std::size_t>(
+        std::find_if(kWays.begin(), kWays.end(), [&](Button way) { return held.held(way); }) -
+        kWays.begin());
+    const bool any = std::any_of(view->exits.begin(), view->exits.end(), [&](const auto &exit) {
+        return open(exit) && held.held(kWays[way_of(exit)]);
+    });
     for (const assets::Exit &exit : view->exits) {
-        // A way up may have to be opened first; the diving suit takes the one through the pool.
-        const bool open = exit.direction != assets::Direction::Up ||
-                          exit.opening == assets::Opening::Always || visit.up_open;
-        const bool chosen =
-            visit.diving ? exit.opening == assets::Opening::Pool
-                         : open && std::any_of(kWays.begin(), kWays.end(), [&](const auto &way) {
-                               return way.second == exit.direction && pressed.held(way.first);
-                           });
+        // The diving suit takes the way through the pool.
+        const bool chosen = visit.diving ? exit.opening == assets::Opening::Pool
+                                         : any && open(exit) && way_of(exit) >= first;
         if (!chosen) {
             continue;
         }
         if (exit.inner) {
             look_at(visit, pack, state.inventory, exit.target);
+            visit.wait -= kViewChangeFrames; // Its words begin later than those of a room entered.
         } else if (const auto arrival = leave_room(pack, exit)) {
             const std::uint8_t room = visit.room;
             state.area = arrival->area;

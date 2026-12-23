@@ -30,7 +30,8 @@ struct Visit {
 
     std::uint8_t room = 0;
     std::uint8_t character = 0; // Of the view being looked at.
-    Mode mode = Mode::Menu;     // Way: GO has been chosen.
+    Mode mode = Mode::Menu;     // Way: GO has been chosen,
+    int asked = 0;              // so many frames ago.
     int frames = 0;             // Spent in the room.
     int command = 0;            // Where the menu's cursor is.
     int message = -1;           // Being shown, or none.
