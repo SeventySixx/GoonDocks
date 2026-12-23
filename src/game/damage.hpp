@@ -5,6 +5,8 @@
 #include "game/objects.hpp"
 #include "game/player.hpp"
 
+#include <vector>
+
 namespace gd::game {
 
 // What touches what. An enemy touching the player takes energy and knocks them back; else the
@@ -20,5 +22,14 @@ void hurt_by_weapon(Player &player, Inventory &inventory, Objects &objects, int 
 // loses energy. Call right after resolve_contacts, with the area the player is in.
 void step_falling_columns(Player &player, Inventory &inventory, Objects &objects,
                           const assets::Area &area);
+
+// A falling column of an area: its world column, and how far its fall has gone (0 while it has not
+// started, and for one that has not been on screen).
+struct ColumnView {
+    int x = 0;
+    int frames = 0;
+};
+[[nodiscard]] std::vector<ColumnView> falling_columns(const Objects &objects,
+                                                      const assets::Area &area);
 
 } // namespace gd::game

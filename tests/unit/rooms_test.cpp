@@ -202,6 +202,21 @@ TEST_CASE("hitting the right place brings out what is hidden there") {
     CHECK_FALSE(can_take(visit, inventory));
 }
 
+TEST_CASE("a piece of the locator already had is found again where it was hit for") {
+    const assets::AssetPack pack =
+        struck_pack({.item = 0xF2, .flags = assets::kFlagHidden});
+    Inventory inventory;
+    inventory.locator = 0x04;
+    Visit visit;
+    look_at(visit, pack, inventory, 3);
+    CHECK_FALSE(can_take(visit, inventory));
+    hit(visit, pack, inventory);
+    CHECK(can_take(visit, inventory));
+    take(visit, pack, inventory);
+    CHECK_FALSE(can_take(visit, inventory));
+    CHECK(inventory.locator == 0x04);
+}
+
 TEST_CASE("a way up behind a wall takes the hammer, then a ladder") {
     const assets::AssetPack pack = struck_pack(
         {.flags = assets::kFlagHidden | assets::kFlagHammer | assets::kFlagSecret | 1});

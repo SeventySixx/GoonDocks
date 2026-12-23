@@ -9,7 +9,6 @@ constexpr int kHoldFrames = 12; // At the end of its string.
 constexpr int kLastPose = 5;    // It turns when the animation is done with this one,
 constexpr int kHeldPose = 4;    // and waits here.
 constexpr std::uint8_t kAttackSprite = 25;
-constexpr std::uint8_t kStrokeSprite = 28;
 
 // Puts it where its path says for a pose.
 void place(Yoyo &yoyo, const Player &player, const assets::AssetPack &pack, bool back, int pose) {
@@ -36,11 +35,14 @@ void place(Yoyo &yoyo, const Player &player, const assets::AssetPack &pack, bool
 void end_attack(Player &player) {
     player.state = player.previous;
     if (player.medium == Medium::Water) {
-        // The pose stays until the stroke changes it, except after sinking.
+        // Walking takes the walk of dry land. Otherwise the pose stays, and a stroke is over:
+        // only a new one, or the next state, changes it.
         if (player.previous == PlayerState::Walking) {
-            start_animation(player.animation, AnimationId::Wade);
-        } else if (player.previous == PlayerState::Sinking) {
-            player.animation.sprite = kStrokeSprite;
+            start_animation(player.animation, AnimationId::Walk);
+        } else if (player.previous == PlayerState::Swimming ||
+                   player.previous == PlayerState::Sinking) {
+            start_animation(player.animation, AnimationId::Jump);
+            player.animation.frozen = true;
         }
         return;
     }

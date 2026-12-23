@@ -293,6 +293,23 @@ constexpr int kColumnBottom = 0xE0;
 
 } // namespace
 
+std::vector<ColumnView> falling_columns(const Objects &objects, const assets::Area &area) {
+    std::vector<ColumnView> views;
+    for (const ColumnList &list : kColumnLists) {
+        if (list.layer != area.layer || list.area != area.index) {
+            continue;
+        }
+        for (int i = 0; i < list.count; ++i) {
+            const int entry = list.first + 2 * i;
+            const FallingColumn &column =
+                objects.falling[static_cast<std::size_t>((entry >> 1) & 1)];
+            views.push_back({list.columns[static_cast<std::size_t>(i)],
+                             column.entry == entry ? column.timer : 0});
+        }
+    }
+    return views;
+}
+
 void step_falling_columns(Player &player, Inventory &inventory, Objects &objects,
                           const assets::Area &area) {
     // Drawing a column takes most of the original's buffer for the video chip, so a column that

@@ -576,8 +576,10 @@ private:
             break;
         case PlayerState::Attacking:
             // Swimming or sinking go on, with the buttons, but in the pose of the attack.
-            if (player_.attack_timer > 0 && --player_.attack_timer == 0) {
-                end_attack(player_);
+            if (const bool timed = player_.attack_timer > 0;
+                timed ? --player_.attack_timer == 0 : --player_.water_attack_count == 0) {
+                player_.water_attack_count = 0;
+                cut_water_attack(timed);
                 idle = true;
             } else if (player_.previous == PlayerState::Swimming) {
                 if (inventory_ != nullptr && inventory_->weapon == kDivingWeapon) {
@@ -612,6 +614,20 @@ private:
         }
         advance_animation(player_.animation, pack_);
         return AreaExit::None;
+    }
+
+    // An attack that ends by its count: unlike a yo-yo coming back, walking wades again. A timed
+    // weapon (the suit's spear) has let the stroke go on; the yo-yo had stopped it.
+    void cut_water_attack(bool timed) {
+        player_.state = player_.previous;
+        if (player_.state == PlayerState::Walking) {
+            start(AnimationId::Wade);
+        } else if (player_.state == PlayerState::Swimming && !timed) {
+            start_animation(player_.animation, AnimationId::Jump);
+            player_.animation.frozen = true;
+        } else if (player_.state == PlayerState::Sinking) {
+            player_.animation.sprite = kStrokeSprite;
+        }
     }
 
     void control_in_water(InputFrame held, InputFrame pressed) {
@@ -685,7 +701,8 @@ private:
 
     void animate_stroke(std::uint8_t first = kStrokeSprite) {
         AnimationState &state = player_.animation;
-        if (--state.delay > 0) {
+        // A yo-yo coming back puts an end to the stroke.
+        if (state.id != AnimationId::Stroke || --state.delay > 0) {
             return;
         }
         state.pose = (state.pose + 1) % kStrokePoses;

@@ -858,6 +858,10 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                         player->previous = *was;
                     }
                     inventory = inventory_of(row);
+                    if (row.has("swing")) {
+                        player->water_attack_count =
+                            static_cast<std::uint8_t>(row.at("swing"));
+                    }
                     player->safety = static_cast<int>(row.at("safety"));
                     // The flame's attack counts down in the original's player flags.
                     if (row.has("pflags") && row.at("state") == 4 && row.at("pflags") < 0x80) {

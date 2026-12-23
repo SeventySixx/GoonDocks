@@ -731,6 +731,35 @@ bool convert_sound(std::span<const std::uint8_t> data, assets::SoundData &sound)
     return ok;
 }
 
+// The falling ceilings (7:F6FC), in the fixed bank: a block and a row for each frame of a fall,
+// then the blocks' attributes and tiles.
+constexpr std::uint16_t kFallBlockOfStep = 0xF878;
+constexpr std::uint16_t kFallRowOfStep = 0xF8E6; // Words: offsets in the name table.
+constexpr std::uint16_t kFallAttributes = 0xF9CA;
+constexpr std::uint16_t kFallTiles = 0xF94A;
+constexpr std::size_t kFallSteps = 0x32;
+constexpr std::size_t kFallBlocks = 8;
+constexpr int kNameTableWidth = 32;
+
+bool convert_ceiling(std::span<const std::uint8_t> data, assets::CeilingFall &ceiling) {
+    const Prg prg(data);
+    bool ok = true;
+    ceiling.blocks.resize(kFallBlocks);
+    for (std::size_t i = 0; i < kFallBlocks; ++i) {
+        assets::FallBlock &block = ceiling.blocks[i];
+        for (std::size_t tile = 0; tile < block.tiles.size(); ++tile) {
+            block.tiles[tile] = fixed_byte(prg, kFallTiles + i * block.tiles.size() + tile, ok);
+        }
+        block.attribute = fixed_byte(prg, kFallAttributes + i, ok);
+    }
+    for (std::size_t i = 0; i < kFallSteps; ++i) {
+        const int offset = fixed_word(prg, kFallRowOfStep + 2 * i, ok);
+        ceiling.steps.push_back({fixed_byte(prg, kFallBlockOfStep + i, ok),
+                                 static_cast<std::uint8_t>(offset / kNameTableWidth)});
+    }
+    return ok;
+}
+
 bool convert_interiors(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
     const Prg prg(data);
     assets::Interiors &out = pack.interiors;
@@ -1483,7 +1512,7 @@ ConvertResult convert(const Rom &rom) {
         return fail("invalid sprite data");
     }
     if (!convert_pictures(rom.prg, pack) || !convert_story(rom.prg, pack) ||
-        !convert_sound(rom.prg, pack.sound)) {
+        !convert_sound(rom.prg, pack.sound) || !convert_ceiling(rom.prg, pack.ceiling)) {
         return fail("invalid title data");
     }
     if (!convert_pause(rom.prg, pack)) {

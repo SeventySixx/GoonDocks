@@ -68,6 +68,22 @@ TEST_CASE("a picture is drawn with its tiles, attributes and colours") {
     CHECK(find_picture(pack, 99) == nullptr);
 }
 
+TEST_CASE("a title left alone tells the story and comes back") {
+    const assets::AssetPack pack = title_pack();
+    Program program(pack, 0, 2, 0);
+    for (int i = 0; i < 376; ++i) {
+        program.step({});
+    }
+    CHECK(program.mode() == Program::Mode::IdleCopyright);
+    for (int i = 0; i < 261; ++i) {
+        program.step({});
+    }
+    CHECK(program.mode() == Program::Mode::Story);
+    program.step({}); // There is no page to type in this pack.
+    program.step({});
+    CHECK(program.mode() == Program::Mode::Title);
+}
+
 TEST_CASE("the title leads to the copyright page, the menu and then the game") {
     const assets::AssetPack pack = title_pack();
     Program program(pack, 0, 2, 0);

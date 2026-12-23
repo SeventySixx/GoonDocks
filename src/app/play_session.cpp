@@ -102,6 +102,7 @@ std::optional<std::uint8_t> PlaySession::room() const {
 
 void PlaySession::respawn() {
     state_.visit.reset();
+    state_.door.reset();
     state_.death.reset();
     state_.ending.reset();
     state_.pause.reset();
@@ -118,19 +119,26 @@ IndexedImage PlaySession::image() const {
     if (state_.ending) {
         return draw_ending(pack_, *state_.ending);
     }
-    if (state_.pause) {
-        return draw_pause(pack_, *state_.pause, state_.inventory, pack_.areas[state_.area],
+    // The original keeps the theme it loaded the area with, also for the screens past a wall
+    // that the list of themes gives another one (areas 0:7 and 2:4).
+    assets::Area area = pack_.areas[state_.area];
+    if (state_.theme >= 0) {
+        for (assets::Screen &screen : area.screens) {
+            screen.theme = static_cast<std::uint8_t>(state_.theme);
+        }
+    }
+    if (state_.pause && game::pause_view(*state_.pause) != game::PauseView::World) {
+        if (game::pause_view(*state_.pause) == game::PauseView::Dark) {
+            return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
+        }
+        return draw_pause(pack_, *state_.pause, state_.inventory, area,
                           state_.player);
     }
     if (state_.visit) {
         const bool other_foot = state_.visit->frames / kFramesPerStep % 2 != 0;
         return draw_interior(pack_, *state_.visit, state_.inventory, other_foot);
     }
-    const assets::Area &area = pack_.areas[state_.area];
-    const int camera = state_.player.camera / game::kSubpixels;
-    const int screen = std::clamp(camera / kScreenWidth - area.first_screen, 0,
-                                  static_cast<int>(area.screens.size()) - 1);
-    const assets::Theme &theme = pack_.themes[area.screens[static_cast<std::size_t>(screen)].theme];
+    const assets::Theme &theme = pack_.themes[area.screens.front().theme];
     using Stage = game::Death::Stage;
     if (state_.death &&
         (state_.death->stage == Stage::Blank || state_.death->stage == Stage::Over)) {
@@ -139,7 +147,19 @@ IndexedImage PlaySession::image() const {
         }
         return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
     }
-    IndexedImage image = draw_play(pack_, area, state_.player, state_.objects);
+    IndexedImage image;
+    if (state_.door) {
+        const game::DoorView view = game::door_view(*state_.door);
+        if (view.blank) {
+            return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
+        }
+        const DoorShown door{state_.door->x, state_.door->y, view.block, view.player};
+        // Coming out, the objects of the area are not there yet.
+        image = draw_play(pack_, area, state_.player,
+                          state_.door->out ? game::Objects{} : state_.objects, &door);
+    } else {
+        image = draw_play(pack_, area, state_.player, state_.objects);
+    }
     draw_status_bar(pack_, theme, area.layer, state_.inventory, image);
     return image;
 }

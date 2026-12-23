@@ -53,6 +53,9 @@ struct Player {
     int safety = 0;       // Frames during which nothing can hurt again.
     int blink = 0;        // Changes the colours of the sprite while safe.
     int attack_timer = 0; // Frames left of an attack that ends by itself (the flame); 0: not one.
+    // Frames of attacks in water until one is cut short: the original counts them in a byte that
+    // the yo-yo does not set, so every 256th such frame ends the attack under way.
+    std::uint8_t water_attack_count = 0;
     int stroke_delay = 0; // Frames between swimming poses, 8.8: each stroke lasts longer.
     PlayerState state = PlayerState::Standing;
     PlayerState previous = PlayerState::Standing; // What an attacking player was doing.

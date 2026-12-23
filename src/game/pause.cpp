@@ -8,6 +8,12 @@ namespace gd::game {
 namespace {
 
 constexpr int kRows = 3;
+// Frames, measured on the original: what was there stays for two, then it is dark until the menu
+// is whole; leaving, the menu stays a little and the game is back after a longer dark.
+constexpr int kShown = 2;
+constexpr int kDrawn = 16;
+constexpr int kLeaving = 3;
+constexpr int kLeft = 24;
 constexpr std::array<int, kRows> kFirst{0, 3, 5};
 constexpr std::array<int, kRows> kCount{3, 2, 3};
 
@@ -90,7 +96,25 @@ Pause open_pause(const Inventory &inventory) {
     return {.row = 0, .choice = inventory.weapon, .other_map = false, .sounds = {}};
 }
 
+PauseView pause_view(const Pause &pause) {
+    if (pause.closing >= 0) {
+        return pause.closing < kLeaving ? PauseView::Menu : PauseView::Dark;
+    }
+    if (pause.frame >= kDrawn) {
+        return PauseView::Menu;
+    }
+    return pause.frame < kShown && !pause.redrawn ? PauseView::World : PauseView::Dark;
+}
+
 bool step_pause(Pause &pause, Inventory &inventory, InputFrame pressed) {
+    if (pause.closing >= 0) {
+        return ++pause.closing < kLeft;
+    }
+    // Nothing is heard of the buttons until the menu is there.
+    if (pause.frame < kDrawn) {
+        ++pause.frame;
+        return true;
+    }
     // In the diving suit nothing can be chosen.
     const bool can_choose = inventory.weapon != kDivingWeapon;
     if (can_choose && pressed.held(Button::Up)) {
@@ -114,9 +138,10 @@ bool step_pause(Pause &pause, Inventory &inventory, InputFrame pressed) {
         pause = open_pause(inventory);
         pause.other_map = other;
         pause.sounds = std::move(sounds);
+        pause.redrawn = true;
         pause.sounds.play(Sound::MenuMove);
     } else if (pressed.held(Button::Start)) {
-        return false;
+        pause.closing = 0;
     }
     return true;
 }

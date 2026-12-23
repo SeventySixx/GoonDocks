@@ -81,8 +81,14 @@ TEST_CASE("a session puts the player on the floor, and Start pauses") {
     }
     CHECK(session.player() == paused);
     session.step({});
+    // The menu is drawn in the dark first, and only then heard; leaving it takes a moment too.
+    for (int i = 0; i < 16; ++i) {
+        session.step({});
+    }
     session.step(pause);
-    session.step(right);
+    for (int i = 0; i < 30; ++i) {
+        session.step(right);
+    }
     CHECK(session.player().x > paused.x);
     CHECK_FALSE(session.select(0, 0, 2));
     CHECK(session.select(0, 0, 1));
@@ -108,6 +114,10 @@ TEST_CASE("Up at a door leads into a room, and GO leads out of it") {
         session.step({});
     };
     tap(Button::Up);
+    CHECK_FALSE(session.room()); // The door opens and closes first.
+    for (int i = 0; i < 100 && !session.room(); ++i) {
+        session.step({});
+    }
     REQUIRE(session.room() == 0);
     tap(Button::Right); // GO has not been chosen yet.
     tap(Button::A);

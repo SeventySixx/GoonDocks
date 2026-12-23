@@ -116,8 +116,9 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   In those, "enemy differs" lines are expected, and so are differences on a frame the original was
   late with (two rows with the same clock: the second has the value).
   The hoppers (type 12) live in water areas: their runs without attacks are standard traces
-  (`walk301`-`walk336`); the ones with attacks diverge in the player after sinking onto the bottom,
-  and `record_traces.py --water` makes them into `local/scratch/water/` for replaying by hand.
+  (`walk301`-`walk336`); `record_traces.py --water` makes the ones with attacks into
+  `local/scratch/water/` for replaying by hand (all of them matched on 2026-12-23). The `swing`
+  column is the original's count of attack frames in water (`$03B4`).
 - Title, copyright page and menu: `python tools/analysis/compare_pictures.py ROM goondocks PACK_DIR`
   runs the original and ours (`--press start@STEP`, a scripted button for frame-limited runs) and
   compares the pictures pixel for pixel, with colours matched by position. Checked 2026-12-22: no
@@ -212,3 +213,10 @@ What the game asks for is checked by unit tests. To see what the original asks f
 log `cpu.a` in a Mesen probe on execution of `$C1CC`.
 
 The synthesis itself (`src/audio/apu.cpp`) is only checked by unit tests and by ear.
+
+## Scenes the standard runs do not reach
+
+To look at something in the original that a new game does not lead to, a probe can place the
+player as the area is loaded: on the execution of `$E07D` write `$58` (column, 16 pixels each) and
+`$59` (row), and `$20`/`$3D` for the area (as `force_area.lua` does). Used for the doors (screens
+and `$1C` frame by frame), the ceilings of area 1:5 and the themes of area 0:7.

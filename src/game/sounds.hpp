@@ -37,8 +37,8 @@ enum class Sound : std::uint8_t {
     Burst = 0x27,
     Tongue = 0x28,
     Explosion = 0x29, // Of an enemy's bomb.
-    DoorIn = 0x2B,
-    DoorOut = 0x2C,
+    DoorIn = 0x2C,
+    DoorOut = 0x2B,
     Taken = 0x2D,
     Keys = 0x2F,
     Energy = 0x30,
@@ -48,6 +48,7 @@ enum class Sound : std::uint8_t {
     Dive = 0x35,
     LowEnergy = 0x36,
     Death = 0x37,
+    TitleStory = 0x3A,
     Start = 0x3B,
     PasswordScreen = 0x44,
     Intro = 0x53,

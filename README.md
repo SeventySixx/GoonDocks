@@ -28,7 +28,8 @@ or to your user data directory if that folder is read-only.
                                       [--ntsc-aspect] [--assets DIR]
 
 The game opens on the title; Start leads to the copyright page, Start again to the menu (Select
-moves the pointer), and START begins a new game where the original does. CONTINUE asks for a
+moves the pointer), and START begins a new game where the original does. A title left alone tells
+the story. CONTINUE asks for a
 password: Left/Right change the symbol, X and Z move between symbols, Enter on END accepts it
 (passwords are the original's, both ways). After the last life Enter goes on and Right Shift shows
 the password, then gives the game up. `--area` (with `--screen`) skips all that and plays from that place.

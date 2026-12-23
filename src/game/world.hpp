@@ -20,6 +20,10 @@ namespace gd::game {
 [[nodiscard]] std::optional<std::size_t> cross_area(const assets::AssetPack &pack, std::size_t area,
                                                     AreaExit exit, Player &player);
 
+// The door of an area with a room behind it; none for a room the area has no door to.
+[[nodiscard]] const assets::Door *door_of(const assets::AssetPack &pack, std::size_t area,
+                                          std::uint8_t room);
+
 // The room behind the door the player stands at, if any and if it is not locked.
 [[nodiscard]] std::optional<std::uint8_t> find_door(const assets::AssetPack &pack, std::size_t area,
                                                     const Player &player, const Objects &objects);

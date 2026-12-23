@@ -36,11 +36,12 @@
 //         line u16 cell, u8 flags (1 password, 2 clears), u8 length, tiles. Then two lists of
 //         talk stamps, each u8 stamps. A stamp is u16 cells; per cell u16 offset, u8 value. u8 door
 //         steps, 2 block ids each; u8 twinkles, per twinkle u8 delay, twice u8 sprite, x, y.
+//   CEIL: u8 blocks, per block 16 tiles and u8 attribute; u8 steps, per step u8 block, u8 row.
 //   SOUN: u16 base address, u16 bytes, the bytes, 12 u16 note periods, then the tunes of
 //         themes, the views of the second room tune and the hit sounds, each u8 count and bytes.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 23;
+inline constexpr std::uint32_t kFormatVersion = 24;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -435,6 +436,7 @@ struct Page {
 };
 
 // The typed pages, by the original's number.
+inline constexpr std::size_t kIntroPage = 0; // The threat on the television.
 inline constexpr std::size_t kEndingPage = 1;
 inline constexpr std::size_t kQuestionPage = 2; // Try it again?
 inline constexpr std::size_t kPasswordPage = 3;
@@ -474,7 +476,32 @@ struct SoundData {
     friend bool operator==(const SoundData &, const SoundData &) = default;
 };
 
+// The cave ceilings that come down: what is painted over the background on each frame of a fall.
+inline constexpr std::size_t kFallBlockTiles = 16;
+
+struct FallBlock {
+    std::array<std::uint8_t, kFallBlockTiles> tiles{}; // 4x4, row by row.
+    std::uint8_t attribute = 0;                        // Palettes of its quarters, as in Block.
+
+    friend bool operator==(const FallBlock &, const FallBlock &) = default;
+};
+
+struct FallStep {
+    std::uint8_t block = 0;
+    std::uint8_t row = 0; // Tile rows below the column's first one.
+
+    friend bool operator==(const FallStep &, const FallStep &) = default;
+};
+
+struct CeilingFall {
+    std::vector<FallBlock> blocks;
+    std::vector<FallStep> steps; // One a frame, from the start of a fall.
+
+    friend bool operator==(const CeilingFall &, const CeilingFall &) = default;
+};
+
 struct AssetPack {
+    CeilingFall ceiling;
     SoundData sound;
     Story story;
     PauseScreen pause;

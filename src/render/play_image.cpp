@@ -1,5 +1,6 @@
 #include "render/play_image.hpp"
 
+#include "game/damage.hpp"
 #include "game/level.hpp"
 #include "game/world.hpp"
 #include "render/sprite_image.hpp"
@@ -56,6 +57,29 @@ void draw_background(const assets::AssetPack &pack, const assets::Area &area, in
     }
 }
 
+// The ceilings that have come down, painted over the background a block a frame.
+void draw_ceilings(const assets::AssetPack &pack, const assets::Area &area, int camera,
+                   const game::Objects &objects, IndexedImage &image) {
+    constexpr int kFirstRow = 8 - 4; // Of the name table: every column hangs from there.
+    for (const game::ColumnView &column : game::falling_columns(objects, area)) {
+        const int left = column.x - camera;
+        if (column.frames == 0 || left <= -assets::kBlockTiles * game::kTileSize ||
+            left >= kScreenWidth) {
+            continue;
+        }
+        const int screen = std::clamp(column.x / kScreenWidth - area.first_screen, 0,
+                                      static_cast<int>(area.screens.size()) - 1);
+        const std::size_t frames = std::min(static_cast<std::size_t>(column.frames),
+                                            pack.ceiling.steps.size());
+        for (std::size_t i = 0; i < frames; ++i) {
+            const assets::FallStep &step = pack.ceiling.steps[i];
+            const assets::FallBlock &block = pack.ceiling.blocks[step.block];
+            draw_tiles(pack, area, static_cast<std::size_t>(screen), block.tiles, block.attribute,
+                       left, (kFirstRow + step.row) * game::kTileSize, image);
+        }
+    }
+}
+
 // Draws a sprite at a screen position, with the colours and tiles of the theme found there.
 void draw_thing(const assets::AssetPack &pack, const assets::Area &area, int camera,
                 std::uint8_t id, int column, int row, bool mirrored, IndexedImage &image,
@@ -92,11 +116,24 @@ void draw_marker(int x, int y, IndexedImage &image) {
 } // namespace
 
 IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
-                       const game::Player &player, const game::Objects &objects) {
+                       const game::Player &player, const game::Objects &objects,
+                       const DoorShown *door) {
     constexpr std::uint8_t kBlack = 0x0F;
     IndexedImage image(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
     const int camera = player.camera / game::kSubpixels;
     draw_background(pack, area, camera, objects, image);
+    draw_ceilings(pack, area, camera, objects, image);
+    if (door != nullptr && door->block >= 0) {
+        const int screen = std::clamp(door->x / kScreenWidth - area.first_screen, 0,
+                                      static_cast<int>(area.screens.size()) - 1);
+        const assets::Theme &theme =
+            pack.themes[area.screens[static_cast<std::size_t>(screen)].theme];
+        if (static_cast<std::size_t>(door->block) < theme.blocks.size()) {
+            const assets::Block &block = theme.blocks[static_cast<std::size_t>(door->block)];
+            draw_tiles(pack, area, static_cast<std::size_t>(screen), block.tiles, block.attribute,
+                       door->x - camera, door->y, image);
+        }
+    }
     for (const game::Object &object : objects.slots) {
         if (object.type != game::ObjectType::None && object.type != game::ObjectType::Removed &&
             object.unwritten) {
@@ -122,8 +159,10 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
         }
     }
     // The player, in front of the rest.
-    draw_thing(pack, area, camera, player.animation.sprite, player.x / game::kSubpixels,
-               player.y / game::kSubpixels, player.facing_left, image, player.blink);
+    if (door == nullptr || door->player) {
+        draw_thing(pack, area, camera, player.animation.sprite, player.x / game::kSubpixels,
+                   player.y / game::kSubpixels, player.facing_left, image, player.blink);
+    }
     return image;
 }
 

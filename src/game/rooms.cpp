@@ -115,6 +115,7 @@ void take(Visit &visit, Inventory &inventory) {
     const int item = visit.item;
     if (item >= kFirstLocator) {
         add(inventory.locator, item - kFirstLocator);
+        visit.found_again = false;
         say(visit, kLocatorTaken);
     } else if (item == kSlingshot) {
         inventory.slingshot_shots = kSlingshotShots;
@@ -155,11 +156,15 @@ void take(Visit &visit, Inventory &inventory) {
 
 // Brings what was out of sight into it; if the player has it already, there is nothing.
 void reveal(Visit &visit, const Inventory &inventory) {
-    if ((!is_thing(visit.item) && visit.item < kFirstPrisoner) || owned(visit.item, inventory)) {
+    // A piece of the locator is found again where it was hit for, and can be taken again.
+    const bool again = visit.item >= kFirstLocator;
+    if ((!is_thing(visit.item) && visit.item < kFirstPrisoner) ||
+        (!again && owned(visit.item, inventory))) {
         say(visit, kNothingHere);
         return;
     }
     visit.has_item = true;
+    visit.found_again = again;
     visit.flags = static_cast<std::uint8_t>(visit.flags & ~assets::kFlagHidden);
     visit.sounds.play(Sound::Found);
 }
@@ -426,7 +431,8 @@ void tune_in(Visit &visit, const assets::AssetPack &pack) {
 } // namespace
 
 bool can_take(const Visit &visit, const Inventory &inventory) {
-    return visit.has_item && is_thing(visit.item) && !owned(visit.item, inventory);
+    return visit.has_item && is_thing(visit.item) &&
+           (visit.found_again || !owned(visit.item, inventory));
 }
 
 void look_at(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,

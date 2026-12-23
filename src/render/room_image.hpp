@@ -4,6 +4,7 @@
 #include "core/screen.hpp"
 
 #include <cstddef>
+#include <span>
 #include <cstdint>
 #include <vector>
 
@@ -19,5 +20,10 @@ using IndexedImage = std::vector<std::uint8_t>;
 // Draws one of the theme's blocks over a place of a screen: `block` counts them row by row.
 void draw_block(const assets::AssetPack &pack, const assets::Area &area, std::size_t screen,
                 std::size_t block, std::uint8_t id, IndexedImage &image);
+
+// Draws 4x4 tiles of a screen's theme anywhere, cut at the edges of the image.
+void draw_tiles(const assets::AssetPack &pack, const assets::Area &area, std::size_t screen,
+                std::span<const std::uint8_t> numbers, std::uint8_t attribute, int left, int top,
+                IndexedImage &image);
 
 } // namespace gd

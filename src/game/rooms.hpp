@@ -38,7 +38,8 @@ struct Visit {
     int wait = 0;               // Frames since the last one.
 
     // The view as it has become. All of it starts over when the view is left.
-    bool has_item = false; // Something is in sight to be taken.
+    bool has_item = false; // Something is in sight to be taken,
+    bool found_again = false; // even if the player has it already.
     std::uint8_t item = 0;
     std::uint8_t item_sprite = 0;
     std::uint8_t occupant_sprite = 0;

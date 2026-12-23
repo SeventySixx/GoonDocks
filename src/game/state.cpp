@@ -8,6 +8,7 @@
 #include "game/yoyo.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <array>
 #include <utility>
 
@@ -36,7 +37,9 @@ void play(GameState &state, Sound sound) {
 // A new area may have another theme, and so another tune; the first of a game is the opening.
 void choose_music(GameState &state, const assets::AssetPack &pack) {
     const assets::Area &area = pack.areas[state.area];
-    const int column = state.player.camera / kSubpixels / kScreenWidth - area.first_screen;
+    // The original picks the theme by the player's column, when the area is loaded.
+    const int world = state.player.camera / kSubpixels + state.player.x / kSubpixels;
+    const int column = world / kScreenWidth - area.first_screen;
     const int screen = std::clamp(column, 0, static_cast<int>(area.screens.size()) - 1);
     const int theme = area.screens[static_cast<std::size_t>(screen)].theme;
     const int before = state.theme;
@@ -98,13 +101,21 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame held
         if (exit.inner) {
             look_at(visit, pack, state.inventory, exit.target);
         } else if (const auto arrival = leave_room(pack, exit)) {
+            const std::uint8_t room = visit.room;
             state.area = arrival->area;
             state.player = arrival->player;
-            play(state, Sound::DoorOut);
+            play(state, Sound::Silence);
             state.theme = -1;
             state.visit.reset();
             state.up_used = true;
-            enter_area(state, pack);
+            // Through the door, if the room has one there; other ways out arrive at once.
+            const assets::Door *door = door_of(pack, state.area, room);
+            const int column = state.player.camera / kSubpixels + state.player.x / kSubpixels;
+            if (door != nullptr && std::abs(door->x - column) < kScreenWidth / 4) {
+                state.door = DoorScene{.out = true, .room = room, .x = door->x, .y = door->y};
+            } else {
+                enter_area(state, pack);
+            }
         }
         return;
     }
@@ -140,6 +151,26 @@ bool restricts_sounds(const GameState &state) {
 
 namespace {
 
+void step_door(GameState &state, const assets::AssetPack &pack) {
+    DoorScene &scene = *state.door;
+    ++scene.frame;
+    const DoorView view = door_view(scene);
+    if (scene.out && view.sound) {
+        play(state, Sound::DoorOut);
+    }
+    if (!view.done) {
+        return;
+    }
+    const DoorScene over = scene;
+    state.door.reset();
+    if (over.out) {
+        enter_area(state, pack);
+    } else {
+        state.visit = Visit{over.room};
+        look_at(*state.visit, pack, state.inventory, pack.interiors.rooms[over.room].character);
+    }
+}
+
 // Everything of a frame but the sounds.
 void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     const InputFrame pressed = input.without(state.previous);
@@ -163,7 +194,8 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
         return;
     }
     // Start pauses the game while the player is out in the world.
-    if (!state.death && !state.visit && !state.ending && pressed.held(Button::Start)) {
+    if (!state.death && !state.visit && !state.ending && !state.door &&
+        pressed.held(Button::Start)) {
         state.pause = open_pause(state.inventory);
         return;
     }
@@ -179,6 +211,10 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
     }
     if (state.death) {
         step_death(state, pack, pressed);
+        return;
+    }
+    if (state.door) {
+        step_door(state, pack);
         return;
     }
     if (state.visit) {
@@ -203,13 +239,9 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
                          !input.held(Button::B);
     if (in_reach && only_up && !state.up_used) {
         if (const auto room = find_door(pack, state.area, player, state.objects)) {
-            state.visit = Visit{static_cast<std::uint8_t>(*room)};
-            look_at(*state.visit, pack, state.inventory, pack.interiors.rooms[*room].character);
-            // The door is heard before what there is inside.
+            const assets::Door *door = door_of(pack, state.area, *room);
+            state.door = DoorScene{.room = *room, .x = door->x, .y = door->y};
             play(state, Sound::DoorIn);
-            for (std::size_t i = 0; i + 1 < state.sounds.requests.size(); ++i) {
-                state.sounds.requests[i].later = true;
-            }
             return;
         }
     }

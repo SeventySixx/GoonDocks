@@ -49,6 +49,37 @@ IndexedImage draw_room(const assets::AssetPack &pack, const assets::Area &area,
     return image;
 }
 
+void draw_tiles(const assets::AssetPack &pack, const assets::Area &area, std::size_t screen,
+                std::span<const std::uint8_t> numbers, std::uint8_t attribute, int left, int top,
+                IndexedImage &image) {
+    const assets::Theme &theme = pack.themes[area.screens[screen].theme];
+    const assets::Palette *palette = game::find_palette(pack, theme.palette_ids[area.layer]);
+    if (palette == nullptr) {
+        return;
+    }
+    const auto tiles = game::compose_tiles(pack, theme);
+    for (std::size_t i = 0; i < numbers.size(); ++i) {
+        const int across = static_cast<int>(i) % assets::kBlockTiles;
+        const int down = static_cast<int>(i) / assets::kBlockTiles;
+        const assets::Tile &tile =
+            tiles[static_cast<std::size_t>(kBackgroundTileBase + numbers[i])];
+        const int set = attribute >> ((down / 2 * 2 + across / 2) * 2) & 3;
+        for (int y = 0; y < game::kTileSize; ++y) {
+            for (int x = 0; x < game::kTileSize; ++x) {
+                const int column = left + across * game::kTileSize + x;
+                const int row = top + down * game::kTileSize + y;
+                if (column < 0 || column >= kScreenWidth || row < 0 || row >= kScreenHeight) {
+                    continue;
+                }
+                const int value = tile[static_cast<std::size_t>(y * game::kTileSize + x)];
+                const int color = value == 0 ? 0 : set * kColorsPerPalette + value;
+                image[static_cast<std::size_t>(row * kScreenWidth + column)] =
+                    palette->colors[static_cast<std::size_t>(color)];
+            }
+        }
+    }
+}
+
 void draw_block(const assets::AssetPack &pack, const assets::Area &area, std::size_t screen,
                 std::size_t block, std::uint8_t id, IndexedImage &image) {
     const assets::Theme &theme = pack.themes[area.screens[screen].theme];

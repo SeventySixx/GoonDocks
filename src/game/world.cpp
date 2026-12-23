@@ -123,6 +123,16 @@ void open_doors(Objects &objects, const assets::AssetPack &pack, std::size_t are
     }
 }
 
+const assets::Door *door_of(const assets::AssetPack &pack, std::size_t area, std::uint8_t room) {
+    const assets::Area &here = pack.areas[area];
+    for (const assets::Door &door : pack.interiors.doors) {
+        if (door.layer == here.layer && door.area == here.index && door.room == room) {
+            return &door;
+        }
+    }
+    return nullptr;
+}
+
 std::optional<std::uint8_t> find_door(const assets::AssetPack &pack, std::size_t area,
                                       const Player &player, const Objects &objects) {
     const assets::Area &here = pack.areas[area];

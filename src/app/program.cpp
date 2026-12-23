@@ -6,6 +6,10 @@ namespace gd {
 namespace {
 
 constexpr int kTitleWait = 0x78;    // Frames of the title after Start (7:CD4F).
+// A title left alone (mode 0 of the original): frames of the title and of the copyright page.
+constexpr int kTitleIdle = 376;
+constexpr int kCopyrightIdle = 261;
+constexpr int kStoryHold = 1;    // After the story is told.
 constexpr int kStartBlink = 0x50;   // Frames START blinks before the game (7:CEB4).
 // The game then loads, dark, while the jingle ends: measured from Start to the game's silence.
 constexpr int kStartFrames = 163;
@@ -55,6 +59,20 @@ bool Program::play_now() {
     return start_game();
 }
 
+void Program::step_story() {
+    const bool told = story_.done;
+    game::step_typing(story_, pack_.story, pack_.story.fratelli_talk, {});
+    if (story_.struck) {
+        sounds_.play(game::Sound::Typing);
+    }
+    if (story_.done && !told) {
+        frames_ = 0;
+    } else if (story_.done && frames_ >= kStoryHold) {
+        mode_ = Mode::Title;
+        frames_ = 0;
+    }
+}
+
 void Program::step(InputFrame input) {
     const InputFrame pressed = input.without(previous_);
     const bool start = pressed.held(Button::Start);
@@ -64,9 +82,26 @@ void Program::step(InputFrame input) {
     sounds_.requests.clear();
     switch (mode_) {
     case Mode::Title:
-        if (start) {
+    case Mode::IdleCopyright:
+    case Mode::Story:
+        // Start or Select cuts the idle screens short.
+        if (start || select) {
+            if (mode_ == Mode::Story) {
+                sounds_.play(game::Sound::Silence);
+            }
             mode_ = Mode::TitleWait;
             frames_ = 0;
+        } else if (mode_ == Mode::Title && frames_ >= kTitleIdle) {
+            mode_ = Mode::IdleCopyright;
+            frames_ = 0;
+        } else if (mode_ == Mode::IdleCopyright && frames_ >= kCopyrightIdle) {
+            mode_ = Mode::Story;
+            frames_ = 0;
+            story_ = {.page = assets::kIntroPage};
+            sounds_.play(game::Sound::Silence);
+            sounds_.play(game::Sound::TitleStory);
+        } else if (mode_ == Mode::Story) {
+            step_story();
         }
         break;
     case Mode::TitleWait:
@@ -149,8 +184,11 @@ IndexedImage Program::image() const {
     if (mode_ == Mode::Starting && frames_ >= kStartBlink) {
         return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, 0x0F);
     }
+    if (mode_ == Mode::Story) {
+        return draw_written(pack_, assets::kGameOverPicture, story_.cells);
+    }
     std::uint8_t id = assets::kTitlePicture;
-    if (mode_ == Mode::Copyright) {
+    if (mode_ == Mode::Copyright || mode_ == Mode::IdleCopyright) {
         id = assets::kCopyrightPicture;
     } else if (mode_ == Mode::Menu || mode_ == Mode::Starting) {
         const int countdown = kStartBlink - frames_;

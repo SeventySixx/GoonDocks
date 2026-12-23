@@ -31,6 +31,13 @@ assets::AssetPack door_pack() {
     return pack;
 }
 
+// Lets the door a player has asked for open and close.
+void go_through(GameState &state, const assets::AssetPack &pack) {
+    for (int i = 0; i < 100 && state.door; ++i) {
+        step(state, pack, {});
+    }
+}
+
 GameState standing() {
     GameState state;
     state.player.x = 128 * kSubpixels;
@@ -52,6 +59,8 @@ TEST_CASE("energy lasts through a room") {
         step(state, pack, {});
     };
     tap(Button::Up);
+    REQUIRE(state.door);
+    go_through(state, pack);
     REQUIRE(state.visit);
     tap(Button::A);
     tap(Button::Down);
@@ -145,6 +154,7 @@ TEST_CASE("a way up that has to be opened does not let out until it is") {
         step(state, pack, {});
     };
     tap(Button::Up);
+    go_through(state, pack);
     REQUIRE(state.visit);
     tap(Button::A);
     tap(Button::Up);
@@ -170,15 +180,21 @@ TEST_CASE("the game asks for the music, the door and the menus, and Select stops
     step(state, pack, {});
     // A new game opens with its own tune.
     CHECK(state.sounds.requests == std::vector<Request>{{0x60, false}, {0x53, false}});
-    // The door is heard at once, what is inside only after it.
-    CHECK(heard(Button::Up) ==
-          std::vector<Request>{{0x60, true}, {0x3E, true}, {0x2B, false}});
+    // The door is heard at once, what is inside once it has closed.
+    CHECK(heard(Button::Up) == std::vector<Request>{{0x2C, false}});
+    std::vector<Request> inside;
+    for (int i = 0; i < 100 && state.door; ++i) {
+        step(state, pack, {});
+        inside = state.sounds.requests;
+    }
+    CHECK(inside == std::vector<Request>{{0x60, false}, {0x3E, false}});
     CHECK(heard(Button::Down) == std::vector<Request>{{0x04, false}});
     CHECK(heard(Button::Up) == std::vector<Request>{{0x04, false}});
     static_cast<void>(heard(Button::A));
     // Out again: the theme's tune, after the door.
+    // The pack has no door in the area it leads to by this exit: the player is there at once.
     CHECK(heard(Button::Down) ==
-          std::vector<Request>{{0x2C, false}, {0x60, true}, {0x56, true}});
+          std::vector<Request>{{0x60, false}, {0x60, true}, {0x56, true}});
     CHECK(heard(Button::Select) == std::vector<Request>{{0x5F, false}});
     CHECK(state.frozen);
     CHECK(heard(Button::A).empty());

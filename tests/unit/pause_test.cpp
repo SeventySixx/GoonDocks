@@ -7,7 +7,11 @@ using namespace gd::game;
 
 namespace {
 
+// Lets the menu be drawn, then presses.
 bool press(Pause &pause, Inventory &inventory, Button button) {
+    while (pause_view(pause) != PauseView::Menu) {
+        (void)step_pause(pause, inventory, {});
+    }
     InputFrame input;
     input.press(button);
     return step_pause(pause, inventory, input);
@@ -32,7 +36,13 @@ TEST_CASE("the pause menu goes over what is owned and takes it into use") {
     CHECK(press(pause, inventory, Button::B));
     CHECK(pause.other_map);
     CHECK(pause.row == 0);
-    CHECK_FALSE(press(pause, inventory, Button::Start));
+    CHECK(press(pause, inventory, Button::Start));
+    CHECK(pause_view(pause) == PauseView::Menu);
+    int frames = 1;
+    while (step_pause(pause, inventory, {})) {
+        ++frames;
+    }
+    CHECK(frames == 24);
 }
 
 TEST_CASE("coming to the sub-weapons chooses one") {

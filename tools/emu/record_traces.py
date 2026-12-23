@@ -269,8 +269,8 @@ def main():
     parser.add_argument("rom")
     parser.add_argument("--water", action="store_true",
                         help="only the runs that attack in the hoppers' water areas, into "
-                        "local/scratch/water (the player still diverges there after an attack: "
-                        "not part of the standard traces)")
+                        "local/scratch/water (not part of the standard traces: they take "
+                        "long to replay)")
     parser.add_argument("--arms", metavar="WEAPON,SUB,AMMO1,AMMO2",
                         help="only fights with this weapon, sub-weapon and ammunition (values of "
                         "$0517, $0518, $0501, $0502), from the places of the ordinary fights, into "

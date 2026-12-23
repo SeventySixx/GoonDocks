@@ -17,7 +17,14 @@ struct Pause {
     int choice = 0;         // Where the pointer is: 0-2, 3-4 or 5-7.
     bool other_map = false; // Showing the side of the world the player is not on.
     Sounds sounds{};
+    int frame = 0;        // Since the screen began to be drawn, up to when it is whole.
+    int closing = -1;     // Frames since Start closed the menu.
+    bool redrawn = false; // Drawn again over itself, to show the other map.
 };
+
+// The original draws the menu, and the game again on leaving, with the screen dark.
+enum class PauseView : std::uint8_t { World, Dark, Menu };
+[[nodiscard]] PauseView pause_view(const Pause &pause);
 
 [[nodiscard]] bool owns(const Inventory &inventory, int choice);
 

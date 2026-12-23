@@ -2,6 +2,7 @@
 
 #include "assets/asset_pack.hpp"
 #include "core/input_frame.hpp"
+#include "game/door.hpp"
 #include "game/ending.hpp"
 #include "game/game_over.hpp"
 #include "game/inventory.hpp"
@@ -35,6 +36,7 @@ struct GameState {
     Clock clock;
     std::size_t area = 0; // Index in the pack.
     std::optional<Visit> visit;
+    std::optional<DoorScene> door; // The rest of the game waits.
     std::optional<Death> death;
     std::optional<Ending> ending; // After the finale: nothing else goes on.
     std::optional<Pause> pause; // The rest of the game waits.
