@@ -285,7 +285,7 @@ void step_boomerang(Arm &arm, const Player &player, int shift, std::uint8_t fram
 void hurt_player(Arm &arm, Player &player, Inventory &inventory, Objects &objects) {
     if (player.safety == 0 && near(player.x / kSubpixels, whole(arm.x)) &&
         near(player.y / kSubpixels, whole(arm.y))) {
-        hurt_by_weapon(player, inventory, objects.yoyo, kDamage);
+        hurt_by_weapon(player, inventory, objects, kDamage);
     }
 }
 
@@ -295,6 +295,7 @@ void step_bomb(Arm &arm, Player &player, Inventory &inventory, Objects &objects,
     case 0:
         if (--arm.timer == 0) {
             burst(arm);
+            objects.sounds.play(Sound::Bomb);
         } else {
             fall(arm);
             if (grounded(arm, player, pack, area)) {
@@ -305,6 +306,7 @@ void step_bomb(Arm &arm, Player &player, Inventory &inventory, Objects &objects,
     case 1:
         if (--arm.timer == 0) {
             burst(arm);
+            objects.sounds.play(Sound::Bomb);
         }
         break;
     default:
@@ -331,6 +333,7 @@ void step_fire(Arm &arm, Player &player, Inventory &inventory, Objects &objects,
         start_animation(arm.animation, static_cast<AnimationId>(kFlameAnimation));
         arm.timer = kFireTimer;
         arm.state = kBurning;
+        objects.sounds.play(Sound::Flame);
         break;
     default:
         if (--arm.timer == 0) {
@@ -362,6 +365,7 @@ void throw_arm(Player &player, Objects &objects, Inventory &inventory) {
         start_animation(arm.animation, static_cast<AnimationId>(kBombAnimation));
     } else if (inventory.sub_weapon == 2 && inventory.ammo_2 > 0) {
         --inventory.ammo_2;
+        objects.sounds.play(Sound::Fire);
         // The player attacks, for a little while, as when throwing the yo-yo.
         if (player.state != PlayerState::Attacking) {
             player.previous = player.state;
@@ -406,7 +410,11 @@ void throw_weapon(Player &player, Objects &objects, Inventory &inventory, InputF
     }
     if (inventory.weapon == kDivingWeapon) {
         if (arm != nullptr) {
+            const bool first_throw = arm->type == 0;
             throw_spear(player, *arm);
+            if (first_throw && arm->type == Arm::kShot) {
+                objects.sounds.play(Sound::Spear);
+            }
         }
         return;
     }
@@ -420,6 +428,7 @@ void throw_weapon(Player &player, Objects &objects, Inventory &inventory, InputF
             inventory.weapon = 0;
             inventory.has_slingshot = false;
         }
+        objects.sounds.play(Sound::Slingshot);
         attack_pose(player, static_cast<AnimationId>(kShootAnimation),
                     static_cast<AnimationId>(kCrouchShootAnimation));
         arm->type = Arm::kShot;
@@ -453,6 +462,9 @@ void step_arms(Player &player, Objects &objects, Inventory &inventory,
             if (arm.type == Arm::kShot) {
                 step_shot(arm, shift);
             } else {
+                if ((frame & 0x0F) == 0) {
+                    objects.sounds.play(Sound::Boomerang);
+                }
                 step_boomerang(arm, player, shift, frame);
             }
             advance_animation(arm.animation, pack);

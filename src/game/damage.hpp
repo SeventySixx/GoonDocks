@@ -14,7 +14,7 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
                       const assets::AssetPack &pack, Clock clock);
 
 // An explosion or a flame hurts the player (a flat damage, knockback and safety as for an enemy).
-void hurt_by_weapon(Player &player, Inventory &inventory, Yoyo &yoyo, int damage);
+void hurt_by_weapon(Player &player, Inventory &inventory, Objects &objects, int damage);
 
 // The falling columns of the caves: they move on, and a player under one (as of the last frame)
 // loses energy. Call right after resolve_contacts, with the area the player is in.

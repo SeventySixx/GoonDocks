@@ -46,12 +46,16 @@ constexpr int kTheftFrames = 0x60;
            std::abs(enemy.y - centre) < box.y + kind.box.y;
 }
 
-void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage, bool by_weapon = false) {
+void hurt(Player &player, Inventory &inventory, Objects &objects, int damage,
+          bool by_weapon = false) {
     player.safety = kSafeFrames;
     if ((inventory.equipment & kVest) != 0) {
         damage = std::max(damage >> 1, 1);
     }
     inventory.energy = std::max(inventory.energy - damage, 0);
+    if (inventory.energy > 0) {
+        objects.sounds.play(Sound::Hurt);
+    }
     const PlayerState stance = player.stance();
     // Only a player on the ground is knocked back.
     const bool grounded = stance == PlayerState::Standing || stance == PlayerState::Walking ||
@@ -65,7 +69,7 @@ void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage, bool by_
     const bool frees = by_weapon ? player.state == PlayerState::Attacking && !crouching
                                  : player.state == PlayerState::Attacking || crouching;
     if (frees && inventory.weapon == 0) {
-        yoyo.stage = Yoyo::Stage::Removed;
+        objects.yoyo.stage = Yoyo::Stage::Removed;
     }
     if (stance == PlayerState::Crouching) {
         player.y -= kCrouchRise * kSubpixels;
@@ -78,15 +82,16 @@ void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage, bool by_
 
 } // namespace
 
-void hurt_by_weapon(Player &player, Inventory &inventory, Yoyo &yoyo, int damage) {
-    hurt(player, inventory, yoyo, damage, true);
+void hurt_by_weapon(Player &player, Inventory &inventory, Objects &objects, int damage) {
+    hurt(player, inventory, objects, damage, true);
     player.safety = kWeaponSafeFrames;
 }
 
 namespace {
 
 // Whether what the player wears keeps an enemy from hurting him. The helmet also sends it off.
-[[nodiscard]] bool warded(const Player &player, Object &enemy, const Inventory &inventory) {
+[[nodiscard]] bool warded(const Player &player, Object &enemy, const Inventory &inventory,
+                          Sounds &sounds) {
     const bool falls = enemy.type == ObjectType::Trap || enemy.type == ObjectType::Lurker;
     if ((inventory.equipment & kHelmet) != 0 && falls) {
         enemy.state = kBounceState;
@@ -94,12 +99,13 @@ namespace {
         enemy.gravity = kBounceGravity;
         enemy.speed_y = -kBounceRise;
         enemy.speed_x = player.facing_left ? -kBounceDrift : kBounceDrift;
+        sounds.play(Sound::Bounced);
         return true;
     }
     return (inventory.equipment & kCoat) != 0 && enemy.type == ObjectType::Burster;
 }
 
-void take(Object &pickup, Inventory &inventory) {
+void take(Object &pickup, Inventory &inventory, Sounds &sounds) {
     const auto add = [](int &stock, int amount, int most) {
         stock = std::min(stock + amount, most);
     };
@@ -121,11 +127,16 @@ void take(Object &pickup, Inventory &inventory) {
         inventory.has_slingshot = true;
         break;
     }
+    const auto gift = static_cast<Gift>(pickup.shot);
+    sounds.play(gift == Gift::Keys     ? Sound::Keys
+                : gift == Gift::Energy ? Sound::Energy
+                                       : Sound::Taken);
     pickup.type = ObjectType::Removed;
 }
 
 // The thief makes off with the boomerang.
-void steal(Object &thief, Inventory &inventory, const assets::AssetPack &pack) {
+void steal(Object &thief, Inventory &inventory, const assets::AssetPack &pack, Sounds &sounds) {
+    sounds.play(Sound::Stolen);
     inventory.has_boomerang = false;
     if (inventory.weapon == 2) {
         inventory.weapon = 0;
@@ -139,7 +150,8 @@ void steal(Object &thief, Inventory &inventory, const assets::AssetPack &pack) {
 }
 
 // A thief on the player takes what it is after, or gives up.
-void rob(const Player &player, Object &thief, Inventory &inventory, const assets::AssetPack &pack) {
+void rob(const Player &player, Object &thief, Inventory &inventory, const assets::AssetPack &pack,
+         Sounds &sounds) {
     if (thief.shot != 0 || thief.state >= 3 ||
         std::abs(player.x / kSubpixels - (thief.x >> 8)) >= kTheftReachX ||
         std::abs(player.y / kSubpixels - thief.y) >= kTheftReachY) {
@@ -150,13 +162,19 @@ void rob(const Player &player, Object &thief, Inventory &inventory, const assets
         thief.fall_limit = 0;
         return;
     }
-    steal(thief, inventory, pack);
+    steal(thief, inventory, pack, sounds);
 }
 
 // One landed blow: the enemy flashes, or dies, or (the sturdy ones) is knocked down.
-void wound(Object &enemy, int damage) {
+void wound(Object &enemy, int damage, const assets::AssetPack &pack, Sounds &sounds) {
     enemy.hit_points = std::max(enemy.hit_points - damage, 0);
     const int type = static_cast<int>(enemy.type);
+    const auto &heard = pack.sound.hit_sounds;
+    if (enemy.hit_points == 0 && type >= kFirstSturdy && type <= kLastSturdy) {
+        sounds.play(Sound::KnockedDown);
+    } else if (static_cast<std::size_t>(type) < heard.size()) {
+        sounds.play(heard[static_cast<std::size_t>(type)]);
+    }
     if (enemy.hit_points > 0) {
         enemy.stun = kStunFrames;
     } else if (type < kFirstSturdy || type > kLastSturdy) {
@@ -201,7 +219,7 @@ void strike(Object &enemy, Objects &objects, Inventory &inventory, const assets:
         const bool used = arm.type != 0 && !arm.removed;
         if (slot == 0 && !used) {
             if (lands(enemy, slot, yoyo_on)) {
-                wound(enemy, kYoyoDamage);
+                wound(enemy, kYoyoDamage, pack, objects.sounds);
             }
             continue;
         }
@@ -221,7 +239,7 @@ void strike(Object &enemy, Objects &objects, Inventory &inventory, const assets:
         if (arm.type == Arm::kBoomerang && enemy.type == ObjectType::Thief) {
             arm.type = 0;
             arm.removed = true;
-            steal(enemy, inventory, pack);
+            steal(enemy, inventory, pack, objects.sounds);
             continue;
         }
         const int damage = arm.type == Arm::kBomb   ? kind.bomb_damage
@@ -231,7 +249,7 @@ void strike(Object &enemy, Objects &objects, Inventory &inventory, const assets:
             arm.type = 0;
             arm.removed = true;
         }
-        wound(enemy, damage);
+        wound(enemy, damage, pack, objects.sounds);
     }
 }
 
@@ -286,7 +304,7 @@ void step_falling_columns(Player &player, Inventory &inventory, Objects &objects
     objects.columns_camera = camera;
     objects.columns_scrolled = scrolled;
     if (objects.crushing && player.safety == 0 && (inventory.equipment & kCoat) == 0) {
-        hurt(player, inventory, objects.yoyo, kColumnDamage);
+        hurt(player, inventory, objects, kColumnDamage);
         busy = true;
     }
     objects.crushing = false;
@@ -313,6 +331,9 @@ void step_falling_columns(Player &player, Inventory &inventory, Objects &objects
                 continue;
             }
             drawn = column.timer < kColumnDrawn;
+            if (column.timer == 0) {
+                objects.sounds.play(Sound::Column);
+            }
             if (column.timer >= kColumnFirst && column.timer < kColumnLast &&
                 under_column(player, offset & 0xFF, (offset >> 8) & 0xFF)) {
                 objects.crushing = true;
@@ -338,18 +359,18 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
         if ((enemy.flags & assets::kHarmful) != 0 && (special || player.safety == 0) &&
             touches(player, enemy, pack, kind)) {
             if (special) {
-                take(enemy, inventory);
+                take(enemy, inventory, objects.sounds);
             } else if (enemy.type == ObjectType::Thief) {
                 // It cannot take a boomerang that is in the air.
                 const Arm &first = objects.shots[0];
                 if (first.type != Arm::kBoomerang || first.removed || !inventory.has_boomerang) {
-                    rob(player, enemy, inventory, pack);
+                    rob(player, enemy, inventory, pack, objects.sounds);
                 }
-            } else if (warded(player, enemy, inventory)) {
+            } else if (warded(player, enemy, inventory, objects.sounds)) {
                 // As a check that finds no contact: the weapons still have their turn.
                 strike(enemy, objects, inventory, pack, kind);
             } else {
-                hurt(player, inventory, objects.yoyo, kind.damage);
+                hurt(player, inventory, objects, kind.damage);
             }
         } else {
             strike(enemy, objects, inventory, pack, kind);

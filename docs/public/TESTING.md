@@ -201,3 +201,14 @@ Repeats those traced runs with screenshots, draws the same states with the game'
 (`gd_render_state`) and compares the box of the player. A screenshot shows the state of three
 frames earlier. Last run (2026-12-20): 287 of 302 boxes identical; the others have enemies in
 front, the blinking after a hit or the death animation, none of which is drawn yet.
+
+## Sound
+`tools/analysis/compare_sounds.py ROM PACK build/local/tests/gd_sound` makes the original play every
+sound, and a few on top of each other with pauses, and compares each frame's writes to the sound chip
+with those of our driver. All must be equal. The original is patched in the emulator's memory only:
+its logic is stopped and it takes requests from a byte of RAM. The scripts live in the tool.
+
+What the game asks for is checked by unit tests. To see what the original asks for in a given run,
+log `cpu.a` in a Mesen probe on execution of `$C1CC`.
+
+The synthesis itself (`src/audio/apu.cpp`) is only checked by unit tests and by ear.

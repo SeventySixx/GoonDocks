@@ -4,6 +4,7 @@
 #include "core/input_frame.hpp"
 #include "game/finale.hpp"
 #include "game/inventory.hpp"
+#include "game/sounds.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -59,6 +60,8 @@ struct Visit {
     int cursor_x = 0; // Of HIT.
     int cursor_y = 0;
     std::optional<Finale> finale{}; // Nothing answers while it plays.
+    int tune = 0;                   // Which of the two tunes of the rooms plays: 1, 2 or none.
+    Sounds sounds{};
 
     [[nodiscard]] bool typing(const assets::AssetPack &pack) const;
     // What is on screen of the message.

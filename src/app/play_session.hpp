@@ -26,6 +26,10 @@ public:
     void resume(const game::Inventory &inventory);
     // Whether the player has given the game up, after the last life.
     [[nodiscard]] bool left() const;
+    // What the last step asked to be heard, and how the sound driver is to take it.
+    [[nodiscard]] const game::Sounds &sounds() const { return state_.sounds; }
+    [[nodiscard]] bool frozen() const { return state_.frozen; }
+    [[nodiscard]] bool restricts_sounds() const { return game::restricts_sounds(state_); }
 
     [[nodiscard]] const game::Player &player() const { return state_.player; }
     // The number of the first-person room the player is in, if any.

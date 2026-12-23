@@ -1,5 +1,6 @@
 #include "game/state.hpp"
 
+#include "core/screen.hpp"
 #include "game/damage.hpp"
 #include "game/death.hpp"
 #include "game/weapons.hpp"
@@ -14,6 +15,59 @@ namespace gd::game {
 namespace {
 
 constexpr int kOutOfScreenRow = 0xE0;
+constexpr int kLowEnergy = 16;
+
+// Gathers what was asked for since the last time, keeping the order of the calls.
+void gather(GameState &state) {
+    state.sounds.take(state.objects.sounds);
+    if (state.visit) {
+        state.sounds.take(state.visit->sounds);
+    }
+    if (state.pause) {
+        state.sounds.take(state.pause->sounds);
+    }
+}
+
+void play(GameState &state, Sound sound) {
+    gather(state);
+    state.sounds.play(sound);
+}
+
+// A new area may have another theme, and so another tune; the first of a game is the opening.
+void choose_music(GameState &state, const assets::AssetPack &pack) {
+    const assets::Area &area = pack.areas[state.area];
+    const int column = state.player.camera / kSubpixels / kScreenWidth - area.first_screen;
+    const int screen = std::clamp(column, 0, static_cast<int>(area.screens.size()) - 1);
+    const int theme = area.screens[static_cast<std::size_t>(screen)].theme;
+    const int before = state.theme;
+    state.theme = theme;
+    gather(state);
+    if (!state.intro_played) {
+        state.intro_played = true;
+        state.sounds.play(Sound::Silence);
+        state.sounds.play(Sound::Intro);
+    } else if (theme != before && static_cast<std::size_t>(theme) < pack.sound.theme_music.size()) {
+        const std::uint8_t tune = pack.sound.theme_music[static_cast<std::size_t>(theme)];
+        if (before < 0) { // Leaving a room, its door is heard first.
+            state.sounds.play_later(Sound::Silence);
+            state.sounds.play_later(tune);
+        } else {
+            state.sounds.play(Sound::Silence);
+            state.sounds.play(tune);
+        }
+    }
+}
+
+// The first time the energy runs low, it is said; again only after it has been higher.
+void warn(GameState &state) {
+    const int energy = state.inventory.energy;
+    if (energy >= kLowEnergy) {
+        state.progress.warned = false;
+    } else if (energy > 0 && !state.progress.warned) {
+        state.progress.warned = true;
+        play(state, Sound::LowEnergy);
+    }
+}
 
 void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame held,
                 InputFrame pressed) {
@@ -46,6 +100,8 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame held
         } else if (const auto arrival = leave_room(pack, exit)) {
             state.area = arrival->area;
             state.player = arrival->player;
+            play(state, Sound::DoorOut);
+            state.theme = -1;
             state.visit.reset();
             state.up_used = true;
             enter_area(state, pack);
@@ -63,6 +119,8 @@ void enter_area(GameState &state, const assets::AssetPack &pack) {
     state.objects = load_objects(area, player.camera, state.clock);
     state.objects.shots = before.shots;
     state.objects.arms = before.arms;
+    state.objects.sounds = before.sounds;
+    state.area_entered = true;
     for (auto *slots : {&state.objects.shots, &state.objects.arms}) {
         for (Arm &arm : *slots) {
             arm.type = 0;
@@ -76,13 +134,32 @@ void enter_area(GameState &state, const assets::AssetPack &pack) {
                  state.inventory, state.progress);
 }
 
-void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
+bool restricts_sounds(const GameState &state) {
+    return state.death && state.death->stage != Death::Stage::Over;
+}
+
+namespace {
+
+// Everything of a frame but the sounds.
+void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     const InputFrame pressed = input.without(state.previous);
     state.previous = input;
     if (state.pause) {
         if (!step_pause(*state.pause, state.inventory, pressed)) {
+            gather(state);
             state.pause.reset();
         }
+        return;
+    }
+    // Select stops everything, out in the world or in a room.
+    if (!state.death && !state.ending && pressed.held(Button::Select)) {
+        state.frozen = !state.frozen;
+        if (state.frozen) {
+            play(state, Sound::Pause);
+        }
+        return;
+    }
+    if (state.frozen) {
         return;
     }
     // Start pauses the game while the player is out in the world.
@@ -94,6 +171,10 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     state.clock.random = static_cast<std::uint8_t>(state.clock.random + state.clock.frame + 1);
     if (state.ending) {
         step_ending(*state.ending, pack, state.clock.frame, pressed);
+        if (state.ending->typing.struck) {
+            play(state, Sound::Typing);
+            state.ending->typing.struck = false;
+        }
         return;
     }
     if (state.death) {
@@ -102,6 +183,7 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     }
     if (state.visit) {
         if (state.visit->finale && state.visit->finale->stage == Finale::Stage::Over) {
+            gather(state);
             state.visit.reset();
             state.ending = begin_ending();
             return;
@@ -123,6 +205,11 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
         if (const auto room = find_door(pack, state.area, player, state.objects)) {
             state.visit = Visit{static_cast<std::uint8_t>(*room)};
             look_at(*state.visit, pack, state.inventory, pack.interiors.rooms[*room].character);
+            // The door is heard before what there is inside.
+            play(state, Sound::DoorIn);
+            for (std::size_t i = 0; i + 1 < state.sounds.requests.size(); ++i) {
+                state.sounds.requests[i].later = true;
+            }
             return;
         }
     }
@@ -141,9 +228,11 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
         state.area = *next;
         state.objects =
             load_objects(pack.areas[state.area], player.camera, state.clock, state.objects);
+        state.area_entered = true;
     } else {
         resolve_contacts(player, state.inventory, state.objects, pack, state.clock);
         step_falling_columns(player, state.inventory, state.objects, pack.areas[state.area]);
+        warn(state);
         if (state.inventory.energy == 0) {
             start_death(state, false);
             return;
@@ -154,6 +243,18 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     if (!diving && player.y / kSubpixels >= kOutOfScreenRow) {
         start_death(state, true);
     }
+}
+
+} // namespace
+
+void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
+    state.sounds.requests.clear();
+    advance(state, pack, input);
+    if (state.area_entered && !state.visit && !state.death) {
+        state.area_entered = false;
+        choose_music(state, pack);
+    }
+    gather(state);
 }
 
 } // namespace gd::game

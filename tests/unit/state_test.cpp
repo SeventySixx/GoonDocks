@@ -153,3 +153,36 @@ TEST_CASE("a way up that has to be opened does not let out until it is") {
     tap(Button::Up);
     CHECK_FALSE(state.visit);
 }
+
+TEST_CASE("the game asks for the music, the door and the menus, and Select stops it") {
+    assets::AssetPack pack = door_pack();
+    pack.sound.theme_music = {0x56};
+    GameState state = standing();
+    enter_area(state, pack);
+    const auto heard = [&](Button button) {
+        InputFrame input;
+        input.press(button);
+        step(state, pack, input);
+        const Sounds sounds = state.sounds;
+        step(state, pack, {});
+        return sounds.requests;
+    };
+    step(state, pack, {});
+    // A new game opens with its own tune.
+    CHECK(state.sounds.requests == std::vector<Request>{{0x60, false}, {0x53, false}});
+    // The door is heard at once, what is inside only after it.
+    CHECK(heard(Button::Up) ==
+          std::vector<Request>{{0x60, true}, {0x3E, true}, {0x2B, false}});
+    CHECK(heard(Button::Down) == std::vector<Request>{{0x04, false}});
+    CHECK(heard(Button::Up) == std::vector<Request>{{0x04, false}});
+    static_cast<void>(heard(Button::A));
+    // Out again: the theme's tune, after the door.
+    CHECK(heard(Button::Down) ==
+          std::vector<Request>{{0x2C, false}, {0x60, true}, {0x56, true}});
+    CHECK(heard(Button::Select) == std::vector<Request>{{0x5F, false}});
+    CHECK(state.frozen);
+    CHECK(heard(Button::A).empty());
+    CHECK(heard(Button::Select).empty());
+    CHECK_FALSE(state.frozen);
+    CHECK(heard(Button::A) == std::vector<Request>{{0x16, false}});
+}

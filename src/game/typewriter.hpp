@@ -17,6 +17,7 @@ struct Typewriter {
     int wait = 0;
     std::uint8_t silence = 0; // Frames since the last character that was not a space.
     bool done = false;
+    bool struck = false; // A character that is heard was written on this frame.
     std::vector<assets::Cell> cells{}; // What has been written over the screen so far.
 };
 

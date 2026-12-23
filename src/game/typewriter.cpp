@@ -65,12 +65,14 @@ void start_page(Typewriter &typing, std::size_t page) {
 void step_typing(Typewriter &typing, const assets::Story &story,
                  std::span<const assets::Stamp> talk, std::span<const std::uint8_t> password) {
     bool spoke = false;
+    typing.struck = false;
     if (!typing.done) {
         if (typing.page >= story.pages.size()) {
             typing.done = true;
         } else if (++typing.wait >= kFramesPerCharacter) {
             typing.wait = 0;
             spoke = type(typing, story.pages[typing.page], password);
+            typing.struck = spoke;
         }
     }
     if (talk.size() < assets::kTalkStamps) {

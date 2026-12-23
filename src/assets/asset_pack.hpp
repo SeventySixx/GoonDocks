@@ -36,9 +36,11 @@
 //         line u16 cell, u8 flags (1 password, 2 clears), u8 length, tiles. Then two lists of
 //         talk stamps, each u8 stamps. A stamp is u16 cells; per cell u16 offset, u8 value. u8 door
 //         steps, 2 block ids each; u8 twinkles, per twinkle u8 delay, twice u8 sprite, x, y.
+//   SOUN: u16 base address, u16 bytes, the bytes, 12 u16 note periods, then the tunes of
+//         themes, the views of the second room tune and the hit sounds, each u8 count and bytes.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 22;
+inline constexpr std::uint32_t kFormatVersion = 23;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -457,7 +459,23 @@ struct Story {
     friend bool operator==(const Story &, const Story &) = default;
 };
 
+// What the sound driver plays: a part of the ROM as it is, since its pointers are addresses in
+// it, and the periods of the twelve notes.
+struct SoundData {
+    std::uint16_t base = 0;          // Address of the first byte: the table of sounds.
+    std::vector<std::uint8_t> bytes; // The table, three bytes a sound, then their data.
+    std::array<std::uint16_t, 12> periods{};
+    // What the game chooses by: the tune of each theme, the views with the second of the rooms'
+    // two tunes, and what each type of enemy sounds like when hit.
+    std::vector<std::uint8_t> theme_music;
+    std::vector<std::uint8_t> second_tune_views;
+    std::vector<std::uint8_t> hit_sounds;
+
+    friend bool operator==(const SoundData &, const SoundData &) = default;
+};
+
 struct AssetPack {
+    SoundData sound;
     Story story;
     PauseScreen pause;
     SourceHash source_hash{};

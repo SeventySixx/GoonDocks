@@ -192,6 +192,7 @@ struct Holdings {
     const Inventory &inventory;
     Progress &progress;
     int &drop_countdown;
+    Sounds &sounds;
 };
 
 // Updates one slot; an enemy may make another object, which is returned.
@@ -236,7 +237,7 @@ std::optional<Made> update(Object &object, std::size_t slot, const assets::Asset
         } else if (has_behaviour(object.type)) {
             made = step_enemy(object,
                               {slot, everyone, pack, area, camera / kSubpixels, player.x, player.y,
-                               clock, holdings.inventory, holdings.progress, player.water});
+                               clock, holdings.inventory, holdings.progress, player.water, holdings.sounds});
         }
         break;
     }
@@ -467,6 +468,7 @@ Objects load_objects(const assets::Area &area, int camera, Clock clock, const Ob
     // The slots of the player's weapons are not cleared: they keep their fractions and speeds.
     objects.shots = before.shots;
     objects.arms = before.arms;
+    objects.sounds = before.sounds;
     for (auto *slots : {&objects.shots, &objects.arms}) {
         for (Arm &arm : *slots) {
             arm.type = 0;
@@ -518,7 +520,7 @@ void step_objects(Objects &objects, const assets::AssetPack &pack, const assets:
         if (const auto made =
                 update(objects.slots[slot], slot, pack, area, camera, shift, clock,
                        {camera, viewer.x / kSubpixels, viewer.y / kSubpixels, viewer.water},
-                       objects.slots, {inventory, progress, objects.drop_countdown})) {
+                       objects.slots, {inventory, progress, objects.drop_countdown, objects.sounds})) {
             place_made(objects, *made);
         }
     }

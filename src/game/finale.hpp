@@ -31,6 +31,7 @@ struct Finale {
 struct FinaleStep {
     bool enter = false; // Annie's view is to be shown.
     int message = -1;   // Something is to be said.
+    bool cheer = false; // Somebody cheers.
 };
 
 [[nodiscard]] FinaleStep step_finale(Finale &finale, const assets::AssetPack &pack);

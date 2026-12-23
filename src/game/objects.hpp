@@ -3,6 +3,7 @@
 #include "assets/asset_pack.hpp"
 #include "game/animation.hpp"
 #include "game/inventory.hpp"
+#include "game/sounds.hpp"
 
 #include <array>
 #include <cstddef>
@@ -141,6 +142,7 @@ struct Objects {
     int cursor = 0;          // Next record,
     bool rightwards = false; // and the way it is being read.
     int checked_camera = 0;  // Camera column when last read.
+    Sounds sounds{};         // Made by what goes on in the area, until the game takes them.
 
     friend bool operator==(const Objects &, const Objects &) = default;
 };

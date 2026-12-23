@@ -1,4 +1,5 @@
 #include "app/asset_loader.hpp"
+#include "app/audio_output.hpp"
 #include "app/program.hpp"
 #include "app/room_viewer.hpp"
 #include "config/command_line.hpp"
@@ -101,6 +102,8 @@ int main(int argc, char *argv[]) {
         std::fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
         return 1;
     }
+    // A missing sound device leaves the game silent, not unable to start.
+    const bool audio_ready = live_input && SDL_InitSubSystem(SDL_INIT_AUDIO);
     gd::Renderer renderer(options.window_scale, options.pixel_aspect);
     if (!renderer.ok()) {
         std::fprintf(stderr, "Renderer creation failed: %s\n", SDL_GetError());
@@ -133,6 +136,13 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    std::optional<gd::AudioOutput> audio;
+    if (audio_ready && session) {
+        if (!audio.emplace(assets.pack->sound).ok()) {
+            std::fprintf(stderr, "No sound: %s\n", SDL_GetError());
+        }
+    }
+
     Gamepads gamepads;
     gd::FixedTimestep timestep;
     gd::InputFrame input;
@@ -161,6 +171,9 @@ int main(int argc, char *argv[]) {
                 viewer->step(input);
             } else if (session) {
                 session->step(input);
+                if (audio) {
+                    audio->step(session->sounds(), session->frozen(), session->restricts_sounds());
+                }
             }
             ++simulated_steps;
         }

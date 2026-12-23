@@ -82,6 +82,7 @@ void throw_yoyo(Player &player, Objects &objects) {
                                               : AnimationId::Attack);
     }
     objects.yoyo = {.stage = Yoyo::Stage::Out};
+    objects.sounds.play(Sound::Yoyo);
     start_animation(objects.yoyo.animation, AnimationId::YoyoOut);
 }
 

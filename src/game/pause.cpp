@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace gd::game {
 namespace {
@@ -86,7 +87,7 @@ bool owns(const Inventory &inventory, int choice) {
 }
 
 Pause open_pause(const Inventory &inventory) {
-    return {.row = 0, .choice = inventory.weapon, .other_map = false};
+    return {.row = 0, .choice = inventory.weapon, .other_map = false, .sounds = {}};
 }
 
 bool step_pause(Pause &pause, Inventory &inventory, InputFrame pressed) {
@@ -94,19 +95,26 @@ bool step_pause(Pause &pause, Inventory &inventory, InputFrame pressed) {
     const bool can_choose = inventory.weapon != kDivingWeapon;
     if (can_choose && pressed.held(Button::Up)) {
         change_row(pause, inventory, -1);
+        pause.sounds.play(Sound::Cursor);
     }
     if (can_choose && pressed.held(Button::Down)) {
         change_row(pause, inventory, 1);
+        pause.sounds.play(Sound::Cursor);
     }
     if (can_choose && pressed.held(Button::Right)) {
         move(pause, inventory, 1);
+        pause.sounds.play(Sound::Cursor);
     } else if (can_choose && pressed.held(Button::Left)) {
         move(pause, inventory, -1);
+        pause.sounds.play(Sound::Cursor);
     } else if (pressed.held(Button::B)) {
         // The whole screen is drawn again, the pointer on the weapon.
         const bool other = !pause.other_map;
+        Sounds sounds = std::move(pause.sounds);
         pause = open_pause(inventory);
         pause.other_map = other;
+        pause.sounds = std::move(sounds);
+        pause.sounds.play(Sound::MenuMove);
     } else if (pressed.held(Button::Start)) {
         return false;
     }

@@ -24,6 +24,10 @@ public:
 
     [[nodiscard]] Mode mode() const { return mode_; }
     [[nodiscard]] IndexedImage image() const;
+    // Of the last step, as in PlaySession.
+    [[nodiscard]] const game::Sounds &sounds() const { return sounds_; }
+    [[nodiscard]] bool frozen() const { return session_ && session_->frozen(); }
+    [[nodiscard]] bool restricts_sounds() const { return session_ && session_->restricts_sounds(); }
 
 private:
     [[nodiscard]] bool start_game();
@@ -40,6 +44,7 @@ private:
     bool continuing_ = false; // The menu's pointer is on CONTINUE.
     game::PasswordEntry entry_;
     std::optional<PlaySession> session_;
+    game::Sounds sounds_;
 };
 
 } // namespace gd

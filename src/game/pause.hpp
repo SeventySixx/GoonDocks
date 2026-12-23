@@ -2,6 +2,7 @@
 
 #include "core/input_frame.hpp"
 #include "game/inventory.hpp"
+#include "game/sounds.hpp"
 
 #include <cstdint>
 
@@ -15,6 +16,7 @@ struct Pause {
     int row = 0;            // 0 the weapons, 1 the sub-weapons, 2 the shoes.
     int choice = 0;         // Where the pointer is: 0-2, 3-4 or 5-7.
     bool other_map = false; // Showing the side of the world the player is not on.
+    Sounds sounds{};
 };
 
 [[nodiscard]] bool owns(const Inventory &inventory, int choice);

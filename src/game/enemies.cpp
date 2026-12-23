@@ -1327,6 +1327,11 @@ std::optional<Made> make_faller(const Object &parent, const Surroundings &world,
     scatter(child, world, slot);
     throw_up(child, world);
     roll_gravity(child, world);
+    if (static_cast<int>(parent.type) == 0x15) {
+        world.sounds.play(Sound::Burst);
+    } else if (static_cast<int>(parent.type) == 0x16) {
+        world.sounds.play(Sound::Drip);
+    }
     return Made{child, slot};
 }
 
@@ -1679,6 +1684,7 @@ std::optional<Made> stick_out(Object &enemy, const Surroundings &world) {
     }
     if (enemy.shot == kTongueShows) {
         animate(enemy, world, 1);
+        world.sounds.play(Sound::Tongue);
         tongue.direction = enemy.direction;
         start_chaser_flags(tongue, world);
         animate(tongue, world, 0);
@@ -2079,6 +2085,7 @@ void gunman_down(Object &enemy, const Surroundings &world) {
         bullet.y = (parent.y - kBulletAbove) & 0xFF;
         start_animation(bullet.animation, static_cast<AnimationId>(kind.animations.front()));
         go(bullet, world, parent.direction == 0);
+        world.sounds.play(Sound::Bullet);
         return Made{bullet, slot};
     }
     return std::nullopt;
@@ -2110,6 +2117,9 @@ void gunman_down(Object &enemy, const Surroundings &world) {
             const int away = std::abs(player_column(world) - byte_column(parent));
             const int wait = away < kSplitterNear ? 0 : (away - kSplitterNear) >> 2;
             thrown.timer = wait != 0 ? wait : kSplitterShortest;
+        }
+        if (type == kSplitterType) {
+            world.sounds.play(Sound::Shot);
         }
         return Made{thrown, slot};
     }
@@ -2162,6 +2172,7 @@ void bouncer(Object &enemy, const Surroundings &world) {
         enemy.timer = kBouncerBurst;
         animate(enemy, world, 1);
         next_state(enemy);
+        world.sounds.play(Sound::Explosion);
         break;
     default:
         if (--enemy.timer == 0) {

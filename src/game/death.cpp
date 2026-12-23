@@ -60,6 +60,7 @@ void come_back(GameState &state, const assets::AssetPack &pack) {
     inventory.energy = std::min(inventory.max_energy(), kMostRestartEnergy);
     state.death.reset();
     state.visit.reset();
+    state.theme = -1;
     if (!area.restarts.empty()) {
         const assets::Restart &place = found != area.restarts.end() ? *found : area.restarts.back();
         state.player = arrive(area, place.column, place.row);
@@ -85,6 +86,8 @@ void start_over(Inventory &inventory) {
 } // namespace
 
 void start_death(GameState &state, bool fell_out) {
+    state.sounds.take(state.objects.sounds);
+    state.sounds.play(Sound::Death);
     state.death = Death{};
     if (fell_out) {
         sink(*state.death, kFallFrames);
@@ -125,12 +128,22 @@ void step_death(GameState &state, const assets::AssetPack &pack, InputFrame pres
                 return;
             }
             death.stage = Death::Stage::Over;
+            state.sounds.play(Sound::Silence);
+            state.sounds.play(Sound::GameOver);
         }
         return;
     case Death::Stage::Over:
         step_game_over(death.over, pack.story, state.inventory, state.clock.frame, pressed);
+        if (death.over.typing.struck) {
+            state.sounds.play(Sound::Typing);
+            death.over.typing.struck = false;
+        }
+        if (death.over.stage == GameOver::Stage::Leave) {
+            state.sounds.play(Sound::Silence);
+        }
         if (death.over.stage == GameOver::Stage::Continue) {
             start_over(state.inventory);
+            state.intro_played = false;
             come_back(state, pack);
         }
         return;

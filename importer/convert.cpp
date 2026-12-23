@@ -691,6 +691,46 @@ bool convert_finale(const Prg &prg, assets::Finale &finale) {
     return false; // No end found.
 }
 
+// The sound driver's table and data, in the third bank up to the sprites that follow them, and
+// its periods of the twelve notes.
+constexpr int kSoundBank = 2;
+constexpr std::uint16_t kSoundTablePointer = 0x8000;
+constexpr std::uint16_t kSoundEnd = 0xA4F9;
+constexpr std::uint16_t kNotePeriods = 0x863E;
+
+constexpr std::uint16_t kThemeMusic = 0xF4D6; // In the fixed bank.
+constexpr std::uint16_t kSecondTuneViews = 0x9C6C; // In the rooms' bank.
+constexpr std::size_t kSecondTuneViewCount = 24;
+constexpr std::uint16_t kHitSounds = 0xB4D3; // In the first bank.
+constexpr std::size_t kHitSoundCount = 0x41;
+
+bool convert_sound(std::span<const std::uint8_t> data, assets::SoundData &sound) {
+    const Prg prg(data);
+    bool ok = true;
+    sound.base = bank_word(prg, kSoundBank, kSoundTablePointer, ok);
+    if (!ok || sound.base >= kSoundEnd) {
+        return false;
+    }
+    for (std::uint16_t address = sound.base; address < kSoundEnd && ok; ++address) {
+        sound.bytes.push_back(bank_byte(prg, kSoundBank, address, ok));
+    }
+    for (std::size_t i = 0; i < sound.periods.size(); ++i) {
+        // Unlike the pointers, the periods are stored with the high byte first.
+        const std::uint16_t word = bank_word(prg, kSoundBank, kNotePeriods + 2 * i, ok);
+        sound.periods[i] = static_cast<std::uint16_t>(word << 8 | word >> 8);
+    }
+    for (std::size_t i = 0; i < std::size_t{kThemeCount}; ++i) {
+        sound.theme_music.push_back(fixed_byte(prg, kThemeMusic + i, ok));
+    }
+    for (std::size_t i = 0; i < kSecondTuneViewCount; ++i) {
+        sound.second_tune_views.push_back(bank_byte(prg, kRoomBank, kSecondTuneViews + i, ok));
+    }
+    for (std::size_t i = 0; i < kHitSoundCount; ++i) {
+        sound.hit_sounds.push_back(bank_byte(prg, 0, kHitSounds + i, ok));
+    }
+    return ok;
+}
+
 bool convert_interiors(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
     const Prg prg(data);
     assets::Interiors &out = pack.interiors;
@@ -1442,7 +1482,8 @@ ConvertResult convert(const Rom &rom) {
     if (!convert_animations(rom.prg, pack) || !convert_lone_sprites(rom.prg, pack)) {
         return fail("invalid sprite data");
     }
-    if (!convert_pictures(rom.prg, pack) || !convert_story(rom.prg, pack)) {
+    if (!convert_pictures(rom.prg, pack) || !convert_story(rom.prg, pack) ||
+        !convert_sound(rom.prg, pack.sound)) {
         return fail("invalid title data");
     }
     if (!convert_pause(rom.prg, pack)) {

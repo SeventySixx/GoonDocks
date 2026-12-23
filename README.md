@@ -32,6 +32,7 @@ moves the pointer), and START begins a new game where the original does. CONTINU
 password: Left/Right change the symbol, X and Z move between symbols, Enter on END accepts it
 (passwords are the original's, both ways). After the last life Enter goes on and Right Shift shows
 the password, then gives the game up. `--area` (with `--screen`) skips all that and plays from that place.
+Right Shift (Select) pauses with its jingle while you play. There is music and sound.
 
 The current build lets you move the player around the world:
 walk, jump, crouch and climb; ladders lead to other areas and Up at a door enters a room. There,

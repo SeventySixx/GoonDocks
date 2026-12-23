@@ -49,3 +49,9 @@
     keeps only development aids (chosen screen, Start, starting again instead of dying). Counters for
     drops and prizes join it with their behaviour. Adding only an inventory, leaving the step in
     `app`, was the smaller alternative (2026-12-21).
+20. **Audio is the original's driver rewritten, over a synthesis of the sound chip:** `audio` holds
+    the driver (sound requests and data imported from the ROM in, register writes out) and the two
+    pulse, triangle and noise channels (writes in, samples out); `app` sends the samples to SDL.
+    `game` only lists what it wants heard each frame. The driver is checked against the original
+    write by write, which the alternatives (recorded samples, or new music) would not allow. No
+    6502 runs (2026-12-23).

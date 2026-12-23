@@ -62,6 +62,7 @@ struct Inventory {
 struct Progress {
     int prize_countdown = 30; // Pick-ups left before the rare one.
     int prize_cycle = 0;      // Pick-ups since the last heart.
+    bool warned = false;      // Told that the energy is low.
 
     friend bool operator==(const Progress &, const Progress &) = default;
 };

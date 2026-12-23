@@ -29,6 +29,7 @@ void move_annie(Finale &finale, const assets::AssetPack &pack, FinaleStep &step)
         finale.star = false;
         finale.watcher = true;
         step.message = kCheerMessage;
+        step.cheer = true;
         return;
     }
     if (finale.next == kStarAt && !finale.starred) {

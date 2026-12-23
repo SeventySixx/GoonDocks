@@ -6,7 +6,7 @@
     render     logical 256x240 canvas, scaling to the window
     input      keyboard/gamepad -> InputFrame
     config     launch options (later: settings file)
-    audio      (M7) consumes sound events
+    audio      sound driver and chip: sound requests in, samples out
     save       (M8) save files
     game       state and step: level queries, collision, movement, area links, objects, damage
     assets     internal resource format: serialization and validation

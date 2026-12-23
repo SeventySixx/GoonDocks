@@ -7,6 +7,8 @@ namespace {
 
 constexpr int kTitleWait = 0x78;    // Frames of the title after Start (7:CD4F).
 constexpr int kStartBlink = 0x50;   // Frames START blinks before the game (7:CEB4).
+// The game then loads, dark, while the jingle ends: measured from Start to the game's silence.
+constexpr int kStartFrames = 163;
 constexpr int kBlinkBit = 8;        // START is blank while this bit of the countdown is set.
 constexpr int kPointerX = 0x58;     // Sprite coordinates of the pointer (7:CE7D).
 constexpr int kStartY = 0x60;
@@ -42,6 +44,8 @@ void Program::read_password() {
         session_->resume(*inventory);
         return;
     }
+    sounds_.play(game::Sound::Silence);
+    sounds_.play(game::Sound::CannotUse);
     mode_ = Mode::Menu; // A wrong one goes back to the menu.
     continuing_ = false;
     frames_ = 0;
@@ -57,6 +61,7 @@ void Program::step(InputFrame input) {
     const bool select = pressed.held(Button::Select);
     previous_ = input;
     ++frames_;
+    sounds_.requests.clear();
     switch (mode_) {
     case Mode::Title:
         if (start) {
@@ -80,27 +85,37 @@ void Program::step(InputFrame input) {
     case Mode::Menu:
         if (select) {
             continuing_ = !continuing_;
+            sounds_.play(game::Sound::MenuMove);
         } else if (start && continuing_) {
             mode_ = Mode::Password;
             entry_ = {};
             frames_ = 0;
+            sounds_.play(game::Sound::PasswordScreen);
         } else if (start) {
             mode_ = Mode::Starting;
             frames_ = 0;
+            sounds_.play(game::Sound::Start);
         }
         break;
-    case Mode::Password:
-        if (game::step_password_entry(entry_, input, pressed)) {
+    case Mode::Password: {
+        const int cursor = entry_.cursor;
+        const bool done = game::step_password_entry(entry_, input, pressed);
+        if (entry_.cursor != cursor) {
+            sounds_.play(game::Sound::Cursor);
+        }
+        if (done) {
             read_password();
         }
         break;
+    }
     case Mode::Starting:
-        if (frames_ >= kStartBlink) {
+        if (frames_ >= kStartFrames) {
             (void)start_game();
         }
         break;
     case Mode::Playing:
         session_->step(input);
+        sounds_ = session_->sounds();
         if (session_->left()) {
             session_.reset();
             mode_ = Mode::Title;
@@ -130,6 +145,9 @@ IndexedImage Program::image() const {
     }
     if (mode_ == Mode::Password) {
         return password_image();
+    }
+    if (mode_ == Mode::Starting && frames_ >= kStartBlink) {
+        return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, 0x0F);
     }
     std::uint8_t id = assets::kTitlePicture;
     if (mode_ == Mode::Copyright) {

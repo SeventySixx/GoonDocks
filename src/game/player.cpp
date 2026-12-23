@@ -5,7 +5,6 @@
 #include "game/level.hpp"
 #include "game/weapons.hpp"
 #include "game/yoyo.hpp"
-#include <cstdio>
 
 #include <algorithm>
 #include <array>
@@ -443,6 +442,7 @@ private:
             leave_platform();
             player_.state = PlayerState::Jumping;
             start(AnimationId::Jump);
+            objects_.sounds.play(Sound::Jump);
             face(direction);
             if (direction != 0 && !slippery_) {
                 player_.speed_x = direction * walk_speed();
@@ -656,6 +656,7 @@ private:
         player_.speed_x = 0;
         player_.timer = kDiveFrames;
         player_.state = PlayerState::Diving;
+        objects_.sounds.play(Sound::Dive);
         start(AnimationId::Stroke);
         advance_animation(player_.animation, pack_);
         return true;
@@ -673,6 +674,7 @@ private:
 
     // The pose changes by itself, not through the animation table.
     void start_stroke() {
+        objects_.sounds.play(Sound::Jump);
         player_.state = PlayerState::Swimming;
         player_.stroke_delay = kStrokeFirstDelay;
         player_.animation = {.id = AnimationId::Stroke,

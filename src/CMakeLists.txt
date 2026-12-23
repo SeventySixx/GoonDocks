@@ -18,6 +18,9 @@ add_library(gd_game STATIC game/level.cpp game/collision.cpp game/player.cpp
     game/password.cpp game/typewriter.cpp game/game_over.cpp game/finale.cpp game/ending.cpp)
 target_link_libraries(gd_game PUBLIC gd_assets gd_core)
 
+add_library(gd_audio STATIC audio/sound_driver.cpp audio/apu.cpp)
+target_link_libraries(gd_audio PUBLIC gd_assets)
+
 add_library(gd_render STATIC render/renderer.cpp render/room_image.cpp
     render/play_image.cpp
     render/status_bar.cpp
@@ -28,7 +31,7 @@ target_link_libraries(gd_render PUBLIC gd_game SDL3::SDL3)
 
 add_executable(goondocks app/main.cpp app/asset_loader.cpp app/room_viewer.cpp
     app/play_session.cpp
-    app/program.cpp)
-target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render)
+    app/program.cpp app/audio_output.cpp)
+target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render gd_audio)
 
 gd_copy_runtime_dlls(goondocks)

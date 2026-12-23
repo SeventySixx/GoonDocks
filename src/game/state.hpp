@@ -9,6 +9,7 @@
 #include "game/pause.hpp"
 #include "game/player.hpp"
 #include "game/rooms.hpp"
+#include "game/sounds.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -39,11 +40,20 @@ struct GameState {
     std::optional<Pause> pause; // The rest of the game waits.
     InputFrame previous; // Buttons held on the last frame.
     bool up_used = false;
+    bool frozen = false; // Paused with Select.
+    // Music, chosen when an area is come into.
+    int theme = -1; // Whose tune plays, or none.
+    bool intro_played = false;
+    bool area_entered = false;
+    Sounds sounds; // Of the last frame.
 };
 
 // Loads the objects of the area the player has just appeared in, and picks the standing sprite, so
 // that there is one to draw at once. The pack must be valid, the area one of its own.
 void enter_area(GameState &state, const assets::AssetPack &pack);
+
+// While the player dies, the sound driver lets in only a few sounds.
+[[nodiscard]] bool restricts_sounds(const GameState &state);
 
 // Advances one frame.
 void step(GameState &state, const assets::AssetPack &pack, InputFrame input);

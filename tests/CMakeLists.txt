@@ -27,11 +27,13 @@ add_executable(gd_tests
     unit/rooms_test.cpp
     unit/pause_test.cpp
     unit/password_test.cpp
+    unit/audio_test.cpp
     unit/room_viewer_test.cpp
     ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp
     ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp
     ${PROJECT_SOURCE_DIR}/src/app/program.cpp)
-target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render doctest::doctest)
+target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render gd_audio
+    doctest::doctest)
 gd_copy_runtime_dlls(gd_tests)
 add_test(NAME unit COMMAND gd_tests)
 
@@ -52,6 +54,10 @@ gd_copy_runtime_dlls(gd_render_interior)
 # Writes and reads the passwords recorded from the original (tools/analysis/compare_passwords.py).
 add_executable(gd_password replay/password_check.cpp)
 target_link_libraries(gd_password PRIVATE gd_game)
+
+# Logs what the sound driver writes to the chip (tools/analysis/compare_sounds.py).
+add_executable(gd_sound replay/sound_log.cpp)
+target_link_libraries(gd_sound PRIVATE gd_audio)
 
 # Draws the screens with a typed page (tools/analysis/compare_story.py).
 add_executable(gd_render_story replay/render_story.cpp)

@@ -34,6 +34,7 @@ struct Surroundings {
     const Inventory &inventory;
     Progress &progress;
     bool water; // The player moves in it.
+    Sounds &sounds;
 };
 
 // What a pick-up holds, in the original's numbers; it keeps it where a shooter keeps its own.

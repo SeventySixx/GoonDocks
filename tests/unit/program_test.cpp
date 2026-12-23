@@ -88,7 +88,7 @@ TEST_CASE("the title leads to the copyright page, the menu and then the game") {
     CHECK(program.mode() == Program::Mode::Menu);
     tap(program, Button::Start);
     CHECK(program.mode() == Program::Mode::Starting);
-    for (int i = 0; i < 0x50 + 1 && program.mode() == Program::Mode::Starting; ++i) {
+    for (int i = 0; i < 163 + 1 && program.mode() == Program::Mode::Starting; ++i) {
         program.step({});
     }
     CHECK(program.mode() == Program::Mode::Playing);

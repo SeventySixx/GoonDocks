@@ -108,8 +108,10 @@ void choose_box(Inventory &inventory) {
 void take(Visit &visit, Inventory &inventory) {
     if (!can_take(visit, inventory)) {
         say(visit, kNothingHere);
+        visit.sounds.play(Sound::CannotUse);
         return;
     }
+    visit.sounds.play(Sound::Taken);
     const int item = visit.item;
     if (item >= kFirstLocator) {
         add(inventory.locator, item - kFirstLocator);
@@ -159,6 +161,7 @@ void reveal(Visit &visit, const Inventory &inventory) {
     }
     visit.has_item = true;
     visit.flags = static_cast<std::uint8_t>(visit.flags & ~assets::kFlagHidden);
+    visit.sounds.play(Sound::Found);
 }
 
 // The patch of each kind of room starts a group of five: one for each kind of secret, and the last
@@ -176,6 +179,7 @@ void find_secret(Visit &visit, const assets::AssetPack &pack) {
     visit.secret = visit.flags & assets::kSecretKind;
     visit.patch = patch_of(visit, pack, visit.secret);
     visit.patch_place = visit.secret;
+    visit.sounds.play(Sound::Found);
     if (visit.secret == 0) {
         visit.locked = Visit::Locked::Thing;
     } else if (visit.secret == 1) {
@@ -197,6 +201,7 @@ void strike(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
     const bool hammer = visit.hammer;
     visit.hammer = false;
     visit.mode = Visit::Mode::Menu;
+    visit.sounds.play(hammer ? Sound::HammerSwing : Sound::Swing);
     if (std::abs(view.target_x - visit.cursor_x) >= kReach ||
         std::abs(view.target_y - visit.cursor_y) >= kReach) {
         say(visit, kNothingHere);
@@ -204,6 +209,7 @@ void strike(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
     }
     // People only speak, but one of them gives way.
     if (view.greeting != assets::kNoMessage) {
+        visit.sounds.play(Sound::Struck);
         if (view.item == kFirstTalker && ++visit.hits == kHitsToTell) {
             visit.hits = 0;
             visit.item = kCandle;
@@ -234,6 +240,7 @@ void strike(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
 void unlock(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
             const assets::RoomView &view) {
     --inventory.keys;
+    visit.sounds.play(Sound::Unlocked);
     if (visit.locked == Visit::Locked::Prisoner) {
         const int goonie = view.item - kFirstPrisoner;
         add(inventory.rescued, goonie);
@@ -262,6 +269,7 @@ void use(Tool tool, Visit &visit, const assets::AssetPack &pack, Inventory &inve
     case Tool::Candle:
         if (view.dark && !visit.lit) {
             visit.lit = true;
+            visit.sounds.play(Sound::ToolUsed);
             return;
         }
         break;
@@ -269,6 +277,7 @@ void use(Tool tool, Visit &visit, const assets::AssetPack &pack, Inventory &inve
         visit.hammer = true;
         visit.command = static_cast<int>(Command::Hit);
         say(visit, kUseHammer);
+        visit.sounds.play(Sound::ToolUsed);
         return;
     case Tool::Ladder: {
         // A secret still to be found hides the place for it, except behind one kind of wall.
@@ -279,6 +288,7 @@ void use(Tool tool, Visit &visit, const assets::AssetPack &pack, Inventory &inve
             visit.ladder = visit.ladder_spot;
             visit.up_open = true;
             say(visit, kUseLadder);
+            visit.sounds.play(Sound::ToolUsed);
             return;
         }
         break;
@@ -292,6 +302,7 @@ void use(Tool tool, Visit &visit, const assets::AssetPack &pack, Inventory &inve
             // Her door does not use up the key, and opens only once all the others are free.
             if (inventory.rescued == kAllRescued) {
                 visit.finale = Finale{};
+                visit.sounds.play(Sound::Annie);
                 return;
             }
         }
@@ -305,6 +316,7 @@ void use(Tool tool, Visit &visit, const assets::AssetPack &pack, Inventory &inve
         break;
     case Tool::Transceiver:
         say(visit, pack.interiors.rooms[visit.room].hint);
+        visit.sounds.play(Sound::ToolUsed);
         return;
     case Tool::DivingSuit:
         if (std::any_of(view.exits.begin(), view.exits.end(), [](const assets::Exit &exit) {
@@ -312,11 +324,13 @@ void use(Tool tool, Visit &visit, const assets::AssetPack &pack, Inventory &inve
             })) {
             visit.diving = true;
             inventory.weapon = kDivingWeapon;
+            visit.sounds.play(Sound::ToolUsed);
             return;
         }
         break;
     }
     say(visit, kCannotUse);
+    visit.sounds.play(Sound::CannotUse);
 }
 
 // A tool's bit among those taken: the first of the menu has the highest.
@@ -347,6 +361,7 @@ void open_tools(Visit &visit, const Inventory &inventory) {
         }
     }
     say(visit, kNothingHere);
+    visit.sounds.play(Sound::CannotUse);
 }
 
 void step_tools(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
@@ -366,6 +381,7 @@ void step_tools(Visit &visit, const assets::AssetPack &pack, Inventory &inventor
     } else if (pressed.held(Button::Down) || pressed.held(Button::Up)) {
         // Both go the same way round.
         visit.tool_slot = find_tool(inventory, visit.tool_page, visit.tool_slot + 1);
+        visit.sounds.play(Sound::MenuMove);
     }
 }
 
@@ -389,6 +405,24 @@ void step_hit(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
     }
 }
 
+// The rooms have two tunes, and the finale its own: a change of view starts another one.
+void tune_in(Visit &visit, const assets::AssetPack &pack) {
+    constexpr std::uint8_t kFirstTune = 0x3E;
+    constexpr std::uint8_t kSecondTune = 0x41;
+    constexpr int kFinaleTune = 3;
+    const auto &second = pack.sound.second_tune_views;
+    const bool other = std::find(second.begin(), second.end(), visit.character) != second.end();
+    const int tune = visit.character == assets::kFinaleView ? kFinaleTune : other ? 2 : 1;
+    if (tune == visit.tune && tune != kFinaleTune) {
+        return;
+    }
+    visit.tune = tune;
+    visit.sounds.play(Sound::Silence);
+    visit.sounds.play(tune == kFinaleTune ? static_cast<std::uint8_t>(Sound::Finale)
+                      : tune == 2         ? kSecondTune
+                                          : kFirstTune);
+}
+
 } // namespace
 
 bool can_take(const Visit &visit, const Inventory &inventory) {
@@ -404,10 +438,13 @@ void look_at(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
     visit.room = before.room;
     visit.frames = before.frames;
     visit.character = character;
+    visit.tune = before.tune;
+    visit.sounds = before.sounds;
     const assets::RoomView *view = find_view(pack, character);
     if (view == nullptr) {
         return;
     }
+    tune_in(visit, pack);
     // The suit comes off in any room, and a room with a pool gives back the yo-yo.
     const bool pool = std::any_of(view->exits.begin(), view->exits.end(), [](const auto &exit) {
         return exit.opening == assets::Opening::Pool;
@@ -441,6 +478,7 @@ void look_at(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
         if (inventory.healer_hit) {
             inventory.energy = inventory.max_energy();
             message = kHealed;
+            visit.sounds.play(Sound::Healed);
         }
     } else if (!view->has_item) {
         for (std::size_t i = 0; i < kLifeRooms.size(); ++i) {
@@ -452,6 +490,7 @@ void look_at(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
             } else {
                 add(inventory.lives_had, static_cast<int>(i));
                 ++inventory.lives;
+                visit.sounds.play(Sound::ExtraLife);
             }
         }
     }
@@ -479,6 +518,12 @@ void step_room(Visit &visit, const assets::AssetPack &pack, Inventory &inventory
     if (typing && ++visit.wait == kFramesPerCharacter) {
         visit.wait = 0;
         ++visit.typed;
+        // Every character but the space is heard; the codes for lines and pages are not.
+        const auto shown = visit.text(pack);
+        if (static_cast<std::size_t>(visit.typed) == shown.size() && shown.back() != 0 &&
+            shown.back() < assets::kNewPage) {
+            visit.sounds.play(Sound::Typing);
+        }
     }
     if (visit.finale) {
         const FinaleStep step = step_finale(*visit.finale, pack);
@@ -488,6 +533,12 @@ void step_room(Visit &visit, const assets::AssetPack &pack, Inventory &inventory
             visit.occupant_sprite = 0;
             visit.patch = -1;
             visit.lit = false;
+        }
+        if (step.cheer) {
+            visit.sounds.play(Sound::Cheer);
+        }
+        if (step.enter) {
+            tune_in(visit, pack);
         }
         if (step.message >= 0) {
             say(visit, step.message);
@@ -537,8 +588,10 @@ void step_room(Visit &visit, const assets::AssetPack &pack, Inventory &inventory
         }
     } else if (pressed.held(Button::Down)) {
         visit.command = (visit.command + 1) % kCommands;
+        visit.sounds.play(Sound::MenuMove);
     } else if (pressed.held(Button::Up)) {
         visit.command = (visit.command + kCommands - 1) % kCommands;
+        visit.sounds.play(Sound::MenuMove);
     }
 }
 

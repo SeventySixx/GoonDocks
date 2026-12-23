@@ -105,6 +105,9 @@ void PlaySession::respawn() {
     state_.death.reset();
     state_.ending.reset();
     state_.pause.reset();
+    state_.frozen = false;
+    state_.theme = -1;
+    state_.intro_played = false;
     state_.inventory = {}; // What happened so far stays, as after the original's deaths.
     state_.area = start_area_;
     state_.player = spawn_player(pack_, pack_.areas[start_area_], screen_);
