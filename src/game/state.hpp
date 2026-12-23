@@ -28,6 +28,13 @@ struct Death {
     GameOver over; // After the last life.
 };
 
+// Loading an area the original keeps the screen dark, and its frame counter stands for the last
+// few frames, when it is late. Measured: 26 frames from leaving to the first of play, and 24 more black ones
+// before loading after a life is lost.
+inline constexpr int kLoadFrames = 26;
+inline constexpr int kLateFrames = 7;
+inline constexpr int kDeathDarkFrames = 24;
+
 struct GameState {
     Player player;
     Objects objects; // Of the area: loaded again with each one.
@@ -43,6 +50,7 @@ struct GameState {
     InputFrame previous; // Buttons held on the last frame.
     bool up_used = false;
     bool frozen = false; // Paused with Select.
+    int loading = 0;     // Frames of dark left: nothing else goes on.
     bool demo = false;   // The demo of play draws its random numbers from the frame counter.
     // Music, chosen when an area is come into.
     int theme = -1; // Whose tune plays, or none.

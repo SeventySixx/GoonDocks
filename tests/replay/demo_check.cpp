@@ -78,7 +78,9 @@ int main(int argc, char *argv[]) {
     long compared = 0;
     long wrong = 0;
     // The first frame of the demo is the counter's first.
-    for (long at = 1; !run.over; ++at) {
+    for (long at = 0; !run.over;) {
+        // On the frames the original is late at, its counter stands.
+        at += state.loading > 0 && state.loading <= gd::game::kLateFrames ? 0 : 1;
         gd::game::step_demo(state, run, *loaded.pack);
         if (run.over || static_cast<std::size_t>(at) >= rows.size()) {
             break;

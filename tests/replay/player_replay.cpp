@@ -26,6 +26,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -739,7 +740,8 @@ struct Result {
     std::size_t compared = 0;
 };
 
-Result replay(const gd::assets::AssetPack &pack, const char *path) {
+// With `keep_going`, a difference is reported and the run is taken up again from a later frame.
+Result replay(const gd::assets::AssetPack &pack, const char *path, bool keep_going) {
     const std::unique_ptr<Trace> trace = read_trace(path);
     if (!trace || trace->rows.empty()) {
         std::fprintf(stderr, "%s: cannot read the trace\n", path);
@@ -758,6 +760,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
     const gd::assets::Area *area = nullptr;
     std::size_t compared = 0;
     std::size_t crossings = 0;
+    std::size_t failures = 0;
     bool loading = false; // The original is loading the area the player climbed into.
     // Enemies are compared on every frame of play, whatever happens to the player.
     for (std::size_t i = 1; i < rows.size(); ++i) {
@@ -794,7 +797,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                              path, row.at("frame"), area->layer, area->index, player->camera,
                              player->x, player->y, row.at("layer"), row.at("area"),
                              row.at("camera"), row.at("x"), row.at("y"));
-                return {};
+                if (!keep_going) {
+                    return {};
+                }
+                ++failures;
+                player.reset();
+                continue;
             }
             ++crossings;
             continue;
@@ -888,7 +896,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             if (objects.opened[0] != (row.at("opened") != 0)) {
                 std::fprintf(stderr, "%s: door differs at frame %ld: original %ld\n", path,
                              row.at("frame"), row.at("opened"));
-                return {};
+                if (!keep_going) {
+                    return {};
+                }
+                ++failures;
+                player.reset();
+                continue;
             }
         }
         gd::game::Progress progress = progress_of(previous);
@@ -991,7 +1004,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                 std::fprintf(stderr,
                              "%s: falling column differs at frame %ld: ours %d, original %ld\n",
                              path, row.at("frame"), objects.crushing ? 1 : 0, row.at("hazard"));
-                return {};
+                if (!keep_going) {
+                    return {};
+                }
+                ++failures;
+                player.reset();
+                continue;
             }
         }
         for (std::size_t slot = gd::game::kFirstDwellerSlot; slot < gd::game::kSlots; ++slot) {
@@ -1006,7 +1024,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                          "%s: inventory differs at frame %ld: ours %d %d %d, original %d %d %d\n",
                          path, row.at("frame"), inventory.keys, inventory.ammo_1, inventory.ammo_2,
                          theirs.keys, theirs.ammo_1, theirs.ammo_2);
-            return {};
+            if (!keep_going) {
+                    return {};
+                }
+                ++failures;
+                player.reset();
+                continue;
         }
         // On the frames of the boomerang's sound, what the original borrows depends on what its
         // sound engine was doing, which is not known: the small difference is taken over.
@@ -1027,7 +1050,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
             !difference.empty()) {
             std::fprintf(stderr, "%s: attack differs at frame %ld: %s\n", path, row.at("frame"),
                          difference.c_str());
-            return {};
+            if (!keep_going) {
+                    return {};
+                }
+                ++failures;
+                player.reset();
+                continue;
         }
         if (inventory.energy != row.at("health") || player->safety != row.at("safety") ||
             (player->safety > 0 && player->blink != row.at("blink"))) {
@@ -1036,7 +1064,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                          "original %ld %ld %ld\n",
                          path, row.at("frame"), inventory.energy, player->safety, player->blink,
                          row.at("health"), row.at("safety"), row.at("blink"));
-            return {};
+            if (!keep_going) {
+                    return {};
+                }
+                ++failures;
+                player.reset();
+                continue;
         }
         hits += player->safety == 60 ? 1 : 0;
         if (inventory.energy == 0) {
@@ -1047,7 +1080,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
         if (const std::string difference = compare_objects(objects, row); !difference.empty()) {
             std::fprintf(stderr, "%s: platforms differ at frame %ld (area %ld:%ld)\n  %s\n", path,
                          row.at("frame"), row.at("layer"), row.at("area"), difference.c_str());
-            return {};
+            if (!keep_going) {
+                    return {};
+                }
+                ++failures;
+                player.reset();
+                continue;
         }
         const auto ridden = [](const Object &object) {
             return object.ridden && object.type != ObjectType::None;
@@ -1076,7 +1114,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                 static_cast<int>(player->state), player->speed_x, row.at("camera"), row.at("x"),
                 row.at("y"), signed_speed(row.at("vy")), row.at("pose"), row.at("facing"),
                 row.at("state"), signed_speed(row.at("vx")));
-            return {};
+            if (!keep_going) {
+                    return {};
+                }
+                ++failures;
+                player.reset();
+                continue;
         }
         ++compared;
     }
@@ -1091,7 +1134,10 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
                 path, compared, rows.size(), rides, crossings, appearances.wrong, appearances.seen,
                 appearances.behaviour_wrong, appearances.behaviours, hits, strikes, column_wrong,
                 column_frames);
-    return {appearances.wrong == 0 && appearances.behaviour_wrong == 0 && deaths.wrong == 0,
+    if (failures != 0) {
+        std::printf("%s: %zu differences passed over\n", path, failures);
+    }
+    return {failures == 0 && appearances.wrong == 0 && appearances.behaviour_wrong == 0 && deaths.wrong == 0,
             compared};
 }
 
@@ -1099,7 +1145,7 @@ Result replay(const gd::assets::AssetPack &pack, const char *path) {
 
 int main(int argc, char *argv[]) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: gd_replay ASSET_PACK TRACE.csv...\n");
+        std::fprintf(stderr, "usage: gd_replay ASSET_PACK [--all] TRACE.csv...\n");
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -1111,8 +1157,9 @@ int main(int argc, char *argv[]) {
     }
     bool ok = true;
     std::size_t compared = 0;
-    for (int i = 2; i < argc; ++i) {
-        const Result result = replay(*loaded.pack, argv[i]);
+    const bool keep_going = argc > 2 && std::string_view(argv[2]) == "--all";
+    for (int i = keep_going ? 3 : 2; i < argc; ++i) {
+        const Result result = replay(*loaded.pack, argv[i], keep_going);
         ok = ok && result.ok;
         compared += result.compared;
     }

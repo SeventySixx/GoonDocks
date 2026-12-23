@@ -57,15 +57,16 @@ TEST_CASE("a message is typed a character every six frames, and the menu waits f
     look_at(visit, pack, inventory, 3);
     InputFrame down;
     down.press(Button::Down);
+    CHECK(visit.text(pack).empty());
+    step_room(visit, pack, inventory, down, down); // The first comes at once.
+    CHECK(visit.text(pack).size() == 1);
     for (int i = 0; i < 5; ++i) {
         step_room(visit, pack, inventory, down, down);
     }
-    CHECK(visit.text(pack).empty());
-    step_room(visit, pack, inventory, down, down);
     CHECK(visit.text(pack).size() == 1);
     CHECK(visit.command == 0);
     // Two characters and the end of the message.
-    for (int i = 0; i < 12; ++i) {
+    for (int i = 0; i < 7; ++i) {
         step_room(visit, pack, inventory, {}, {});
     }
     CHECK_FALSE(visit.typing(pack));

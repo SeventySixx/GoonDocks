@@ -32,9 +32,8 @@ enum Setup : std::size_t {
 constexpr int kColumnWidth = 16;
 constexpr int kSlingshotItem = 0x02;
 constexpr int kBoomerangItem = 0x04;
-// Frames of the first load, and of each later one; it gives up after 60 times 64.
+// Frames of the first load; it gives up after 60 times 64.
 constexpr int kStartLoading = 19;
-constexpr int kAreaLoading = 19;
 constexpr int kLongest = 60 * 64;
 constexpr std::array<std::pair<std::uint8_t, Button>, kButtonCount> kBits{{
     {0x80, Button::A},
@@ -102,6 +101,11 @@ void step_demo(GameState &state, DemoRun &run, const assets::AssetPack &pack) {
     if (run.over) {
         return;
     }
+    // On the frames it is late at, loading, the original takes no buttons.
+    if (state.loading > 0 && state.loading <= kLateFrames) {
+        step(state, pack, {});
+        return;
+    }
     const auto &presses = pack.demos[run.demo].presses;
     InputFrame input;
     if (run.left > 0) {
@@ -124,12 +128,7 @@ void step_demo(GameState &state, DemoRun &run, const assets::AssetPack &pack) {
         state.sounds.requests.clear();
         return;
     }
-    const std::size_t area = state.area;
     step(state, pack, input);
-    if (state.area != area && !state.door) {
-        run.loading = kAreaLoading;
-        state.clock.frame = static_cast<std::uint8_t>(state.clock.frame + kAreaLoading);
-    }
     // Losing the only life ends it.
     run.over = run.over || (state.death && state.death->stage == Death::Stage::Over);
 }

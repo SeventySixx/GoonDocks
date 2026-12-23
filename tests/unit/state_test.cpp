@@ -1,4 +1,5 @@
 // Synthetic rooms only: no ROM content may appear in the tests.
+#include "game/death.hpp"
 #include "game/state.hpp"
 
 #include <doctest/doctest.h>
@@ -81,6 +82,9 @@ TEST_CASE("a life is lost, then the player comes back; after the last one, Start
         for (int i = 0; i < 300 && state.death && state.death->stage != Death::Stage::Over; ++i) {
             step(state, pack, {});
         }
+        while (state.loading > 0) { // The dark of the load.
+            step(state, pack, {});
+        }
     };
     die();
     CHECK_FALSE(state.death);
@@ -97,7 +101,10 @@ TEST_CASE("a life is lost, then the player comes back; after the last one, Start
     step(state, pack, {});
     step(state, pack, start);
     REQUIRE(state.death);
-    step(state, pack, {});
+    for (int i = 0; i <= kGameStartFrames; ++i) { // "GAME START".
+        REQUIRE(state.death);
+        step(state, pack, {});
+    }
     CHECK_FALSE(state.death);
     CHECK(state.inventory.lives == kStartLives);
     CHECK(state.inventory.keys == 0);
@@ -192,9 +199,15 @@ TEST_CASE("the game asks for the music, the door and the menus, and Select stops
     CHECK(heard(Button::Up) == std::vector<Request>{{0x04, false}});
     static_cast<void>(heard(Button::A));
     // Out again: the theme's tune, after the door.
-    // The pack has no door in the area it leads to by this exit: the player is there at once.
-    CHECK(heard(Button::Down) ==
-          std::vector<Request>{{0x60, false}, {0x60, true}, {0x56, true}});
+    // The pack has no door in the area it leads to by this exit: the area is loaded in the
+    // dark, and its tune asked for when that ends.
+    CHECK(heard(Button::Down) == std::vector<Request>{{0x60, false}});
+    std::vector<Request> loaded;
+    while (state.loading > 0) {
+        step(state, pack, {});
+        loaded = state.sounds.requests;
+    }
+    CHECK(loaded == std::vector<Request>{{0x60, true}, {0x56, true}});
     CHECK(heard(Button::Select) == std::vector<Request>{{0x5F, false}});
     CHECK(state.frozen);
     CHECK(heard(Button::A).empty());

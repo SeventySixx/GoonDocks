@@ -73,6 +73,7 @@ def main():
     parser.add_argument("--probe", type=Path, action="append", default=[],
                         help="Lua file appended to the driver, repeatable")
     parser.add_argument("--out", type=Path, default=REPO / "local" / "emu")
+    parser.add_argument("--timeout", type=int, default=100, help="seconds the run may take")
     args = parser.parse_args()
 
     late = [f for f in args.screenshot + args.dump if not 1 <= f <= args.frames]
@@ -87,9 +88,9 @@ def main():
     script.write_text(lua_config(args, out) + driver + probes, encoding="utf-8")
 
     result = subprocess.run(
-        [find_mesen(), "--testrunner", str(args.rom.resolve()), str(script), "--timeout=100",
+        [find_mesen(), "--testrunner", str(args.rom.resolve()), str(script), "--timeout=%d" % args.timeout,
          "--debug.scriptWindow.allowIoOsAccess=true"],
-        stdout=subprocess.DEVNULL, timeout=120)
+        stdout=subprocess.DEVNULL, timeout=args.timeout + 20)
     if result.returncode != SUCCESS:
         sys.exit("Mesen run failed with exit code %d" % result.returncode)
     print(out)

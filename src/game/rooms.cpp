@@ -59,7 +59,7 @@ void add(std::uint8_t &mask, int bit) {
 void say(Visit &visit, int message) {
     visit.message = message;
     visit.typed = 0;
-    visit.wait = 0;
+    visit.wait = kFramesPerCharacter - 1; // The first one comes on the next frame.
 }
 
 // Both boxes make the sub-weapons usable; with only one of the two kinds, it is chosen.

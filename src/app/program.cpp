@@ -54,6 +54,7 @@ void Program::read_password() {
     const auto inventory = game::decode_password(entry_.symbols, pack_.story.password_marks);
     if (inventory && start_game()) {
         session_->resume(*inventory);
+        session_->load();
         return;
     }
     sounds_.play(game::Sound::Silence);
@@ -175,8 +176,8 @@ void Program::step(InputFrame input) {
         break;
     }
     case Mode::Starting:
-        if (frames_ >= kStartFrames) {
-            (void)start_game();
+        if (frames_ >= kStartFrames && start_game()) {
+            session_->load();
         }
         break;
     case Mode::Playing:
@@ -211,6 +212,10 @@ IndexedImage Program::image() const {
     }
     if (mode_ == Mode::Password) {
         return password_image();
+    }
+    if (mode_ == Mode::Starting && frames_ >= kStartBlink &&
+        find_picture(pack_, assets::kStartPicture) != nullptr) {
+        return draw_written(pack_, assets::kStartPicture, {});
     }
     if (mode_ == Mode::Demo || (mode_ == Mode::Starting && frames_ >= kStartBlink)) {
         return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, 0x0F);

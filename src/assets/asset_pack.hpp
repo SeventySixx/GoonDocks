@@ -42,7 +42,7 @@
 //         themes, the views of the second room tune and the hit sounds, each u8 count and bytes.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 25;
+inline constexpr std::uint32_t kFormatVersion = 26;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -339,6 +339,7 @@ struct Interiors {
 // The still screens of the original's title, copyright page and menu.
 inline constexpr std::uint8_t kTitlePicture = 0;
 inline constexpr std::uint8_t kCopyrightPicture = 1;
+inline constexpr std::uint8_t kStartPicture = 11; // "GAME START", on black.
 inline constexpr std::uint8_t kMenuPicture = 2;
 inline constexpr std::uint8_t kMenuBlinkPicture = 3; // The menu while START is blanked.
 

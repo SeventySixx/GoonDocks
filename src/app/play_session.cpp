@@ -1,6 +1,7 @@
 #include "app/play_session.hpp"
 
 #include "game/collision.hpp"
+#include "game/death.hpp"
 #include "game/level.hpp"
 #include "game/world.hpp"
 #include "render/ending_image.hpp"
@@ -130,7 +131,7 @@ void PlaySession::respawn() {
 
 IndexedImage PlaySession::image() const {
     // The original loads dark.
-    if (demo_ && demo_->loading > 0) {
+    if (state_.loading > 0 || (demo_ && demo_->loading > 0)) {
         return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, 0x0F);
     }
     if (state_.ending) {
@@ -159,7 +160,12 @@ IndexedImage PlaySession::image() const {
     using Stage = game::Death::Stage;
     if (state_.death &&
         (state_.death->stage == Stage::Blank || state_.death->stage == Stage::Over)) {
-        if (state_.death->stage == Stage::Over) {
+        if (state_.death->stage == Stage::Over &&
+            state_.death->over.stage == game::GameOver::Stage::Continue) {
+            if (state_.death->timer <= game::kGameStartShown) {
+                return draw_written(pack_, assets::kStartPicture, {});
+            }
+        } else if (state_.death->stage == Stage::Over) {
             return draw_written(pack_, assets::kGameOverPicture, state_.death->over.typing.cells);
         }
         return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);

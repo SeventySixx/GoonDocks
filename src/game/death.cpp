@@ -50,7 +50,7 @@ void fall(GameState &state, const assets::AssetPack &pack) {
 }
 
 // Back at the restart place for the part of the area where the life was lost.
-void come_back(GameState &state, const assets::AssetPack &pack) {
+void come_back(GameState &state, const assets::AssetPack &pack, int dark) {
     const assets::Area &area = pack.areas[state.area];
     // The original adds the whole pixels of camera and player: the fractions are not carried.
     const int page = (state.player.camera / kSubpixels + state.player.x / kSubpixels) / kScreenWidth;
@@ -66,6 +66,7 @@ void come_back(GameState &state, const assets::AssetPack &pack) {
         state.player = arrive(area, place.column, place.row);
     }
     enter_area(state, pack);
+    state.loading = dark;
 }
 
 // What a player who goes on after the last life keeps: the places and the sizes, not the stocks.
@@ -90,6 +91,8 @@ void start_death(GameState &state, bool fell_out) {
     state.sounds.play(Sound::Death);
     state.death = Death{};
     if (fell_out) {
+        // Out of sight below the screen, the fraction of the row kept.
+        state.player.y = kHiddenRow * kSubpixels + state.player.y % kSubpixels;
         sink(*state.death, kFallFrames);
     }
 }
@@ -124,7 +127,7 @@ void step_death(GameState &state, const assets::AssetPack &pack, InputFrame pres
     case Death::Stage::Blank:
         if (--death.timer == 0) {
             if (--state.inventory.lives > 0) {
-                come_back(state, pack);
+                come_back(state, pack, kDeathDarkFrames + kLoadFrames);
                 return;
             }
             death.stage = Death::Stage::Over;
@@ -133,6 +136,12 @@ void step_death(GameState &state, const assets::AssetPack &pack, InputFrame pres
         }
         return;
     case Death::Stage::Over:
+        if (death.over.stage == GameOver::Stage::Continue) {
+            if (--death.timer == 0) {
+                come_back(state, pack, kLoadFrames);
+            }
+            return;
+        }
         step_game_over(death.over, pack.story, state.inventory, state.clock.frame, pressed);
         if (death.over.typing.struck) {
             state.sounds.play(Sound::Typing);
@@ -142,9 +151,10 @@ void step_death(GameState &state, const assets::AssetPack &pack, InputFrame pres
             state.sounds.play(Sound::Silence);
         }
         if (death.over.stage == GameOver::Stage::Continue) {
+            state.sounds.play(Sound::Silence);
             start_over(state.inventory);
             state.intro_played = false;
-            come_back(state, pack);
+            death.timer = kGameStartFrames;
         }
         return;
     }

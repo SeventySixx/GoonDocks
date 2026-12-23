@@ -13,9 +13,9 @@ void step_game_over(GameOver &over, const assets::Story &story, const Inventory 
         }
     };
     switch (over.stage) {
-    case Stage::Question:
+    case Stage::Question: // The answer is taken while it is still being asked.
         type(Stage::Waiting);
-        break;
+        [[fallthrough]];
     case Stage::Waiting:
         if (pressed.held(Button::Start)) {
             start_page(over.typing, assets::kLuckPage);

@@ -8,6 +8,10 @@
 // is over until Start is pressed.
 namespace gd::game {
 
+// "GAME START" stands this long, after a few frames of black, before the game goes on.
+inline constexpr int kGameStartFrames = 86;
+inline constexpr int kGameStartShown = 80;
+
 // Begins when the energy is gone or the player has fallen out of the screen.
 void start_death(GameState &state, bool fell_out);
 

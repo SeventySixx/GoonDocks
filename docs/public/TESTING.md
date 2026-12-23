@@ -16,6 +16,8 @@ there is game behaviour to protect. Tests needing ROM data must skip when it is 
 frame, ignoring keyboard and gamepads (the player stands still; `--view` draws rooms without it). Set `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software` to run without a window.
 
 ## Observing the original (`tools/emu/run_mesen.py`)
+`--timeout SECONDS` (default 100) is for long runs.
+
 Runs Mesen 2 headless (`winget install SourMesen.Mesen2`; override with `MESEN_EXE`), a few
 seconds per run, from power-on, so runs are reproducible. Output goes to `local/emu/`.
 
@@ -202,6 +204,14 @@ Repeats those traced runs with screenshots, draws the same states with the game'
 (`gd_render_state`) and compares the box of the player. A screenshot shows the state of three
 frames earlier. Last run (2026-12-20): 287 of 302 boxes identical; the others have enemies in
 front, the blinking after a hit or the death animation, none of which is drawn yet.
+
+## A game played by hand
+    python tools/emu/record_play.py ROM
+
+opens Mesen with its window and records the game while someone plays it, in a new directory of
+`local/play` (`player.csv` as `player_trace.lua` writes it, `game.csv` with the program's state,
+buttons and sounds). `gd_replay PACK local/play/DIR/player.csv` compares it with the port. Do not
+load save states or rewind while recording.
 
 ## The demo of play
     python tools/emu/run_mesen.py ROM --frames 16000 --probe tools/emu/probes/demo_trace.lua \

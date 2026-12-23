@@ -1148,6 +1148,7 @@ constexpr std::size_t kPasswordScreen = 10;
 constexpr std::uint8_t kGameOverColors = 0x31;
 constexpr std::uint8_t kLastColors = 0x05; // White on black.
 constexpr std::uint8_t kLastText = 0x26; // Written on black after the ending.
+constexpr std::uint8_t kStartText = 0x25; // And before a game goes on.
 constexpr std::uint8_t kEndingColors = 0x32;
 constexpr std::uint8_t kPasswordColors = 0x49;
 constexpr std::uint8_t kGameOverSet = 0x11;
@@ -1268,6 +1269,14 @@ bool convert_story(std::span<const std::uint8_t> data, assets::AssetPack &pack) 
     last.id = assets::kLastPicture;
     last.sets = {0, 1};
     last.screen.assign(assets::kStaticScreenBytes, 0);
+    assets::Picture start = last;
+    start.id = assets::kStartPicture;
+    ok = ok && palette_of(prg, kLastColors, start.colors) &&
+         write_text(prg, kStartText, false, start.screen);
+    if (ok) {
+        start.colors.resize(assets::kPictureColors, start.colors.front());
+        pack.pictures.push_back(std::move(start));
+    }
     ok = ok && palette_of(prg, kLastColors, last.colors) &&
          write_text(prg, kLastText, false, last.screen);
     if (ok) {

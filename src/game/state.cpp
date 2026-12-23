@@ -127,6 +127,7 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame held
                                        .loaded = next_clock(state)};
             } else {
                 enter_area(state, pack);
+                state.loading = kLoadFrames;
             }
         }
         return;
@@ -229,6 +230,16 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
         step_death(state, pack, pressed);
         return;
     }
+    // Fallen below the screen on the frame before; a dive goes past its edges.
+    if (!state.visit && !state.door && state.player.state < PlayerState::Diving &&
+        state.player.y / kSubpixels >= kOutOfScreenRow) {
+        start_death(state, true);
+        step_objects(state.objects, pack, pack.areas[state.area],
+                     {state.player.camera, state.player.x, state.player.y,
+                      state.player.medium == Medium::Water},
+                     state.clock, state.inventory, state.progress);
+        return;
+    }
     if (state.door) {
         step_door(state, pack);
         return;
@@ -277,6 +288,7 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
         state.objects =
             load_objects(pack.areas[state.area], player.camera, state.clock, state.objects);
         state.area_entered = true;
+        state.loading = kLoadFrames;
     } else {
         resolve_contacts(player, state.inventory, state.objects, pack, state.clock);
         step_falling_columns(player, state.inventory, state.objects, pack.areas[state.area]);
@@ -286,19 +298,22 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
             return;
         }
     }
-    // A dive goes past the edges of the screen.
-    const bool diving = player.state >= PlayerState::Diving;
-    if (!diving && player.y / kSubpixels >= kOutOfScreenRow) {
-        start_death(state, true);
-    }
 }
 
 } // namespace
 
 void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     state.sounds.requests.clear();
-    advance(state, pack, input);
-    if (state.area_entered && !state.visit && !state.death) {
+    if (state.loading > 0) {
+        if (state.loading > kLateFrames) {
+            state.clock = next_clock(state);
+        }
+        --state.loading;
+        state.previous = input;
+    } else {
+        advance(state, pack, input);
+    }
+    if (state.area_entered && state.loading == 0 && !state.visit && !state.death) {
         state.area_entered = false;
         if (!state.demo) { // The original's demo is played without a tune.
             choose_music(state, pack);

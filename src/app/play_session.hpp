@@ -27,6 +27,8 @@ public:
     // the pack has no such demo.
     [[nodiscard]] bool start_demo(std::size_t demo);
     [[nodiscard]] bool demo_over() const { return demo_ && demo_->over; }
+    // The dark frames with which a game begins.
+    void load() { state_.loading = game::kLoadFrames - 1; }
     // Takes up a game from what a password says, at the place already selected.
     void resume(const game::Inventory &inventory);
     // Whether the player has given the game up, after the last life.
