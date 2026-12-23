@@ -11,12 +11,25 @@ inline constexpr int kStartEnergyLevels = 2;
 inline constexpr int kStartEnergy = kStartEnergyLevels * kEnergyPerLevel;
 inline constexpr int kStartLives = 3;
 
+// The pairs of shoes that can be worn, and the weapon of B that the diving suit puts in his hands.
+inline constexpr int kPlainShoes = 0;
+inline constexpr int kHyperShoes = 1;   // Faster walking and climbing, except in water.
+inline constexpr int kJumpingShoes = 2; // Higher jumps.
+inline constexpr int kDivingWeapon = 3;
+
+// Bits of the equipment taken in the rooms.
+inline constexpr std::uint8_t kHelmet = 0x01; // Traps and the like bounce off.
+inline constexpr std::uint8_t kCoat = 0x02;   // Nothing that falls from above hurts.
+inline constexpr std::uint8_t kHyperShoesTaken = 0x04;
+inline constexpr std::uint8_t kJumpingShoesTaken = 0x08;
+inline constexpr std::uint8_t kVest = 0x10; // Halves what hurts.
+
 struct Inventory {
     int energy = kStartEnergy;
     int energy_levels = kStartEnergyLevels; // Of the energy the player can hold.
     int lives = kStartLives;
 
-    int weapon = 0;     // What B throws: 0 the yo-yo, 1 the slingshot, 2 the boomerang.
+    int weapon = 0;     // What B throws: 0 the yo-yo, 1 the slingshot, 2 the boomerang, 3 see above.
     int sub_weapon = 0; // What Up and B throw: 0 nothing, 1 bombs, 2 fire.
     int keys = 0;
     int max_keys = 0;
@@ -24,7 +37,7 @@ struct Inventory {
     int max_ammo_1 = 0;
     int ammo_2 = 0;
     int max_ammo_2 = 0;
-    int shoes = 0; // Which pair is worn: 0 the first, 1 and 2 those taken in the rooms.
+    int shoes = kPlainShoes; // Which pair is worn.
     int slingshot_shots = 0;
     bool has_slingshot = false; // What the rare prize gives.
     bool has_boomerang = false; // Enemies of type 26 take it away.

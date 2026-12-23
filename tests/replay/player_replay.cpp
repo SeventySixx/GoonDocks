@@ -163,7 +163,7 @@ bool comparable(const Row &row) {
     const bool in_rows = row.at("slip") == kWater ? row.at("y") < 0xE000 || row.at("state") >= 7
                                                   : row.at("y") >= 0x2800 && row.at("y") < 0xD500;
     return state_of(row.at("state"), row.at("slip")) && row.at("mode") == kPlayingMode &&
-           row.at("speed") == 0 && row.at("x") >= 0x1000 && in_rows;
+           row.at("x") >= 0x1000 && in_rows;
 }
 
 // The column on screen of a slot; the flag says it is a screen away.
@@ -313,9 +313,11 @@ std::string compare_shots(const std::array<gd::game::Arm, 2> &ours, const Row &r
         if (!same) {
             text << " slot " << i + 1 << ": ours type " << int{a.type} << (a.removed ? "x" : "")
                  << " state " << int{a.state} << " at " << a.x << ',' << a.y << " speed "
-                 << a.speed_x << ',' << a.speed_y << "; original type " << int{b.type}
+                 << a.speed_x << ',' << a.speed_y << " sprite " << int{a.animation.sprite}
+                 << "; original type " << int{b.type}
                  << (b.removed ? "x" : "") << " state " << int{b.state} << " at " << b.x << ','
-                 << b.y << " speed " << b.speed_x << ',' << b.speed_y;
+                 << b.y << " speed " << b.speed_x << ',' << b.speed_y << " sprite "
+                 << int{b.animation.sprite};
         }
     }
     return text.str();
@@ -360,9 +362,11 @@ gd::game::Inventory inventory_of(const Row &row) {
             .max_ammo_1 = at("max1"),
             .ammo_2 = at("ammo2"),
             .max_ammo_2 = at("max2"),
+            .shoes = at("speed"),
             .slingshot_shots = at("uses"),
             .has_slingshot = (at("items") & 2) != 0,
-            .has_boomerang = (at("items") & 4) != 0};
+            .has_boomerang = (at("items") & 4) != 0,
+            .equipment = static_cast<std::uint8_t>(optional("gear"))};
 }
 
 gd::game::Progress progress_of(const Row &row) {
@@ -433,10 +437,13 @@ void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Ar
                            {static_cast<int>(row.at("camera")), static_cast<int>(row.at("x")),
                             static_cast<int>(row.at("y")), row.at("slip") == kWater},
                            clock_of(row), inventory, progress);
-    // A thief also changes on contact: resolve it for thieves alone.
-    Objects thieves = objects;
-    for (Object &object : thieves.slots) {
-        if (object.type != ObjectType::Thief) {
+    // A thief also changes on contact, and what bounces off the helmet: resolve it for them alone.
+    const auto changes = [](ObjectType type) {
+        return type == ObjectType::Thief || type == ObjectType::Trap || type == ObjectType::Lurker;
+    };
+    Objects touched = objects;
+    for (Object &object : touched.slots) {
+        if (!changes(object.type)) {
             object.type = ObjectType::None;
         }
     }
@@ -444,8 +451,9 @@ void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Ar
     toucher.state = state_of(row.at("state"), row.at("slip")).value_or(PlayerState::Standing);
     toucher.previous = state_of(row.at("previous"), row.at("slip")).value_or(PlayerState::Standing);
     toucher.safety = static_cast<int>(previous.at("safety"));
+    toucher.facing_left = row.at("facing") != 0; // The helmet sends off by it.
     gd::game::Inventory carried = inventory;
-    gd::game::resolve_contacts(toucher, carried, thieves, pack, clock_of(row));
+    gd::game::resolve_contacts(toucher, carried, touched, pack, clock_of(row));
     // The counters of drops and pick-ups.
     if (row.at("state") != 0xFF &&
         (objects.drop_countdown != row.at("drop") || progress != progress_of(row))) {
@@ -465,10 +473,10 @@ void compare_appearances(const gd::assets::AssetPack &pack, const gd::assets::Ar
             }
         }
         if (before.slots[i].type != ObjectType::None) {
-            const Object &ours = before.slots[i].type == ObjectType::Thief &&
-                                         objects.slots[i].type == ObjectType::Thief
-                                     ? thieves.slots[i]
-                                     : objects.slots[i];
+            const Object &ours =
+                changes(before.slots[i].type) && objects.slots[i].type == before.slots[i].type
+                    ? touched.slots[i]
+                    : objects.slots[i];
             compare_behaviour(before.slots[i], ours, row, i, path, result);
             continue;
         }

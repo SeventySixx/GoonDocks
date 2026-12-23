@@ -39,6 +39,11 @@ constexpr std::uint8_t kBoomerangAnimation = 0x1B;
 constexpr std::uint8_t kShotAnimation = 0x43;
 constexpr std::uint8_t kShootAnimation = 0x41;
 constexpr std::uint8_t kCrouchShootAnimation = 0x42;
+// The diving suit's spear: a shot of its own looks, that needs no ammunition.
+constexpr std::uint8_t kSpearFlags = 0x20;
+constexpr std::uint8_t kSpearThrowAnimation = 0x44;
+constexpr std::uint8_t kSpearAnimation = 0x45;
+constexpr int kSpearDrop = 4;
 // The stages of the boomerang: out, slowing down, turning, coming back.
 constexpr std::uint8_t kOut = 0;
 constexpr std::uint8_t kSlowing = 1;
@@ -99,6 +104,33 @@ void attack_pose(Player &player, AnimationId standing, AnimationId crouching) {
     player.attack_timer = kThrowAttackFrames;
     start_animation(player.animation,
                     player.previous == PlayerState::Crouching ? crouching : standing);
+}
+
+void throw_spear(Player &player, Arm &arm) {
+    const bool swimming = player.state == PlayerState::Swimming ||
+                          (player.state == PlayerState::Attacking &&
+                           player.previous == PlayerState::Swimming);
+    // Not again until the pose of the last throw is over.
+    if (swimming && player.state == PlayerState::Attacking) {
+        return;
+    }
+    if (player.state != PlayerState::Attacking) {
+        player.previous = player.state;
+        player.state = PlayerState::Attacking;
+    }
+    player.attack_timer = kThrowAttackFrames;
+    // Swimming, the pose changes with the stroke (see the player's movement).
+    if (!swimming) {
+        start_animation(player.animation, static_cast<AnimationId>(kSpearThrowAnimation));
+    }
+    arm.type = Arm::kShot;
+    arm.flags = kSpearFlags;
+    arm.left = player.facing_left;
+    arm.speed_x = kShotSpeed;
+    arm.state = 0;
+    arm.x = with_whole(arm.x, player.x / kSubpixels);
+    arm.y = with_whole(arm.y, player.y / kSubpixels + (swimming ? 0 : kSpearDrop));
+    start_animation(arm.animation, static_cast<AnimationId>(kSpearAnimation));
 }
 
 // The way the directions held send the boomerang: ahead when they say nothing, or nonsense.
@@ -366,11 +398,19 @@ void throw_weapon(Player &player, Objects &objects, Inventory &inventory, InputF
         return;
     }
     Arm *arm = first_free ? &first : nullptr;
-    if (inventory.weapon == 1) {
-        Arm &second = objects.shots[1];
-        if (arm == nullptr && second.type == 0 && !second.removed) {
-            arm = &second;
+    // Shots can use the second slot too.
+    Arm &second = objects.shots[1];
+    const bool shoots = inventory.weapon == 1 || inventory.weapon == kDivingWeapon;
+    if (shoots && arm == nullptr && second.type == 0 && !second.removed) {
+        arm = &second;
+    }
+    if (inventory.weapon == kDivingWeapon) {
+        if (arm != nullptr) {
+            throw_spear(player, *arm);
         }
+        return;
+    }
+    if (inventory.weapon == 1) {
         if (arm == nullptr) {
             return;
         }

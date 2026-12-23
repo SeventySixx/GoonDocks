@@ -33,7 +33,7 @@
 //         the order they are loaded, 32 colours (background, then sprites), 1024 bytes of screen.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 20;
+inline constexpr std::uint32_t kFormatVersion = 21;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.

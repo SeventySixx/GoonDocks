@@ -17,8 +17,9 @@ constexpr std::uint8_t kPlayerMark = 0x5E;
 constexpr std::size_t kLivesCell = 0x139; // One digit, the last of the number.
 constexpr int kBackLayers = 2;            // Layers 2 and 3 lie further along the map.
 constexpr int kBackShift = 7;
-constexpr int kCurrentSubWeapon = 2; // Added to the sub-weapon and to the shoes among the stamps
-constexpr int kCurrentShoes = 5;     // of what is in use.
+constexpr std::size_t kCurrentSubWeapon = 2; // Added to the sub-weapon and to the shoes among the
+constexpr std::size_t kCurrentShoes = 5;     // stamps of what is in use,
+constexpr std::size_t kCurrentSuit = 8;      // where the suit comes last.
 
 void put(std::vector<std::uint8_t> &screen, const assets::Stamp &stamp) {
     for (const assets::Cell &cell : stamp) {
@@ -61,12 +62,18 @@ void compose(const assets::PauseScreen &pause_screen, const game::Pause &pause,
           (equipment & 3U) | (equipment >> 2 & 4U) | ((tools & 0x80U) != 0 ? 8U : 0U));
     owned(assets::kStampGoonies, 6, inventory.rescued);
 
-    stamp(assets::kStampCurrent + static_cast<std::size_t>(inventory.weapon));
-    if (inventory.sub_weapon > 0) {
-        stamp(assets::kStampCurrent +
-              static_cast<std::size_t>(inventory.sub_weapon + kCurrentSubWeapon));
+    if (inventory.weapon == game::kDivingWeapon) {
+        // The original shows the suit and the bombs, whatever else is in use.
+        stamp(assets::kStampCurrent + kCurrentSuit);
+        stamp(assets::kStampCurrent + kCurrentSubWeapon + 1);
+    } else {
+        stamp(assets::kStampCurrent + static_cast<std::size_t>(inventory.weapon));
+        if (inventory.sub_weapon > 0) {
+            stamp(assets::kStampCurrent +
+                  static_cast<std::size_t>(inventory.sub_weapon) + kCurrentSubWeapon);
+        }
+        stamp(assets::kStampCurrent + static_cast<std::size_t>(inventory.shoes) + kCurrentShoes);
     }
-    stamp(assets::kStampCurrent + static_cast<std::size_t>(inventory.shoes + kCurrentShoes));
     screen[kLivesCell] = static_cast<std::uint8_t>(inventory.lives % 10 + 1);
 
     const bool back = (area.layer % 2 != 0) != pause.other_map;

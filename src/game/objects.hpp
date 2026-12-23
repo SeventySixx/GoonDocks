@@ -28,6 +28,8 @@ enum class ObjectType : std::uint8_t {
     Dying = 0x40,   // An enemy with no hit points left.
     Removed = 0x41, // Frees its slot on the next update.
     Thief = 0x1A,   // Takes something from the player instead of hurting.
+    Trap = 0x17,    // Drops on the player.
+    Lurker = 0x18,  // Lies unseen.
     Tongue = 0x2D,  // Of an enemy of type 32.
     Pickup = 0x37,  // What a dead enemy may leave.
 };

@@ -136,6 +136,11 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
 - Locked doors: `door1`-`door3` are standard traces, a bomb thrown next to each of the three; the
   replay compares when the door opens. The opened doorway was compared on screen (2026-12-22): no
   differing pixel. They were made with a throwaway script (warp to the door, Up and B).
+- Shoes, equipment and the diving suit: replay-verified (2026-12-23) with `--arms ... --gear
+  SHOES,EQUIPMENT` (`$050C`, `$0509`), `--places` to choose where and `--out` for the folder (probe
+  setting `TRACE_GEAR`, column `gear`). Standard traces: `gearC` (hyper shoes, helmet, coat and vest
+  on ice and among the things that fall: `--gear 1,0x13`), `gearJ` (`2,0x10`), `gearH` (`1,0`),
+  `gearS` (the suit's spear in water: `--arms 3,0,0,0`), `helmet` (under the traps: `--gear 0,1`).
 - Weapons: `record_traces.py ROM --arms WEAPON,SUB,AMMO1,AMMO2` records fights from the places of
   the ordinary fights, with the player given those values of `$0517`, `$0518`, `$0501`, `$0502`
   (and room for 9 of each counter), pressing Up+B often when SUB is not 0, into

@@ -106,14 +106,15 @@ constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics 
 constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
 // Of the player: stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive
 // in water. And the moving platform's.
-constexpr std::array<std::uint8_t, 42> kAnimations{0,  1,  2,  3,  4,  5,  6,  7,  9,  10, 11, 12,
+constexpr std::array<std::uint8_t, 44> kAnimations{0,  1,  2,  3,  4,  5,  6,  7,  9,  10, 11, 12,
                                                    13, 22, 49, 61, 25, 50, 53, 55, 71, 72, 73, 74,
                                                    75, 23, 38, 41, 54, 78, 26, 42, 81, 88, 90, 92,
                                                    59, 60, // A flame in flight and burning.
-                                                   27, 65, 66, 67}; // Boomerang and slingshot.
+                                                   27, 65, 66, 67,  // Boomerang and slingshot.
+                                                   68, 69}; // The diving suit's spear.
 // Swimming poses beyond the one of the dive; the game cycles them itself.
 constexpr std::array<std::uint8_t, 2> kStrokeSprites{29, 30};
-constexpr std::array<std::uint8_t, 5> kIconSprites{1, 2, 3, 4, 5}; // The weapons, in the status bar.
+constexpr std::array<std::uint8_t, 6> kIconSprites{1, 2, 3, 4, 5, 6}; // The weapons, in the status bar.
 constexpr std::uint16_t kRestartTables = 0xD276;       // Per layer, a list per area.
 constexpr int kMaxRestarts = 16;
 constexpr std::uint8_t kHoldPose = 0x80;
@@ -285,6 +286,8 @@ bool convert_themes(std::span<const std::uint8_t> data, std::vector<assets::Them
 
 // A sprite is a piece count, then per piece "y, tile, attributes, x". The low bit of the y byte
 // drops the attributes, repeating those of the previous piece; the other bits are the offset.
+// In place of a y, $80 and a pointer go to a shared list of pieces, and $81 comes back from it;
+// the count is of pieces alone.
 std::optional<assets::Sprite> convert_sprite(std::span<const std::uint8_t> data, std::uint8_t id) {
     const Prg prg(data);
     const auto pointer = prg.word(prg_offset(kSpriteBank, kSpriteTable) + std::size_t{id} * 2);
@@ -299,10 +302,24 @@ std::optional<assets::Sprite> convert_sprite(std::span<const std::uint8_t> data,
     assets::Sprite sprite;
     sprite.id = id;
     std::optional<std::uint8_t> attributes;
+    std::optional<std::size_t> back; // Where a shared list returns to.
     for (int i = 0; i < *count; ++i) {
-        const auto y = prg.byte(at++);
+        auto y = prg.byte(at++);
+        if (y && *y == 0x80 && !back) {
+            const auto shared = prg.word(at);
+            if (!shared) {
+                return std::nullopt;
+            }
+            back = at + 2;
+            at = prg_offset(kSpriteBank, *shared);
+            y = prg.byte(at++);
+        }
+        if (y && *y == 0x81 && back) {
+            at = *back;
+            back.reset();
+            y = prg.byte(at++);
+        }
         const auto tile = prg.byte(at++);
-        // $80 and $81 jump to a shared list and back; the player's sprites do not use them.
         if (!y || !tile || *y == 0x80 || *y == 0x81) {
             return std::nullopt;
         }

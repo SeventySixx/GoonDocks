@@ -17,10 +17,13 @@ namespace {
 
 // Speeds are per frame, in 8.8 fixed point.
 constexpr int kWalkSpeed = 0x100;
-constexpr int kAirSteerSpeed = kWalkSpeed / 2; // Against or without momentum.
 constexpr int kJumpSpeed = 0x2E0;
 constexpr int kGravity = 0x1E;
 constexpr int kClimbSpeed = 0xA0;
+// With the shoes that can be taken.
+constexpr int kHyperWalkSpeed = 0x160;
+constexpr int kHyperClimbSpeed = 0x100;
+constexpr int kHighJumpSpeed = 0x440;
 constexpr int kSlipAcceleration = 0x0C;
 constexpr int kSlipFriction = 0x04;
 constexpr int kWaterAcceleration = 0x08;
@@ -32,6 +35,7 @@ constexpr int kDiveSpeed = 0x100; // Either way.
 // Swimming poses, from the sprite of the Stroke animation on.
 constexpr std::uint8_t kStrokeSprite = 28;
 constexpr std::uint8_t kSinkingAttackSprite = 12; // While sinking and attacking.
+constexpr std::uint8_t kSpearStrokeSprite = 12; // The stroke after throwing the spear.
 constexpr int kStrokePoses = 3;
 constexpr int kStrokeFirstDelay = 0x200;
 constexpr int kStrokeSlowing = 0x40;
@@ -353,14 +357,26 @@ private:
 
     // Walking speed, reached at once on dry ground.
     void accelerate(int direction) {
+        const int top = walk_speed();
         if (player_.medium == Medium::Dry) {
-            player_.speed_x = direction * kWalkSpeed;
+            player_.speed_x = direction * top;
             return;
         }
         player_.speed_x += direction * (water_ ? kWaterAcceleration : kSlipAcceleration);
-        if (direction * player_.speed_x > kWalkSpeed) {
-            player_.speed_x = direction * kWalkSpeed;
+        // Going left, the original compares whole pixels only: an odd top speed is passed.
+        const bool too_fast =
+            direction > 0 ? player_.speed_x > top : player_.speed_x < (-top & ~0xFF);
+        if (too_fast) {
+            player_.speed_x = direction * top;
         }
+    }
+
+    [[nodiscard]] bool wears(int shoes) const {
+        return inventory_ != nullptr && inventory_->shoes == shoes;
+    }
+
+    [[nodiscard]] int walk_speed() const {
+        return !water_ && wears(kHyperShoes) ? kHyperWalkSpeed : kWalkSpeed;
     }
 
     void brake() {
@@ -423,13 +439,13 @@ private:
         if (pressed.held(Button::B)) {
             attack(held);
         } else if (pressed.held(Button::A)) {
-            player_.speed_y = kJumpSpeed;
+            player_.speed_y = wears(kJumpingShoes) ? kHighJumpSpeed : kJumpSpeed;
             leave_platform();
             player_.state = PlayerState::Jumping;
             start(AnimationId::Jump);
             face(direction);
             if (direction != 0 && !slippery_) {
-                player_.speed_x = direction * kWalkSpeed;
+                player_.speed_x = direction * walk_speed();
             }
         } else if (direction != 0) {
             accelerate(direction);
@@ -476,8 +492,8 @@ private:
     void in_air(int direction, InputFrame held, InputFrame pressed) {
         if (direction != 0 && slippery_) {
             accelerate(direction);
-        } else if (direction != 0 && player_.speed_x != direction * kWalkSpeed) {
-            player_.speed_x = direction * kAirSteerSpeed;
+        } else if (direction != 0 && player_.speed_x != direction * walk_speed()) {
+            player_.speed_x = direction * (walk_speed() / 2);
         }
         if (pressed.held(Button::B)) {
             fire(held);
@@ -501,8 +517,9 @@ private:
     AreaExit climb(InputFrame held) {
         // The climbing animation only runs while the player moves.
         player_.animation.frozen = !held.held(Button::Down) && !held.held(Button::Up);
+        const int speed = wears(kHyperShoes) ? kHyperClimbSpeed : kClimbSpeed;
         if (held.held(Button::Down)) {
-            player_.y += kClimbSpeed;
+            player_.y += speed;
             if (row() >= kBottomLadderRow) {
                 return AreaExit::Below;
             }
@@ -512,7 +529,7 @@ private:
                 start(AnimationId::Stand);
             }
         } else if (held.held(Button::Up)) {
-            player_.y -= kClimbSpeed;
+            player_.y -= speed;
             if (row() < kTopLadderRow) {
                 return AreaExit::Above;
             }
@@ -526,7 +543,7 @@ private:
     }
 
     AreaExit run_in_water(InputFrame held, InputFrame pressed) {
-        bool emerged = false; // The buttons count from the next frame.
+        bool idle = false; // The buttons count from the next frame.
         switch (player_.state) {
         case PlayerState::Swimming:
             animate_stroke();
@@ -554,12 +571,18 @@ private:
                 rise_or_drop();
             } else {
                 start_stroke();
-                emerged = true;
+                idle = true;
             }
             break;
         case PlayerState::Attacking:
             // Swimming or sinking go on, with the buttons, but in the pose of the attack.
-            if (player_.previous == PlayerState::Swimming) {
+            if (player_.attack_timer > 0 && --player_.attack_timer == 0) {
+                end_attack(player_);
+                idle = true;
+            } else if (player_.previous == PlayerState::Swimming) {
+                if (inventory_ != nullptr && inventory_->weapon == kDivingWeapon) {
+                    animate_stroke(kSpearStrokeSprite);
+                }
                 fall(kWaterGravity);
             } else if (player_.previous == PlayerState::Sinking) {
                 player_.animation.sprite = kSinkingAttackSprite;
@@ -571,7 +594,7 @@ private:
         default:
             break;
         }
-        switch (emerged ? PlayerState::Emerging : player_.state) {
+        switch (idle ? PlayerState::Emerging : player_.state) {
         case PlayerState::Standing:
         case PlayerState::Walking:
         case PlayerState::Swimming:
@@ -658,13 +681,13 @@ private:
                              .sprite = player_.animation.sprite};
     }
 
-    void animate_stroke() {
+    void animate_stroke(std::uint8_t first = kStrokeSprite) {
         AnimationState &state = player_.animation;
         if (--state.delay > 0) {
             return;
         }
         state.pose = (state.pose + 1) % kStrokePoses;
-        state.sprite = static_cast<std::uint8_t>(kStrokeSprite + state.pose);
+        state.sprite = static_cast<std::uint8_t>(first + state.pose);
         player_.stroke_delay = std::min(player_.stroke_delay + kStrokeSlowing, 0x7FFF);
         state.delay = player_.stroke_delay / kSubpixels;
     }

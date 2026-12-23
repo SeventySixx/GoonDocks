@@ -140,8 +140,9 @@ ITEMS = [(2, 4, 20, 0x80), (2, 4, 60, 0x80), (2, 4, 130, 0x80), (2, 7, 116, 0x50
          (2, 9, 68, 0x70), (2, 9, 83, 0x31), (2, 10, 62, 0x70), (2, 10, 116, 0x40)]
 
 
-def record_arms(rom, number, place, weapons):
-    """A fight with a weapon and a sub-weapon given: weapons = (weapon, sub, ammo1, ammo2)."""
+def record_arms(rom, number, place, weapons, gear=(0, 0)):
+    """A fight with a weapon and a sub-weapon given: weapons = (weapon, sub, ammo1, ammo2), and
+    what the player wears: gear = (shoes, equipment)."""
     out = TRACES / "arms{}".format(number)
     out.mkdir(parents=True, exist_ok=True)
     weapon, sub, ammo1, ammo2 = weapons
@@ -149,7 +150,8 @@ def record_arms(rom, number, place, weapons):
         WARP.format(*place) + "TRACE_NO_ENEMIES = false\nTRACE_FIRST = 1500\n"
         "TRACE_SEED = {}\nTRACE_SEED_FROM = 1640\nTRACE_ATTACK = true\n"
         "TRACE_SUBWEAPON = {}\nTRACE_WEAPONS = {{ weapon = {}, sub = {}, ammo1 = {}, ammo2 = {} }}\n"
-        .format(600 + number, "true" if sub else "false", weapon, sub, ammo1, ammo2))
+        "TRACE_GEAR = {{ shoes = {}, equipment = {} }}\n"
+        .format(600 + number, "true" if sub else "false", weapon, sub, ammo1, ammo2, *gear))
     command = [sys.executable, str(EMU / "run_mesen.py"), rom, "--frames", "8000",
                "--out", str(out)]
     for item in START_GAME:
@@ -273,14 +275,22 @@ def main():
                         help="only fights with this weapon, sub-weapon and ammunition (values of "
                         "$0517, $0518, $0501, $0502), from the places of the ordinary fights, into "
                         "local/scratch/arms")
+    parser.add_argument("--gear", metavar="SHOES,EQUIPMENT",
+                        help="with --arms: the shoes worn and the equipment ($050C, $0509)")
+    parser.add_argument("--places", metavar="LAYER,AREA,COLUMN,ROW;...",
+                        help="with --arms: fight from these places instead")
+    parser.add_argument("--out", help="with --arms: the folder, instead of local/scratch/arms")
     parser.add_argument("--jobs", type=int, default=8, help="emulators run at once")
     args = parser.parse_args()
     if args.arms:
-        TRACES = ROOT / "local" / "scratch" / "arms"
+        TRACES = ROOT / (args.out or "local/scratch/arms")
         weapons = tuple(int(v) for v in args.arms.split(","))
         places = MOBS + GUNMEN + RUFFIANS + RIDES
+        if args.places:
+            places = [tuple(int(v, 0) for v in p.split(",")) for p in args.places.split(";")]
+        gear = tuple(int(v, 0) for v in args.gear.split(",")) if args.gear else (0, 0)
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-            results = list(pool.map(lambda item: record_arms(args.rom, *item, weapons),
+            results = list(pool.map(lambda item: record_arms(args.rom, *item, weapons, gear),
                                     enumerate(places, 1)))
         sys.exit(0 if all(results) else 1)
     if args.water:

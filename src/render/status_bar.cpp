@@ -33,7 +33,7 @@ constexpr std::array<std::array<std::uint8_t, 2>, 5> kEnergyBar{
 constexpr int kMostLevels = 8;
 constexpr int kLevelsPerRow = 4;
 // Sprites, by weapon of B and by weapon of Up and B (0: none).
-constexpr std::array<std::uint8_t, 3> kWeaponIcons{1, 2, 3};
+constexpr std::array<std::uint8_t, 4> kWeaponIcons{1, 2, 3, 6};
 constexpr std::array<std::uint8_t, 3> kSubWeaponIcons{0, 4, 5};
 constexpr int kIconColumn = 0x60;
 constexpr int kSubIconColumn = 0x80;
@@ -147,7 +147,7 @@ void draw_status_bar(const assets::AssetPack &pack, const assets::Theme &theme, 
                         image);
         }
     };
-    draw_icon(kWeaponIcons[static_cast<std::size_t>(std::clamp(inventory.weapon, 0, 2))],
+    draw_icon(kWeaponIcons[static_cast<std::size_t>(std::clamp(inventory.weapon, 0, 3))],
               kIconColumn);
     draw_icon(kSubWeaponIcons[static_cast<std::size_t>(std::clamp(inventory.sub_weapon, 0, 2))],
               kSubIconColumn);

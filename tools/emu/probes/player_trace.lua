@@ -27,7 +27,7 @@ do
         for _, name in ipairs({ "drag", "lift", "up" }) do out:write(",w" .. slot .. name) end
     end
     for slot = 8, 15 do out:write(",e" .. slot .. "hitby") end
-    out:write(",opened\n")
+    out:write(",opened,gear\n")
     local count = 0
     local given, armed = false, false
     local function r(a) return emu.read(a, emu.memType.nesDebug) end
@@ -144,7 +144,7 @@ do
             out:write(string.format(",%d,%d,%d", r(0x47A + i), r(0x48C + i), r(0x456 + i)))
         end
         for i = 8, 15 do out:write("," .. r(0x456 + i)) end
-        out:write(string.format(",%d\n", r(0x5C)))
+        out:write(string.format(",%d,%d\n", r(0x5C), r(0x509)))
         -- A run can be given room for ammunition and keys, and what thieves are after: without
         -- items it would have none. Once, when it has arrived.
         if TRACE_ITEMS and not given and count > 1640 then
@@ -169,6 +169,12 @@ do
                 emu.write(0x50B, r(0x50B) | 4, emu.memType.nesDebug)
             end
             armed = true
+        end
+        -- A run can be given shoes and equipment: TRACE_GEAR = { shoes = n, equipment = bits }.
+        if TRACE_GEAR and not dressed and count > 1640 then
+            emu.write(0x50C, TRACE_GEAR.shoes, emu.memType.nesDebug)
+            emu.write(0x509, TRACE_GEAR.equipment, emu.memType.nesDebug)
+            dressed = true
         end
         -- Enemies are not implemented yet: a run can do without them.
         if TRACE_NO_ENEMIES then

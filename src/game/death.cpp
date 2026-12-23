@@ -75,6 +75,10 @@ void start_over(Inventory &inventory) {
     inventory.ammo_2 = 0;
     inventory.slingshot_shots = 0;
     inventory.has_slingshot = false;
+    inventory.shoes = kPlainShoes;
+    if (inventory.weapon == 1) {
+        inventory.weapon = 0;
+    }
 }
 
 } // namespace

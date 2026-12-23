@@ -14,6 +14,11 @@ constexpr int kSafeFrames = 60;
 constexpr int kWeaponSafeFrames = 62; // The same, set before the frame's own count.
 constexpr int kKnockbackFrames = 8;
 constexpr int kKnockbackSpeed = 0x180; // Away from where the player faces.
+// What bounces off the helmet: how it goes up and away.
+constexpr int kBounceGravity = 0x18;
+constexpr int kBounceRise = 0x180;
+constexpr int kBounceDrift = 0x80;
+constexpr int kBounceState = 3;
 constexpr int kStandingCentre = 4;     // Rows below the reference point; none while crouching.
 constexpr int kCrouchRise = 8;         // A crouching player stands up.
 constexpr int kStunFrames = 0x20;
@@ -43,6 +48,9 @@ constexpr int kTheftFrames = 0x60;
 
 void hurt(Player &player, Inventory &inventory, Yoyo &yoyo, int damage, bool by_weapon = false) {
     player.safety = kSafeFrames;
+    if ((inventory.equipment & kVest) != 0) {
+        damage = std::max(damage >> 1, 1);
+    }
     inventory.energy = std::max(inventory.energy - damage, 0);
     const PlayerState stance = player.stance();
     // Only a player on the ground is knocked back.
@@ -76,6 +84,20 @@ void hurt_by_weapon(Player &player, Inventory &inventory, Yoyo &yoyo, int damage
 }
 
 namespace {
+
+// Whether what the player wears keeps an enemy from hurting him. The helmet also sends it off.
+[[nodiscard]] bool warded(const Player &player, Object &enemy, const Inventory &inventory) {
+    const bool falls = enemy.type == ObjectType::Trap || enemy.type == ObjectType::Lurker;
+    if ((inventory.equipment & kHelmet) != 0 && falls) {
+        enemy.state = kBounceState;
+        enemy.flags = 0;
+        enemy.gravity = kBounceGravity;
+        enemy.speed_y = -kBounceRise;
+        enemy.speed_x = player.facing_left ? -kBounceDrift : kBounceDrift;
+        return true;
+    }
+    return (inventory.equipment & kCoat) != 0 && enemy.type == ObjectType::Burster;
+}
 
 void take(Object &pickup, Inventory &inventory) {
     const auto add = [](int &stock, int amount, int most) {
@@ -263,7 +285,7 @@ void step_falling_columns(Player &player, Inventory &inventory, Objects &objects
     bool busy = scrolled || objects.columns_scrolled;
     objects.columns_camera = camera;
     objects.columns_scrolled = scrolled;
-    if (objects.crushing && player.safety == 0) {
+    if (objects.crushing && player.safety == 0 && (inventory.equipment & kCoat) == 0) {
         hurt(player, inventory, objects.yoyo, kColumnDamage);
         busy = true;
     }
@@ -323,6 +345,9 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
                 if (first.type != Arm::kBoomerang || first.removed || !inventory.has_boomerang) {
                     rob(player, enemy, inventory, pack);
                 }
+            } else if (warded(player, enemy, inventory)) {
+                // As a check that finds no contact: the weapons still have their turn.
+                strike(enemy, objects, inventory, pack, kind);
             } else {
                 hurt(player, inventory, objects.yoyo, kind.damage);
             }

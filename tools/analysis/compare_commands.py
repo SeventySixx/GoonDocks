@@ -118,9 +118,14 @@ PAUSE = {
     "pause_layer1": ({"area": 0x12}, []),
     "pause_layer2": ({"area": 0x23}, []),
     "pause_layer3": ({"area": 0x31}, []),
+    # Other shoes in use; in the diving suit, where nothing can be chosen.
+    "pause_jumping": ({**ALL, "shoes": 2}, []),
+    "pause_suit": ({**ALL, "weapon": 3, "shoes": 1}, []),
+    "pause_suit_keys": ({**ALL, "weapon": 3}, ["right", "down", "left"]),
+    "pause_suit_back": ({**ALL, "weapon": 3}, ["b"]),
 }
 RAM = {"tools": [0x50A], "weapons": [0x50B], "equipment": [0x509], "rescued": [0x50D],
-       "located": [0x508], "lives": [0x22]}  # "area" is forced instead.
+       "located": [0x508], "lives": [0x22], "weapon": [0x517], "shoes": [0x50C]}  # "area" is forced instead.
 PAUSE_FIRST = 1900
 
 PAUSE_PROBE = """local n = 0

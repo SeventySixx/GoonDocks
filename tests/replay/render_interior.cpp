@@ -49,7 +49,11 @@ void run_pause(const gd::assets::AssetPack &pack, gd::game::GameState &state,
             const std::string what = token.substr(4, colon - 4);
             const int value = std::stoi(token.substr(colon + 1));
             const auto byte = static_cast<std::uint8_t>(value);
-            if (what == "equipment") {
+            if (what == "weapon") {
+                inventory.weapon = value;
+            } else if (what == "shoes") {
+                inventory.shoes = value;
+            } else if (what == "equipment") {
                 inventory.equipment = byte;
             } else if (what == "weapons") {
                 inventory.has_slingshot = (value & 2) != 0;

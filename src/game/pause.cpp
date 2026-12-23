@@ -63,7 +63,7 @@ void move(Pause &pause, Inventory &inventory, int direction) {
 
 bool owns(const Inventory &inventory, int choice) {
     constexpr int kFastShoes = 2; // Bits of the equipment.
-    constexpr int kSkates = 3;
+    constexpr int kJumpShoes = 3;
     switch (choice) {
     case 0:
     case 5:
@@ -79,7 +79,7 @@ bool owns(const Inventory &inventory, int choice) {
     case 6:
         return (inventory.equipment >> kFastShoes & 1) != 0;
     case 7:
-        return (inventory.equipment >> kSkates & 1) != 0;
+        return (inventory.equipment >> kJumpShoes & 1) != 0;
     default:
         return false;
     }
@@ -90,15 +90,17 @@ Pause open_pause(const Inventory &inventory) {
 }
 
 bool step_pause(Pause &pause, Inventory &inventory, InputFrame pressed) {
-    if (pressed.held(Button::Up)) {
+    // In the diving suit nothing can be chosen.
+    const bool can_choose = inventory.weapon != kDivingWeapon;
+    if (can_choose && pressed.held(Button::Up)) {
         change_row(pause, inventory, -1);
     }
-    if (pressed.held(Button::Down)) {
+    if (can_choose && pressed.held(Button::Down)) {
         change_row(pause, inventory, 1);
     }
-    if (pressed.held(Button::Right)) {
+    if (can_choose && pressed.held(Button::Right)) {
         move(pause, inventory, 1);
-    } else if (pressed.held(Button::Left)) {
+    } else if (can_choose && pressed.held(Button::Left)) {
         move(pause, inventory, -1);
     } else if (pressed.held(Button::B)) {
         // The whole screen is drawn again, the pointer on the weapon.

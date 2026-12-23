@@ -304,6 +304,7 @@ void use(Tool tool, Visit &visit, const assets::AssetPack &pack, Inventory &inve
                 return exit.opening == assets::Opening::Pool;
             })) {
             visit.diving = true;
+            inventory.weapon = kDivingWeapon;
             return;
         }
         break;
@@ -399,6 +400,13 @@ void look_at(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
     const assets::RoomView *view = find_view(pack, character);
     if (view == nullptr) {
         return;
+    }
+    // The suit comes off in any room, and a room with a pool gives back the yo-yo.
+    const bool pool = std::any_of(view->exits.begin(), view->exits.end(), [](const auto &exit) {
+        return exit.opening == assets::Opening::Pool;
+    });
+    if (pool || inventory.weapon == kDivingWeapon) {
+        inventory.weapon = 0;
     }
     visit.has_item = view->has_item;
     visit.item = view->item;
