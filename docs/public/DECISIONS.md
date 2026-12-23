@@ -16,7 +16,8 @@
    gives input, RAM and screenshots. The MCP forks found (Dec 2026) have little usage and were not
    audited; `Azarem/mesen2-mcp` is the candidate if interactive debugging (breakpoints, trace)
    becomes necessary, after asking the user.
-10. **Private repository, no license yet.** To be chosen before publishing.
+10. **GPL-3.0-or-later**, copyright SeventySixx (2026-12-23): whoever distributes a changed version
+    publishes its source. It covers our code and documents only, not anything read from the ROM.
 11. **Publishing targets: RecompLauncher and Quiver Launcher.** Design constraints:
     - portable archives, no installer; e.g. `GoonDocks-v1.0.0-Windows-x64.zip`,
       `GoonDocks-v1.0.0-Linux-x64.AppImage` plus a `.tar.gz` of the same folder;

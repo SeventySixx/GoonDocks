@@ -130,6 +130,12 @@ bool take_up(gd::game::GameState &state, const gd::assets::AssetPack &pack, Row 
     state.player.y = static_cast<int>(row["y"]);
     state.player.medium = gd::game::medium_at(pack.areas[state.area],
                                               state.player.camera / gd::game::kSubpixels);
+    // In water, an area entered through a gap begins with the player waiting to come out.
+    if (state.player.medium == gd::game::Medium::Water && row["state"] == 8) {
+        state.player.state = gd::game::PlayerState::Loading;
+        state.player.timer = 14;
+        state.player.speed_y = static_cast<std::int16_t>(row["vy"]);
+    }
     state.clock.frame = static_cast<std::uint8_t>(row["clock"]);
     state.clock.random = static_cast<std::uint8_t>(row["rnd"]);
     // The area as just loaded: the original's first update of it is the next frame's.
