@@ -37,11 +37,12 @@
 //         talk stamps, each u8 stamps. A stamp is u16 cells; per cell u16 offset, u8 value. u8 door
 //         steps, 2 block ids each; u8 twinkles, per twinkle u8 delay, twice u8 sprite, x, y.
 //   CEIL: u8 blocks, per block 16 tiles and u8 attribute; u8 steps, per step u8 block, u8 row.
+//   DEMO: u8 demos, per demo 16 setup bytes, u16 presses, per press u8 buttons, u8 frames.
 //   SOUN: u16 base address, u16 bytes, the bytes, 12 u16 note periods, then the tunes of
 //         themes, the views of the second room tune and the hit sounds, each u8 count and bytes.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 24;
+inline constexpr std::uint32_t kFormatVersion = 25;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -500,7 +501,28 @@ struct CeilingFall {
     friend bool operator==(const CeilingFall &, const CeilingFall &) = default;
 };
 
+// The demo of play: where each one starts and with what, and the buttons it presses.
+inline constexpr std::size_t kDemos = 3;
+inline constexpr std::size_t kDemoSetup = 16;
+
+struct DemoPress {
+    std::uint8_t buttons = 0; // The original's bits: A $80 down to Right 1.
+    std::uint8_t frames = 0;  // For which they stay held after the first.
+
+    friend bool operator==(const DemoPress &, const DemoPress &) = default;
+};
+
+struct Demo {
+    // Layer, area, column, row, then what is carried ($050B, $0507, $0503, $0505, $0501, $0506,
+    // $0502, $0504, $0500, $0517, $0518, $050E).
+    std::array<std::uint8_t, kDemoSetup> setup{};
+    std::vector<DemoPress> presses;
+
+    friend bool operator==(const Demo &, const Demo &) = default;
+};
+
 struct AssetPack {
+    std::vector<Demo> demos; // kDemos, or none.
     CeilingFall ceiling;
     SoundData sound;
     Story story;

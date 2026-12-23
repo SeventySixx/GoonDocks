@@ -81,7 +81,20 @@ bool PlaySession::select(int layer, int area, int screen) {
 }
 
 void PlaySession::step(InputFrame input) {
-    game::step(state_, pack_, input);
+    if (demo_) {
+        game::step_demo(state_, *demo_, pack_);
+    } else {
+        game::step(state_, pack_, input);
+    }
+}
+
+bool PlaySession::start_demo(std::size_t demo) {
+    game::DemoRun run;
+    if (!game::start_demo(state_, run, pack_, demo)) {
+        return false;
+    }
+    demo_ = run;
+    return true;
 }
 
 void PlaySession::resume(const game::Inventory &inventory) {
@@ -116,6 +129,10 @@ void PlaySession::respawn() {
 }
 
 IndexedImage PlaySession::image() const {
+    // The original loads dark.
+    if (demo_ && demo_->loading > 0) {
+        return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, 0x0F);
+    }
     if (state_.ending) {
         return draw_ending(pack_, *state_.ending);
     }

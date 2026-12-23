@@ -44,6 +44,13 @@ def mixed(length):
         requests.append((at + step, "pause", 1 if step in (100, 200, 300) else 0))
     requests += [(at + 302, "play", 0x5F), (at + 500, "restrict", 1), (at + 510, "play", 0x20),
                  (at + 520, "play", 0x37), (at + 700, "restrict", 0), (at + 710, "play", 0x59)]
+    # Pauses after each of a few effects, so that leaving them finds the second effect's volume
+    # set.
+    at += 800
+    for sound in range(0x01, 0x20):
+        requests += [(at, "play", sound), (at + 1, "play", 0x03), (at + 5, "pause", 1),
+                     (at + 20, "pause", 0)]
+        at += 60
     return requests, at + length
 
 
@@ -83,6 +90,12 @@ emu.addEventCallback(function()
         if what == "play" then ram({MAILBOX}, value)
         elseif what == "pause" then ram(0x15, value) ram(0xEE, 1)
         else ram(0x532, value) end
+        if what == "pause" and value == 0 then
+            -- What the game writes as it leaves the pause (7:E3F0), from its own memory.
+            log[#log + 1] = string.format("%d 0 48", frame - {FIRST})
+            log[#log + 1] = string.format("%d 8 %d", frame - {FIRST},
+                                          emu.read(0xD7, emu.memType.nesDebug))
+        end
         next_request = next_request + 1
     end
 end, emu.eventType.endFrame)

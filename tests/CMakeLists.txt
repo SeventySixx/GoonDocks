@@ -56,6 +56,8 @@ add_executable(gd_password replay/password_check.cpp)
 target_link_libraries(gd_password PRIVATE gd_game)
 
 # Logs what the sound driver writes to the chip (tools/analysis/compare_sounds.py).
+add_executable(gd_demo replay/demo_check.cpp)
+target_link_libraries(gd_demo PRIVATE gd_game)
 add_executable(gd_sound replay/sound_log.cpp)
 target_link_libraries(gd_sound PRIVATE gd_audio)
 
@@ -96,6 +98,15 @@ if(EXISTS "${GD_TEST_ROM}")
         set_tests_properties(replay PROPERTIES FIXTURES_REQUIRED imported_assets TIMEOUT 900)
     else()
         message(STATUS "No traces in local/traces: the replay test is not registered")
+    endif()
+
+    if(EXISTS "${PROJECT_SOURCE_DIR}/local/demo/player.csv")
+        foreach(demo RANGE 2)
+            add_test(NAME demo_${demo}
+                COMMAND gd_demo ${CMAKE_CURRENT_BINARY_DIR}/imported/goondocks.assets ${demo}
+                    "${PROJECT_SOURCE_DIR}/local/demo/player.csv")
+            set_tests_properties(demo_${demo} PROPERTIES FIXTURES_REQUIRED imported_assets)
+        endforeach()
     endif()
 else()
     message(STATUS "GD_TEST_ROM not found: the ROM import test is not registered")

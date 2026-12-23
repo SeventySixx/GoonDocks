@@ -358,6 +358,37 @@ std::uint16_t bank_word(const Prg &prg, int bank, std::size_t address, bool &ok)
     return static_cast<std::uint16_t>(low | bank_byte(prg, bank, address + 1, ok) << 8);
 }
 
+// The demo of play (mode 2, bank 5): three set-ups and the buttons of each.
+constexpr int kDemoBank = 5;
+constexpr std::size_t kDemoSetups = 0xB585;
+constexpr std::size_t kDemoStreams = 0xB60B;
+constexpr std::size_t kDemoStreamBytes = 256; // Indexed by a byte.
+constexpr std::uint8_t kDemoEnd = 0xFF;
+
+bool convert_demos(std::span<const std::uint8_t> data, std::vector<assets::Demo> &demos) {
+    const Prg prg(data);
+    bool ok = true;
+    demos.resize(assets::kDemos);
+    for (std::size_t i = 0; i < demos.size(); ++i) {
+        assets::Demo &demo = demos[i];
+        for (std::size_t n = 0; n < demo.setup.size(); ++n) {
+            demo.setup[n] = bank_byte(prg, kDemoBank, kDemoSetups + i * demo.setup.size() + n, ok);
+        }
+        // The set-up moves the counter on before the buttons are read: they are the next one's.
+        const std::size_t stream =
+            bank_word(prg, kDemoBank, kDemoStreams + 2 * ((i + 1) % demos.size()), ok);
+        // The first pair is stepped over.
+        for (std::size_t at = 2; ok && at < kDemoStreamBytes; at += 2) {
+            const std::uint8_t buttons = bank_byte(prg, kDemoBank, stream + at, ok);
+            if (buttons == kDemoEnd) {
+                break;
+            }
+            demo.presses.push_back({buttons, bank_byte(prg, kDemoBank, stream + at + 1, ok)});
+        }
+    }
+    return ok;
+}
+
 // Half sizes packed in a byte: width in the high nibble.
 assets::HitBox hit_box(std::uint8_t packed) {
     return {static_cast<std::uint8_t>(packed >> 4), static_cast<std::uint8_t>(packed & 0x0F)};
@@ -1512,7 +1543,7 @@ ConvertResult convert(const Rom &rom) {
         return fail("invalid sprite data");
     }
     if (!convert_pictures(rom.prg, pack) || !convert_story(rom.prg, pack) ||
-        !convert_sound(rom.prg, pack.sound) || !convert_ceiling(rom.prg, pack.ceiling)) {
+        !convert_sound(rom.prg, pack.sound) || !convert_ceiling(rom.prg, pack.ceiling) || !convert_demos(rom.prg, pack.demos)) {
         return fail("invalid title data");
     }
     if (!convert_pause(rom.prg, pack)) {

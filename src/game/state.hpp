@@ -43,6 +43,7 @@ struct GameState {
     InputFrame previous; // Buttons held on the last frame.
     bool up_used = false;
     bool frozen = false; // Paused with Select.
+    bool demo = false;   // The demo of play draws its random numbers from the frame counter.
     // Music, chosen when an area is come into.
     int theme = -1; // Whose tune plays, or none.
     bool intro_played = false;

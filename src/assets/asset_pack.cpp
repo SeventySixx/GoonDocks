@@ -18,6 +18,7 @@ constexpr std::string_view kPauseTag = "PAUS";
 constexpr std::string_view kStoryTag = "STRY";
 constexpr std::string_view kSoundTag = "SOUN";
 constexpr std::string_view kCeilingTag = "CEIL";
+constexpr std::string_view kDemoTag = "DEMO";
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -718,6 +719,34 @@ bool read_ceiling(Reader reader, CeilingFall &ceiling) {
     return valid && reader.finished();
 }
 
+Bytes write_demos(const std::vector<Demo> &demos) {
+    Bytes out;
+    put(out, count_of(demos), 1);
+    for (const Demo &demo : demos) {
+        out.insert(out.end(), demo.setup.begin(), demo.setup.end());
+        put(out, count_of(demo.presses), 2);
+        for (const DemoPress &press : demo.presses) {
+            put(out, press.buttons, 1);
+            put(out, press.frames, 1);
+        }
+    }
+    return out;
+}
+
+bool read_demos(Reader reader, std::vector<Demo> &demos) {
+    demos.resize(reader.u8());
+    for (Demo &demo : demos) {
+        const auto setup = reader.bytes(demo.setup.size());
+        std::copy(setup.begin(), setup.end(), demo.setup.begin());
+        demo.presses.resize(reader.u16());
+        for (DemoPress &press : demo.presses) {
+            press.buttons = reader.u8();
+            press.frames = reader.u8();
+        }
+    }
+    return reader.finished();
+}
+
 bool read_interiors(Reader reader, Interiors &interiors) {
     const auto screen = reader.bytes(reader.u16());
     if (!screen.empty() && screen.size() != kStaticScreenBytes) {
@@ -962,7 +991,7 @@ LoadResult reject(std::string message) {
 } // namespace
 
 std::vector<std::uint8_t> serialize(const AssetPack &pack) {
-    const std::array<std::pair<std::string_view, Bytes>, 11> sections{{
+    const std::array<std::pair<std::string_view, Bytes>, 12> sections{{
         {kGraphicsTag, write_graphics(pack.graphics_sets)},
         {kPaletteTag, write_palettes(pack.palettes)},
         {kThemeTag, write_themes(pack.themes)},
@@ -974,6 +1003,7 @@ std::vector<std::uint8_t> serialize(const AssetPack &pack) {
         {kStoryTag, write_story(pack.story)},
         {kSoundTag, write_sound(pack.sound)},
         {kCeilingTag, write_ceiling(pack.ceiling)},
+        {kDemoTag, write_demos(pack.demos)},
     }};
     Bytes out;
     put_text(out, kMagic);
@@ -1016,6 +1046,7 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
     bool has_story = false;
     bool has_sound = false;
     bool has_ceiling = false;
+    bool has_demos = false;
     std::optional<Reader> picture_body;
     const std::uint32_t section_count = header.number(4);
     for (std::uint32_t i = 0; i < section_count && header.ok(); ++i) {
@@ -1045,6 +1076,8 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
             has_pause = read_pause(body, pack.pause);
         } else if (name == kStoryTag && !has_story) {
             has_story = read_story(body, pack.story);
+        } else if (name == kDemoTag && !has_demos) {
+            has_demos = read_demos(body, pack.demos);
         } else if (name == kCeilingTag && !has_ceiling) {
             has_ceiling = read_ceiling(body, pack.ceiling);
         } else if (name == kSoundTag && !has_sound) {
@@ -1053,7 +1086,7 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
     }
     has_pictures = has_graphics && picture_body && read_pictures(*picture_body, pack, pack.pictures);
     if (!header.ok() || !has_pictures || !has_graphics || !has_palettes || !has_themes || !has_areas ||
-        !has_sprites || !has_interiors || !has_pause || !has_story || !has_sound || !has_ceiling || !references_are_valid(pack) ||
+        !has_sprites || !has_interiors || !has_pause || !has_story || !has_sound || !has_ceiling || !has_demos || !references_are_valid(pack) ||
         !interiors_are_valid(pack)) {
         return reject("corrupted asset pack");
     }

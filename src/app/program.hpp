@@ -12,15 +12,17 @@ namespace gd {
 
 // What the original does around the game: the title, the copyright page and the START/CONTINUE
 // menu, the password screen behind CONTINUE, then the game, and the title again if it is given up.
-// A title left alone tells the story, then comes back; the original's demo of play is not done.
+// A title left alone scrolls in, shows the copyright page and tells the story, then comes to rest
+// and, after the copyright page, plays a demo of play, and starts over.
 class Program {
 public:
     enum class Mode {
         Title,
         IdleCopyright, // The first two screens of the title left alone.
         Story,
-        TitleWait,
-        Copyright,
+        RestTitle, // The title at rest, and the copyright page after it: from here
+        Copyright, // Start opens the menu, and left alone they lead to the demo.
+        Demo,
         Menu,
         Password,
         Starting,
@@ -45,6 +47,8 @@ private:
     [[nodiscard]] bool start_game();
     void read_password();
     void step_story();
+    void start_demo();
+    void change(Mode mode);
     [[nodiscard]] IndexedImage password_image() const;
 
     const assets::AssetPack &pack_;
@@ -54,6 +58,7 @@ private:
     Mode mode_ = Mode::Title;
     InputFrame previous_;
     int frames_ = 0;       // In the current mode.
+    std::size_t demo_ = 0; // The one to play next.
     bool continuing_ = false; // The menu's pointer is on CONTINUE.
     game::PasswordEntry entry_;
     game::Typewriter story_{.page = assets::kIntroPage};

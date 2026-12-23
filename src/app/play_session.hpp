@@ -2,6 +2,7 @@
 
 #include "assets/asset_pack.hpp"
 #include "core/input_frame.hpp"
+#include "game/demo.hpp"
 #include "game/state.hpp"
 #include "render/room_image.hpp"
 
@@ -22,6 +23,10 @@ public:
     // False, changing nothing, if there is no such screen.
     [[nodiscard]] bool select(int layer, int area, int screen);
     void step(InputFrame input);
+    // Plays a demo of play instead: step() then takes no notice of what it is given. False if
+    // the pack has no such demo.
+    [[nodiscard]] bool start_demo(std::size_t demo);
+    [[nodiscard]] bool demo_over() const { return demo_ && demo_->over; }
     // Takes up a game from what a password says, at the place already selected.
     void resume(const game::Inventory &inventory);
     // Whether the player has given the game up, after the last life.
@@ -43,6 +48,7 @@ private:
     std::size_t start_area_ = 0;
     std::size_t screen_ = 0;
     game::GameState state_;
+    std::optional<game::DemoRun> demo_;
 };
 
 // Where to put a player entering a screen: standing near its middle, low rather than high. Not

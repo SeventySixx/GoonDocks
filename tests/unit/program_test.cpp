@@ -49,11 +49,14 @@ void tap(Program &program, Button button) {
     program.step({});
 }
 
-void reach_menu(Program &program) {
-    tap(program, Button::Start);
-    for (int i = 0; i < 0x80; ++i) {
+void pass(Program &program, int frames) {
+    for (int i = 0; i < frames; ++i) {
         program.step({});
     }
+}
+
+void reach_menu(Program &program) {
+    tap(program, Button::Start);
     tap(program, Button::Start);
     REQUIRE(program.mode() == Program::Mode::Menu);
 }
@@ -81,7 +84,44 @@ TEST_CASE("a title left alone tells the story and comes back") {
     CHECK(program.mode() == Program::Mode::Story);
     program.step({}); // There is no page to type in this pack.
     program.step({});
+    CHECK(program.mode() == Program::Mode::RestTitle);
+}
+
+TEST_CASE("the title left alone scrolls in from the left") {
+    const assets::AssetPack pack = title_pack();
+    Program program(pack, 0, 2, 0);
+    CHECK(program.image()[1] == 0x0F); // Only its last column is in yet.
+    pass(program, 255 - 4);
+    CHECK(program.image()[0] == 0x30); // What is left of the tile.
+    CHECK(program.image()[4] == 0x21);
+    CHECK(program.image()[255] == 0x0F);
+    pass(program, 4);
+    CHECK(program.image()[7] == 0x30);
+    CHECK(program.image()[255] == 0x21);
+}
+
+TEST_CASE("the title at rest leads to the demo of play, and back to the title") {
+    assets::AssetPack pack = title_pack();
+    assets::Demo demo;
+    demo.setup[1] = 2;            // Its area.
+    demo.presses = {{0, 9}};      // Ten frames of nothing.
+    pack.demos = {demo};
+    Program program(pack, 0, 2, 0);
+    tap(program, Button::Select);
+    REQUIRE(program.mode() == Program::Mode::RestTitle);
+    pass(program, 257);
+    CHECK(program.mode() == Program::Mode::Copyright);
+    pass(program, 256);
+    REQUIRE(program.mode() == Program::Mode::Demo);
+    CHECK(program.image()[0] == 0x0F);
+    pass(program, 100);
     CHECK(program.mode() == Program::Mode::Title);
+
+    tap(program, Button::Start);
+    pass(program, 257 + 256);
+    REQUIRE(program.mode() == Program::Mode::Demo);
+    tap(program, Button::Start);
+    CHECK(program.mode() == Program::Mode::RestTitle);
 }
 
 TEST_CASE("the title leads to the copyright page, the menu and then the game") {
@@ -92,14 +132,9 @@ TEST_CASE("the title leads to the copyright page, the menu and then the game") {
     CHECK(program.mode() == Program::Mode::Title);
 
     tap(program, Button::Start);
-    CHECK(program.mode() == Program::Mode::TitleWait);
-    tap(program, Button::Start); // Not heard while the title waits.
-    CHECK(program.mode() == Program::Mode::TitleWait);
-    for (int i = 0; i < 0x78 && program.mode() == Program::Mode::TitleWait; ++i) {
-        program.step({});
-    }
-    CHECK(program.mode() == Program::Mode::Copyright);
-
+    CHECK(program.mode() == Program::Mode::RestTitle);
+    tap(program, Button::Select); // Not heard here.
+    CHECK(program.mode() == Program::Mode::RestTitle);
     tap(program, Button::Start);
     CHECK(program.mode() == Program::Mode::Menu);
     tap(program, Button::Start);

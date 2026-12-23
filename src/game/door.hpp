@@ -1,5 +1,7 @@
 #pragma once
 
+#include "game/objects.hpp"
+
 #include <cstdint>
 
 // Going through a door: it opens, the player goes in or comes out, and it closes again.
@@ -11,6 +13,7 @@ struct DoorScene {
     std::uint8_t room = 0;    // The one behind it, when going in.
     int x = 0;                // Left edge of the door, in world pixels,
     int y = 0;                // and its top, in screen pixels.
+    Clock loaded{};           // When the original loads the area, coming out.
 };
 
 // What of a door scene is on the screen.

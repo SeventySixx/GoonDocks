@@ -1500,6 +1500,7 @@ void sluggard(Object &enemy, const Surroundings &world) {
     switch (enemy.state) {
     case 0:
         start_chaser_flags(enemy, world);
+        go_towards_player(enemy, world);
         animate(enemy, world, 0);
         enemy.aux = kSluggardWait;
         next_state(enemy);

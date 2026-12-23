@@ -15,6 +15,14 @@
 namespace gd::game {
 namespace {
 
+// The counters after one more frame.
+[[nodiscard]] Clock next_clock(const GameState &state) {
+    const auto frame = static_cast<std::uint8_t>(state.clock.frame + 1);
+    const int random =
+        state.demo ? frame + frame / 2 : state.clock.random + frame + 1;
+    return {.frame = frame, .random = static_cast<std::uint8_t>(random)};
+}
+
 constexpr int kOutOfScreenRow = 0xE0;
 constexpr int kLowEnergy = 16;
 
@@ -108,11 +116,15 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame held
             state.theme = -1;
             state.visit.reset();
             state.up_used = true;
-            // Through the door, if the room has one there; other ways out arrive at once.
-            const assets::Door *door = door_of(pack, state.area, room);
+            // Through a door, if there is one there, of this room or of another; other ways
+            // out arrive at once.
             const int column = state.player.camera / kSubpixels + state.player.x / kSubpixels;
-            if (door != nullptr && std::abs(door->x - column) < kScreenWidth / 4) {
-                state.door = DoorScene{.out = true, .room = room, .x = door->x, .y = door->y};
+            if (const assets::Door *door = door_near(pack, state.area, column)) {
+                state.door = DoorScene{.out = true,
+                                       .room = room,
+                                       .x = door->x,
+                                       .y = door->y,
+                                       .loaded = next_clock(state)};
             } else {
                 enter_area(state, pack);
             }
@@ -164,7 +176,12 @@ void step_door(GameState &state, const assets::AssetPack &pack) {
     const DoorScene over = scene;
     state.door.reset();
     if (over.out) {
+        // The original loads the area as soon as the room is left: its counters then decide
+        // the waits of the enemies' slots.
+        const Clock now = state.clock;
+        state.clock = over.loaded;
         enter_area(state, pack);
+        state.clock = now;
     } else {
         state.visit = Visit{over.room};
         look_at(*state.visit, pack, state.inventory, pack.interiors.rooms[over.room].character);
@@ -199,8 +216,7 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
         state.pause = open_pause(state.inventory);
         return;
     }
-    ++state.clock.frame;
-    state.clock.random = static_cast<std::uint8_t>(state.clock.random + state.clock.frame + 1);
+    state.clock = next_clock(state);
     if (state.ending) {
         step_ending(*state.ending, pack, state.clock.frame, pressed);
         if (state.ending->typing.struck) {
@@ -284,7 +300,9 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     advance(state, pack, input);
     if (state.area_entered && !state.visit && !state.death) {
         state.area_entered = false;
-        choose_music(state, pack);
+        if (!state.demo) { // The original's demo is played without a tune.
+            choose_music(state, pack);
+        }
     }
     gather(state);
 }

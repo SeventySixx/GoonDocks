@@ -24,6 +24,10 @@ namespace gd::game {
 [[nodiscard]] const assets::Door *door_of(const assets::AssetPack &pack, std::size_t area,
                                           std::uint8_t room);
 
+// A door of an area at about a world column, or none.
+[[nodiscard]] const assets::Door *door_near(const assets::AssetPack &pack, std::size_t area,
+                                            int column);
+
 // The room behind the door the player stands at, if any and if it is not locked.
 [[nodiscard]] std::optional<std::uint8_t> find_door(const assets::AssetPack &pack, std::size_t area,
                                                     const Player &player, const Objects &objects);

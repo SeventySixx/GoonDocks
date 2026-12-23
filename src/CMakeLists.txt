@@ -13,7 +13,7 @@ add_library(gd_input STATIC input/input_mapping.cpp)
 target_link_libraries(gd_input PUBLIC gd_core SDL3::SDL3)
 
 add_library(gd_game STATIC game/level.cpp game/collision.cpp game/player.cpp
-    game/world.cpp game/animation.cpp game/damage.cpp game/enemies.cpp game/yoyo.cpp game/door.cpp game/weapons.cpp game/objects.cpp
+    game/world.cpp game/animation.cpp game/damage.cpp game/enemies.cpp game/yoyo.cpp game/door.cpp game/demo.cpp game/weapons.cpp game/objects.cpp
     game/state.cpp game/death.cpp game/rooms.cpp game/pause.cpp
     game/password.cpp game/typewriter.cpp game/game_over.cpp game/finale.cpp game/ending.cpp)
 target_link_libraries(gd_game PUBLIC gd_assets gd_core)

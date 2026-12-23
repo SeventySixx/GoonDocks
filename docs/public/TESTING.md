@@ -203,11 +203,23 @@ Repeats those traced runs with screenshots, draws the same states with the game'
 frames earlier. Last run (2026-12-20): 287 of 302 boxes identical; the others have enemies in
 front, the blinking after a hit or the death animation, none of which is drawn yet.
 
+## The demo of play
+    python tools/emu/run_mesen.py ROM --frames 16000 --probe tools/emu/probes/demo_trace.lua \
+        --probe tools/emu/probes/player_trace.lua --out local/demo
+
+records the original playing its three demos in turn. With that trace in `local/demo`, CMake
+registers the tests `demo_0` to `demo_2`: `gd_demo` plays each demo from the asset pack through the
+game logic and compares the player's area, position and energy on every frame of play.
+`gd_demo PACK N local/demo/player.csv --all` lists every difference. All three agree
+(6,131 frames compared, 2026-12-23).
+
 ## Sound
 `tools/analysis/compare_sounds.py ROM PACK build/local/tests/gd_sound` makes the original play every
 sound, and a few on top of each other with pauses, and compares each frame's writes to the sound chip
 with those of our driver. All must be equal. The original is patched in the emulator's memory only:
-its logic is stopped and it takes requests from a byte of RAM. The scripts live in the tool.
+its logic is stopped and it takes requests from a byte of RAM. The scripts live in the tool. Leaving
+the pause, the game writes to the chip by itself (`7:E3F0`); with the logic stopped, the probe adds
+those two writes from the original's memory.
 
 What the game asks for is checked by unit tests. To see what the original asks for in a given run,
 log `cpu.a` in a Mesen probe on execution of `$C1CC`.

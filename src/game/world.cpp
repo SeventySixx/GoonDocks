@@ -3,6 +3,7 @@
 #include "core/screen.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace gd::game {
 namespace {
@@ -127,6 +128,17 @@ const assets::Door *door_of(const assets::AssetPack &pack, std::size_t area, std
     const assets::Area &here = pack.areas[area];
     for (const assets::Door &door : pack.interiors.doors) {
         if (door.layer == here.layer && door.area == here.index && door.room == room) {
+            return &door;
+        }
+    }
+    return nullptr;
+}
+
+const assets::Door *door_near(const assets::AssetPack &pack, std::size_t area, int column) {
+    const assets::Area &here = pack.areas[area];
+    for (const assets::Door &door : pack.interiors.doors) {
+        if (door.layer == here.layer && door.area == here.index &&
+            std::abs(door.x - column) < kScreenWidth / 4) {
             return &door;
         }
     }

@@ -187,6 +187,12 @@ void SoundDriver::restore(std::size_t slot, std::vector<RegisterWrite> &out) {
 }
 
 void SoundDriver::tick(std::vector<RegisterWrite> &out) {
+    // Coming out of the pause the game itself (7:E3F0) quiets the first pulse and writes to the
+    // triangle's register what the second effect last wrote as its volume.
+    if (silence_due_ && !paused_) {
+        out.push_back({0x0, kQuiet});
+        out.push_back({0x8, slots_[kFirstEffect + 1].volume});
+    }
     if (!waiting_.empty() && !paused_ && slots_[kFirstEffect].sound == 0 &&
         slots_[kFirstEffect + 1].sound == 0) {
         // Silence comes first among them, and would forget the rest.
