@@ -193,6 +193,7 @@ struct Holdings {
     Progress &progress;
     int &drop_countdown;
     Sounds &sounds;
+    bool blast;
 };
 
 // Updates one slot; an enemy may make another object, which is returned.
@@ -237,7 +238,8 @@ std::optional<Made> update(Object &object, std::size_t slot, const assets::Asset
         } else if (has_behaviour(object.type)) {
             made = step_enemy(object,
                               {slot, everyone, pack, area, camera / kSubpixels, player.x, player.y,
-                               clock, holdings.inventory, holdings.progress, player.water, holdings.sounds});
+                               clock, holdings.inventory, holdings.progress, player.water, holdings.sounds,
+                               holdings.blast});
         }
         break;
     }
@@ -311,18 +313,20 @@ void place_enemy(Object &object, const assets::AssetPack &pack, const assets::En
                  int column, int camera) {
     // The fraction of the camera carries over, as in the original.
     const int fraction = -camera & 0xFF;
-    const int hit_points = object.hit_points; // Not reset when a slot is reused.
-    const int delay = 0;
+    // Hit points, speeds and the way it faces are not reset when a slot is reused.
+    const Object before = object;
     object = {.type = static_cast<ObjectType>(spawn.type),
               .x = (column - (fraction != 0 ? 1 : 0)) * kSubpixels + fraction,
               .y = spawn.y,
-              .delay = delay};
+              .speed_x = before.speed_x,
+              .speed_y = before.speed_y,
+              .direction = before.direction};
     if (spawn.type < pack.enemies.size()) {
         const assets::EnemyKind &kind = pack.enemies[spawn.type];
         if (has_behaviour(object.type)) {
             object.concealed = spawn.type == 0x18;
             // Nothing is set until its own first update.
-            object.hit_points = hit_points;
+            object.hit_points = before.hit_points;
             start_animation(object.animation, static_cast<AnimationId>(kind.animations.front()));
         } else {
             // A type whose behaviour is not written yet keeps its slot, marked and untouchable.
@@ -516,11 +520,16 @@ void step_objects(Objects &objects, const assets::AssetPack &pack, const assets:
         look_for_dwellers(objects, pack, area, viewer);
     }
     look_for_intruders(objects, pack, area, camera, shift);
+    // Read before any enemy acts: they do not move the weapons.
+    const bool blast = std::ranges::any_of(objects.arms, [](const Arm &arm) {
+        return arm.type == Arm::kBomb && arm.state == 2;
+    });
     for (std::size_t slot = 0; slot < objects.slots.size(); ++slot) {
         if (const auto made =
                 update(objects.slots[slot], slot, pack, area, camera, shift, clock,
                        {camera, viewer.x / kSubpixels, viewer.y / kSubpixels, viewer.water},
-                       objects.slots, {inventory, progress, objects.drop_countdown, objects.sounds})) {
+                       objects.slots,
+                       {inventory, progress, objects.drop_countdown, objects.sounds, blast})) {
             place_made(objects, *made);
         }
     }

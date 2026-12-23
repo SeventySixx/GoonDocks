@@ -242,3 +242,20 @@ To look at something in the original that a new game does not lead to, a probe c
 player as the area is loaded: on the execution of `$E07D` write `$58` (column, 16 pixels each) and
 `$59` (row), and `$20`/`$3D` for the area (as `force_area.lua` does). Used for the doors (screens
 and `$1C` frame by frame), the ceilings of area 1:5 and the themes of area 0:7.
+
+## Games the tool plays by itself
+    python tools/emu/explore.py ROM [--parallel 8] [--seed N] [--only TEXT] [--compare-only]
+`build/local/tests/gd_lockstep PACK --jobs` lists every screen of every area and every door. For
+each, `explore.py` starts a new game in Mesen, rewrites the start position in memory
+(`probes/explore.lua`), gives every tool and weapon, and plays random buttons (at a door:
+`probes/explore_room.lua`). Then two comparisons run, and `local/explore/report.txt` lists where
+they part:
+- `gd_lockstep PACK DIR` (`tests/replay/lockstep.cpp`) lets the port run by itself on the same
+  buttons and compares place, energy and keys. It puts the port back where the original is after
+  a load, a room or a death, and skips the frames on which the original lags.
+  `SLOTS=1` also prints the first enemy or platform that differs; `DUMP=frame` prints eight
+  frames from there.
+- `gd_replay --all` checks enemies, weapons and columns against the trace frame by frame.
+
+`--compare-only` compares the traces already made, after a change to the port. A difference is a
+lead, not a verdict: the port does not get everything the original had in memory when it starts.

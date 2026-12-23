@@ -170,7 +170,8 @@ constexpr int kLeaperShift = 6;
 constexpr int kLeaperSpeed = -0x400;
 constexpr int kLeaperGravity = 0x28;
 constexpr int kLeaperLimit = 4;
-constexpr int kStalkerType = 0x12; // Keeps its distance from the player, and jumps walls.
+constexpr int kStalkerType = 0x12; // Keeps its distance from the player, and jumps walls;
+constexpr int kKeeperType = 0x1C;  // so does this one.
 constexpr int kStalkerNear = 0x28; // It backs away from a player this near,
 constexpr int kStalkerFar = 0x40;  // and goes for one this far.
 constexpr int kStalkerEdgeNear = 0x30;
@@ -188,6 +189,7 @@ constexpr int kLanceTime = 0x20; // The lance comes out when this much of the da
 constexpr int kLanceReach = 12;
 constexpr std::size_t kLanceFirstSlot = 8;
 constexpr int kLurkerType = 0x18; // Lies unseen; only an explosion moves it.
+constexpr std::array<int, 4> kLurkerColumns{0x20, 0x58, 0x90, 0xC8}; // 0:ACC8.
 constexpr int kThiefType = 0x1A;
 constexpr int kThiefFrames = 0xC0; // Type 26 follows the player this long, in fours,
 constexpr int kThiefPull = 0x10;   // gaining this much speed a frame
@@ -344,7 +346,13 @@ struct Probe {
 }
 
 void move_x(Object &enemy) {
+    const bool was_off = column_of(enemy) < 0 || column_of(enemy) >= kScreenWidth;
     enemy.x += enemy.speed_x;
+    // 98E8: coming back from off the screen clears the flag at once, without waiting for the
+    // end of the frame.
+    if (was_off && column_of(enemy) >= 0 && column_of(enemy) < kScreenWidth) {
+        enemy.hidden = false;
+    }
 }
 
 void move_y(Object &enemy) {
@@ -357,7 +365,6 @@ void move_y(Object &enemy) {
 void settle(Object &enemy, const Surroundings &world) {
     const int below = kind_of(enemy, world).reach.y;
     enemy.y = ((enemy.y & 0xF8) + (-(below & 7) & 7)) & 0xFF;
-    enemy.y_fraction = 0;
 }
 
 // 91AB: a jump or a fall, and what it meets. When it lands, the state moves on.
@@ -386,6 +393,7 @@ void fall(Object &enemy, const Surroundings &world) {
         return;
     }
     settle(enemy, world);
+    enemy.y_fraction = 0; // Only here: elsewhere the fraction stays.
     enemy.timer = kLandedFrames;
     next_state(enemy);
 }
@@ -1319,6 +1327,7 @@ std::optional<Made> make_faller(const Object &parent, const Surroundings &world,
     child.type = parent.type;
     child.state = static_cast<std::uint8_t>(state);
     child.hidden = false;
+    child.aux = 0; // It does not wait before it flies.
     animate(child, world, 0);
     start_chaser_flags(child, world);
     child.x = across * 256 + (parent.x & 0xFF);
@@ -1559,19 +1568,46 @@ void trap(Object &enemy, const Surroundings &world) {
 
 // A9F4 and AC53: type 24 lies unseen. An explosion would make copies of it; there are no weapons
 // that explode yet.
-void lurker(Object &enemy, const Surroundings &world) {
+// 9844: what it does as it is set up, and as a copy of it appears.
+void start_lurker(Object &enemy, const Surroundings &world) {
+    start_chaser_flags(enemy, world);
+    animate(enemy, world, 0);
+    enemy.gravity = kTrapGravity;
+    enemy.fall_limit = kTrapLimit;
+    enemy.timer = 0;
+    enemy.speed_y = kTrapSpeed;
+}
+
+// AC53: an explosion brings down another like it, somewhere across the screen.
+std::optional<Made> lurker(Object &enemy, const Surroundings &world) {
     if (enemy.state == 0) {
-        start_chaser_flags(enemy, world);
-        animate(enemy, world, 0);
-        enemy.gravity = kTrapGravity;
-        enemy.fall_limit = kTrapLimit;
-        enemy.timer = 0;
-        enemy.speed_y = kTrapSpeed;
+        start_lurker(enemy, world);
         next_state(enemy);
-    } else {
-        enemy.flags = 0;
-        enemy.concealed = true;
+        return std::nullopt;
     }
+    if (enemy.state != 1) {
+        trap(enemy, world); // The copies fall as type 23 does.
+        return std::nullopt;
+    }
+    enemy.flags = 0;
+    enemy.concealed = true;
+    const std::size_t turn = (world.clock.frame >> 3) & 3;
+    const std::size_t slot = turn + kFirstFallerSlot;
+    if (!world.blast || world.slot != kFirstDwellerSlot || world.slots[slot].type != ObjectType::None) {
+        return std::nullopt;
+    }
+    // What the slot held before stays where nothing sets it.
+    Object child = world.slots[slot];
+    child.type = enemy.type;
+    child.state = 2;
+    child.hidden = false;
+    child.concealed = false;
+    child.y = enemy.y;
+    go(child, world, enemy.direction == 0);
+    const int across = kLurkerColumns[turn] + ((world.clock.random >> 2) & 0x1F);
+    child.x = across * 256 + (enemy.x & 0xFF);
+    start_lurker(child, world);
+    return Made{child, slot};
 }
 
 // A speed pulled one way, held at the top one.
@@ -2633,6 +2669,11 @@ std::optional<Made> bring_out_lance(Object &rider, const Surroundings &world) {
     return std::nullopt;
 }
 
+// A7EA: the stalkers that carry one.
+[[nodiscard]] bool holds_lance(int type) {
+    return type == kRiderType || type == kKeeperType;
+}
+
 // A7A3: a dash at double speed.
 std::optional<Made> stalker_dash(Object &enemy, const Surroundings &world) {
     if (enemy.phase == 0) {
@@ -2662,7 +2703,7 @@ std::optional<Made> stalker_dash(Object &enemy, const Surroundings &world) {
     if (probe.no_ground_ahead || probe.wall) {
         enemy.x = before;
     }
-    if (static_cast<int>(enemy.type) != kRiderType) {
+    if (!holds_lance(static_cast<int>(enemy.type))) {
         return std::nullopt;
     }
     if (enemy.timer > kLanceTime) {
@@ -2682,7 +2723,7 @@ std::optional<Made> stalker_dash(Object &enemy, const Surroundings &world) {
 void lance(Object &enemy, const Surroundings &world) {
     start_chaser_flags(enemy, world);
     const ObjectType holder = world.slots[static_cast<std::size_t>(enemy.shot) % kSlots].type;
-    if (static_cast<int>(holder) != kRiderType) {
+    if (!holds_lance(static_cast<int>(holder))) {
         enemy.type = ObjectType::Removed;
     }
 }
@@ -2735,6 +2776,7 @@ bool has_behaviour(ObjectType type) {
     case 8:
     case 0x0C:
     case kStalkerType:
+    case kKeeperType:
     case kRiderType:
     case kLanceType:
     case kStillHopperType:
@@ -2780,6 +2822,7 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
     if (enemy.state < 2 && type != 0x10 && type != 0x11 && type != 0x17 && type != kBombType &&
         type != 0x13 && type != 0x14 && type != 0x15 && type != 0x16 && type != 0x23 && type != 7 &&
         type != 8 && type != kBobberType && type != 0x0C && type != kStalkerType &&
+        type != kKeeperType &&
         type != kRiderType && type != kLanceType && type != kStillHopperType &&
         type != kLeaperType && type != kSwooperType && type != 0x0F && type != 0x1E &&
         type != kShotType && type != kLurkerType && type != kThiefType && type != kTongueType &&
@@ -2844,6 +2887,7 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
     case kLeaperType:
         return leaper(enemy, world);
     case kStalkerType:
+    case kKeeperType:
     case kRiderType:
         return stalker(enemy, world);
     case kLanceType:
@@ -2870,8 +2914,7 @@ std::optional<Made> step_enemy(Object &enemy, const Surroundings &world) {
     case kSplitterType:
         return splitter(enemy, world);
     case kLurkerType:
-        lurker(enemy, world);
-        break;
+        return lurker(enemy, world);
     case kThiefType:
         thief(enemy, world);
         break;

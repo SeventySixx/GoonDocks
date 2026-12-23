@@ -58,6 +58,10 @@ target_link_libraries(gd_password PRIVATE gd_game)
 # Logs what the sound driver writes to the chip (tools/analysis/compare_sounds.py).
 add_executable(gd_demo replay/demo_check.cpp)
 target_link_libraries(gd_demo PRIVATE gd_game)
+# Plays a traced game's buttons beside its trace, rooms and menus too (tools/emu/explore.py).
+add_executable(gd_lockstep replay/lockstep.cpp ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp)
+target_link_libraries(gd_lockstep PRIVATE gd_render)
+gd_copy_runtime_dlls(gd_lockstep)
 add_executable(gd_sound replay/sound_log.cpp)
 target_link_libraries(gd_sound PRIVATE gd_audio)
 

@@ -35,6 +35,7 @@ struct Surroundings {
     Progress &progress;
     bool water; // The player moves in it.
     Sounds &sounds;
+    bool blast; // A bomb of the player is going off.
 };
 
 // What a pick-up holds, in the original's numbers; it keeps it where a shooter keeps its own.

@@ -26,6 +26,30 @@ namespace {
 constexpr int kOutOfScreenRow = 0xE0;
 constexpr int kLowEnergy = 16;
 
+// Goes in if Up is held at an open door, standing there or swimming past it. Left or Right keep
+// it shut, so does Down on the ground, and A or B on the frame they go down; held longer they do
+// not matter. Up used to leave a room must be released first.
+[[nodiscard]] bool enter_door(GameState &state, const assets::AssetPack &pack, InputFrame input,
+                              InputFrame pressed) {
+    const Player &player = state.player;
+    const bool swimming =
+        player.state == PlayerState::Swimming || player.state == PlayerState::Sinking;
+    const bool only_up = input.held(Button::Up) && !input.held(Button::Left) &&
+                         !input.held(Button::Right) && !pressed.held(Button::A) &&
+                         !pressed.held(Button::B) && (swimming || !input.held(Button::Down));
+    if (!(swimming || player.state == PlayerState::Standing) || !only_up || state.up_used) {
+        return false;
+    }
+    const auto room = find_door(pack, state.area, player, state.objects);
+    if (!room) {
+        return false;
+    }
+    const assets::Door *door = door_of(pack, state.area, *room);
+    state.door = DoorScene{.room = *room, .x = door->x, .y = door->y};
+    state.sounds.play(Sound::DoorIn);
+    return true;
+}
+
 // Gathers what was asked for since the last time, keeping the order of the calls.
 void gather(GameState &state) {
     state.sounds.take(state.objects.sounds);
@@ -255,26 +279,19 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
         return;
     }
     Player &player = state.player;
-    // Up held, and nothing else, opens a door: standing there, or swimming past it. Up used to
-    // leave a room must be released first.
-    state.up_used = state.up_used && input.held(Button::Up);
-    const bool swimming =
-        player.state == PlayerState::Swimming || player.state == PlayerState::Sinking;
-    const bool in_reach = swimming || player.state == PlayerState::Standing;
-    const bool only_up = input.held(Button::Up) && !input.held(Button::Left) &&
-                         !input.held(Button::Right) && !input.held(Button::A) &&
-                         !input.held(Button::B);
-    if (in_reach && only_up && !state.up_used) {
-        if (const auto room = find_door(pack, state.area, player, state.objects)) {
-            const assets::Door *door = door_of(pack, state.area, *room);
-            state.door = DoorScene{.room = *room, .x = door->x, .y = door->y};
-            play(state, Sound::DoorIn);
-            return;
-        }
+    if (enter_door(state, pack, input, pressed)) {
+        return;
     }
+    const bool airborne =
+        player.state == PlayerState::Jumping || player.state == PlayerState::Falling;
     const AreaExit exit =
         step_player(player, pack, pack.areas[state.area], state.objects, input, pressed,
                     &state.inventory);
+    // Landing with Up held goes in on the same frame.
+    if (airborne && player.state == PlayerState::Standing &&
+        enter_door(state, pack, input, pressed)) {
+        return;
+    }
     // The original updates the objects even on the frame the player leaves them behind.
     step_yoyo(player, state.objects, pack);
     step_arms(player, state.objects, state.inventory, pack, pack.areas[state.area],
@@ -304,6 +321,8 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
 
 void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
     state.sounds.requests.clear();
+    // Letting go of Up counts at any time, also while a door or a load goes by.
+    state.up_used = state.up_used && input.held(Button::Up);
     if (state.loading > 0) {
         if (state.loading > kLateFrames) {
             state.clock = next_clock(state);

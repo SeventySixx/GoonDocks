@@ -38,6 +38,8 @@ public:
     [[nodiscard]] bool frozen() const { return state_.frozen; }
     [[nodiscard]] bool restricts_sounds() const { return game::restricts_sounds(state_); }
 
+    // The whole state, for the tools that compare a game with the original's.
+    [[nodiscard]] game::GameState &state() { return state_; }
     [[nodiscard]] const game::Player &player() const { return state_.player; }
     // The number of the first-person room the player is in, if any.
     [[nodiscard]] std::optional<std::uint8_t> room() const;
