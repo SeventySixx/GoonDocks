@@ -16,7 +16,7 @@ struct GameOver {
         Question, // Being typed.
         Waiting,  // For Start, to go on, or Select, for the password.
         Luck,     // Being typed; Start skips it.
-        Password, // Being typed.
+        Telling,  // The password, being typed.
         Shown,    // Select leaves for the title.
         Continue,
         Leave,

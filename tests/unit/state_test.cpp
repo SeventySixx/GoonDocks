@@ -107,7 +107,7 @@ TEST_CASE("after the last life, Select shows the password and then gives the gam
     InputFrame select;
     select.press(Button::Select);
     step(state, pack, select);
-    CHECK(state.death->over.stage == GameOver::Stage::Password);
+    CHECK(state.death->over.stage == GameOver::Stage::Telling);
     step(state, pack, {});
     CHECK(state.death->over.stage == GameOver::Stage::Shown);
     step(state, pack, select);

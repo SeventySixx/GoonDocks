@@ -23,7 +23,7 @@ void step_game_over(GameOver &over, const assets::Story &story, const Inventory 
         } else if (pressed.held(Button::Select)) {
             over.password = encode_password(inventory, story.password_marks, seed);
             start_page(over.typing, assets::kPasswordPage);
-            over.stage = Stage::Password;
+            over.stage = Stage::Telling;
         }
         break;
     case Stage::Luck:
@@ -33,7 +33,7 @@ void step_game_over(GameOver &over, const assets::Story &story, const Inventory 
             type(Stage::Continue);
         }
         break;
-    case Stage::Password:
+    case Stage::Telling:
         type(Stage::Shown);
         break;
     case Stage::Shown:
