@@ -9,11 +9,11 @@
 
 namespace gd {
 
-// What the original does before the game: the title, the copyright page and the START/CONTINUE
-// menu, then the game. CONTINUE needs the password screen, which is not made yet: it does nothing.
+// What the original does around the game: the title, the copyright page and the START/CONTINUE
+// menu, the password screen behind CONTINUE, then the game, and the title again if it is given up.
 class Program {
 public:
-    enum class Mode { Title, TitleWait, Copyright, Menu, Starting, Playing };
+    enum class Mode { Title, TitleWait, Copyright, Menu, Password, Starting, Playing };
 
     // The pack must be valid and outlive the program. A new game starts at the given place.
     Program(const assets::AssetPack &pack, int layer, int area, int screen);
@@ -27,6 +27,8 @@ public:
 
 private:
     [[nodiscard]] bool start_game();
+    void read_password();
+    [[nodiscard]] IndexedImage password_image() const;
 
     const assets::AssetPack &pack_;
     int layer_;
@@ -36,6 +38,7 @@ private:
     InputFrame previous_;
     int frames_ = 0;       // In the current mode.
     bool continuing_ = false; // The menu's pointer is on CONTINUE.
+    game::PasswordEntry entry_;
     std::optional<PlaySession> session_;
 };
 

@@ -153,11 +153,4 @@ void draw_status_bar(const assets::AssetPack &pack, const assets::Theme &theme, 
               kSubIconColumn);
 }
 
-void draw_game_over(const assets::AssetPack &pack, const assets::Theme &theme, int layer,
-                    IndexedImage &image) {
-    Writer writer(pack, theme, layer, image);
-    writer.text(11, 13, "GAME OVER");
-    writer.text(11, 16, "PUSH START");
-}
-
 } // namespace gd

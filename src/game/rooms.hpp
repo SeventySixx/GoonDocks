@@ -2,10 +2,12 @@
 
 #include "assets/asset_pack.hpp"
 #include "core/input_frame.hpp"
+#include "game/finale.hpp"
 #include "game/inventory.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 // What goes on in a first-person room: the menu of commands, what they find and take, and the text
@@ -56,6 +58,7 @@ struct Visit {
     int tool_slot = 0;
     int cursor_x = 0; // Of HIT.
     int cursor_y = 0;
+    std::optional<Finale> finale{}; // Nothing answers while it plays.
 
     [[nodiscard]] bool typing(const assets::AssetPack &pack) const;
     // What is on screen of the message.

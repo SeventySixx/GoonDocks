@@ -94,16 +94,24 @@ TEST_CASE("the title leads to the copyright page, the menu and then the game") {
     CHECK(program.mode() == Program::Mode::Playing);
 }
 
-TEST_CASE("Select moves the pointer to CONTINUE, which does nothing yet") {
+TEST_CASE("Select moves the pointer to CONTINUE, which asks for a password") {
     const assets::AssetPack pack = title_pack();
     Program program(pack, 0, 2, 0);
     reach_menu(program);
     const IndexedImage first = program.image();
     tap(program, Button::Select);
     CHECK(program.image() != first);
+    tap(program, Button::Select);
+    CHECK(program.image() == first);
+    tap(program, Button::Select);
+    tap(program, Button::Start);
+    REQUIRE(program.mode() == Program::Mode::Password);
+    // Fourteen zeros are not a password: back to the menu, on START.
+    for (std::size_t i = 0; i < game::kPasswordLength; ++i) {
+        tap(program, Button::A);
+    }
     tap(program, Button::Start);
     CHECK(program.mode() == Program::Mode::Menu);
-    tap(program, Button::Select);
     CHECK(program.image() == first);
 }
 

@@ -76,6 +76,7 @@ void start_over(Inventory &inventory) {
     inventory.slingshot_shots = 0;
     inventory.has_slingshot = false;
     inventory.shoes = kPlainShoes;
+    inventory.lives_had = 0; // Those who give a life give it again.
     if (inventory.weapon == 1) {
         inventory.weapon = 0;
     }
@@ -127,7 +128,8 @@ void step_death(GameState &state, const assets::AssetPack &pack, InputFrame pres
         }
         return;
     case Death::Stage::Over:
-        if (pressed.held(Button::Start)) {
+        step_game_over(death.over, pack.story, state.inventory, state.clock.frame, pressed);
+        if (death.over.stage == GameOver::Stage::Continue) {
             start_over(state.inventory);
             come_back(state, pack);
         }

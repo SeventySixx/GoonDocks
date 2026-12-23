@@ -3,8 +3,10 @@
 #include "game/collision.hpp"
 #include "game/level.hpp"
 #include "game/world.hpp"
+#include "render/ending_image.hpp"
 #include "render/interior_image.hpp"
 #include "render/pause_image.hpp"
+#include "render/picture_image.hpp"
 #include "render/play_image.hpp"
 #include "render/status_bar.hpp"
 
@@ -82,6 +84,18 @@ void PlaySession::step(InputFrame input) {
     game::step(state_, pack_, input);
 }
 
+void PlaySession::resume(const game::Inventory &inventory) {
+    state_.inventory = inventory;
+    state_.progress = game::password_progress();
+}
+
+bool PlaySession::left() const {
+    if (state_.ending) {
+        return state_.ending->stage == game::Ending::Stage::Leave;
+    }
+    return state_.death && state_.death->over.stage == game::GameOver::Stage::Leave;
+}
+
 std::optional<std::uint8_t> PlaySession::room() const {
     return state_.visit ? std::optional(state_.visit->room) : std::nullopt;
 }
@@ -89,6 +103,7 @@ std::optional<std::uint8_t> PlaySession::room() const {
 void PlaySession::respawn() {
     state_.visit.reset();
     state_.death.reset();
+    state_.ending.reset();
     state_.pause.reset();
     state_.inventory = {}; // What happened so far stays, as after the original's deaths.
     state_.area = start_area_;
@@ -97,6 +112,9 @@ void PlaySession::respawn() {
 }
 
 IndexedImage PlaySession::image() const {
+    if (state_.ending) {
+        return draw_ending(pack_, *state_.ending);
+    }
     if (state_.pause) {
         return draw_pause(pack_, *state_.pause, state_.inventory, pack_.areas[state_.area],
                           state_.player);
@@ -113,11 +131,10 @@ IndexedImage PlaySession::image() const {
     using Stage = game::Death::Stage;
     if (state_.death &&
         (state_.death->stage == Stage::Blank || state_.death->stage == Stage::Over)) {
-        IndexedImage blank(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
         if (state_.death->stage == Stage::Over) {
-            draw_game_over(pack_, theme, area.layer, blank);
+            return draw_written(pack_, assets::kGameOverPicture, state_.death->over.typing.cells);
         }
-        return blank;
+        return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
     }
     IndexedImage image = draw_play(pack_, area, state_.player, state_.objects);
     draw_status_bar(pack_, theme, area.layer, state_.inventory, image);

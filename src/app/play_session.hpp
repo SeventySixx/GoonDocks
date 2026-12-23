@@ -22,6 +22,10 @@ public:
     // False, changing nothing, if there is no such screen.
     [[nodiscard]] bool select(int layer, int area, int screen);
     void step(InputFrame input);
+    // Takes up a game from what a password says, at the place already selected.
+    void resume(const game::Inventory &inventory);
+    // Whether the player has given the game up, after the last life.
+    [[nodiscard]] bool left() const;
 
     [[nodiscard]] const game::Player &player() const { return state_.player; }
     // The number of the first-person room the player is in, if any.

@@ -26,6 +26,7 @@ add_executable(gd_tests
     unit/state_test.cpp
     unit/rooms_test.cpp
     unit/pause_test.cpp
+    unit/password_test.cpp
     unit/room_viewer_test.cpp
     ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp
     ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp
@@ -47,6 +48,15 @@ gd_copy_runtime_dlls(gd_render_state)
 add_executable(gd_render_interior replay/render_interior.cpp)
 target_link_libraries(gd_render_interior PRIVATE gd_render)
 gd_copy_runtime_dlls(gd_render_interior)
+
+# Writes and reads the passwords recorded from the original (tools/analysis/compare_passwords.py).
+add_executable(gd_password replay/password_check.cpp)
+target_link_libraries(gd_password PRIVATE gd_game)
+
+# Draws the screens with a typed page (tools/analysis/compare_story.py).
+add_executable(gd_render_story replay/render_story.cpp)
+target_link_libraries(gd_render_story PRIVATE gd_render)
+gd_copy_runtime_dlls(gd_render_story)
 
 # Starts the real executable without a display and renders a few frames.
 add_test(NAME smoke

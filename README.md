@@ -28,8 +28,10 @@ or to your user data directory if that folder is read-only.
                                       [--ntsc-aspect] [--assets DIR]
 
 The game opens on the title; Start leads to the copyright page, Start again to the menu (Select
-moves the pointer), and START begins a new game where the original does. CONTINUE needs the password
-screen and does nothing yet. `--area` (with `--screen`) skips all that and plays from that place.
+moves the pointer), and START begins a new game where the original does. CONTINUE asks for a
+password: Left/Right change the symbol, X and Z move between symbols, Enter on END accepts it
+(passwords are the original's, both ways). After the last life Enter goes on and Right Shift shows
+the password, then gives the game up. `--area` (with `--screen`) skips all that and plays from that place.
 
 The current build lets you move the player around the world:
 walk, jump, crouch and climb; ladders lead to other areas and Up at a door enters a room. There,
@@ -39,8 +41,9 @@ uses what has been taken (B turns the page, Start closes). People speak. In floo
 ceiling lead on. There are moving platforms, and enemies that act and hurt as in the original; B throws the
 yo-yo, which kills them. Start opens the pause menu: the map, what you have taken, and the
 choice of weapon, sub-weapon and shoes (Up/Down change row, Left/Right choose, B shows the other
-side of the map, Start resumes). Weapons and tools have to be found in the rooms. What the diving
-suit and the other shoes do out in the world is not there yet.
+side of the map, Start resumes). Weapons and tools have to be found in the rooms. The shoes, the
+equipment and the diving suit work out in the world. Free the six Goonies, then Annie: the finale
+and the ending follow.
 
 Keyboard: arrows to move, X = jump (A), Z = B, Enter = Start, Right Shift = Select. Gamepads work
 too (south button = jump). With `--view` it browses the rooms instead: Left/Right change screen,

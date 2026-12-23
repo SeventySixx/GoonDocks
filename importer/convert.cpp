@@ -93,6 +93,9 @@ constexpr std::array<std::uint8_t, assets::kToolLabels> kLabelScripts{0x3E, 0x3F
 constexpr std::uint16_t kDigitTiles = 0x9338;
 constexpr std::size_t kDigitCount = 9; // Keys go from none to eight.
 constexpr std::array<std::uint8_t, 6> kRoomExtraSprites{0x98, 0x9C, 0xAC, 0xAD, 0xAF, 0xAE};
+// Annie's moves in the finale, and who comes to see.
+constexpr std::array<std::uint8_t, 8> kFinaleSprites{0xD1, 0xD2, 0xD3, 0xD4,
+                                                     0xD5, 0xE5, 0xE6, 0xE7};
 constexpr std::uint16_t kExitTable = 0xA67B;
 constexpr std::uint8_t kDarkFlag = 0x10;
 constexpr std::uint8_t kInnerExit = 0xFF;
@@ -106,12 +109,13 @@ constexpr int kFirstRoomKind = 0x0C; // The kind of a room is also its graphics 
 constexpr std::array<std::uint8_t, 5> kRoomPalettes{31, 32, 33, 34, 35}; // By kind.
 // Of the player: stand, walk, jump, crouch, climb, step on or off a ladder; wade, float and dive
 // in water. And the moving platform's.
-constexpr std::array<std::uint8_t, 44> kAnimations{0,  1,  2,  3,  4,  5,  6,  7,  9,  10, 11, 12,
+constexpr std::array<std::uint8_t, 45> kAnimations{0,  1,  2,  3,  4,  5,  6,  7,  9,  10, 11, 12,
                                                    13, 22, 49, 61, 25, 50, 53, 55, 71, 72, 73, 74,
                                                    75, 23, 38, 41, 54, 78, 26, 42, 81, 88, 90, 92,
                                                    59, 60, // A flame in flight and burning.
                                                    27, 65, 66, 67,  // Boomerang and slingshot.
-                                                   68, 69}; // The diving suit's spear.
+                                                   68, 69,   // The diving suit's spear.
+                                                   87};      // Who cheers in the finale.
 // Swimming poses beyond the one of the dive; the game cycles them itself.
 constexpr std::array<std::uint8_t, 2> kStrokeSprites{29, 30};
 constexpr std::array<std::uint8_t, 6> kIconSprites{1, 2, 3, 4, 5, 6}; // The weapons, in the status bar.
@@ -459,6 +463,7 @@ bool convert_lone_sprites(std::span<const std::uint8_t> data, assets::AssetPack 
     wanted.insert(wanted.end(), kIconSprites.begin(), kIconSprites.end());
     // What is in the rooms, or who, and what the commands show there.
     wanted.insert(wanted.end(), kRoomExtraSprites.begin(), kRoomExtraSprites.end());
+    wanted.insert(wanted.end(), kFinaleSprites.begin(), kFinaleSprites.end());
     for (const assets::RoomView &view : pack.interiors.views) {
         for (const std::uint8_t id : {view.item_sprite, view.occupant_sprite}) {
             if (id != 0) {
@@ -653,6 +658,39 @@ bool convert_doors(const Prg &prg, const std::vector<assets::Area> &areas,
     return ok;
 }
 
+// The finale's doors are drawn from lists of blocks (1:ABFC), and Annie moves by a table of
+// records that ends with $FF.
+constexpr std::uint16_t kDrawLists = 0xABFC;
+constexpr int kFirstDoorList = 0x14;
+constexpr std::uint16_t kTwinkleTable = 0x9B3B;
+constexpr std::size_t kTwinkleBytes = 7;
+constexpr std::size_t kMostTwinkles = 32;
+
+bool convert_finale(const Prg &prg, assets::Finale &finale) {
+    bool ok = true;
+    for (std::size_t i = 0; i < assets::kDoorSteps && ok; ++i) {
+        const std::uint16_t list =
+            bank_word(prg, kRoomBank, kDrawLists + 2 * (kFirstDoorList + i), ok);
+        finale.doors.push_back({bank_byte(prg, kRoomBank, list, ok),
+                                bank_byte(prg, kRoomBank, list + 1U, ok)});
+    }
+    for (std::size_t i = 0; i < kMostTwinkles && ok; ++i) {
+        std::size_t at = kTwinkleTable + kTwinkleBytes * i;
+        assets::Twinkle twinkle;
+        twinkle.delay = bank_byte(prg, kRoomBank, at++, ok);
+        if (twinkle.delay == kEndOfList) {
+            return ok;
+        }
+        for (assets::TwinkleSprite &sprite : twinkle.sprites) {
+            sprite.id = bank_byte(prg, kRoomBank, at++, ok);
+            sprite.y = bank_byte(prg, kRoomBank, at++, ok);
+            sprite.x = bank_byte(prg, kRoomBank, at++, ok);
+        }
+        finale.twinkles.push_back(twinkle);
+    }
+    return false; // No end found.
+}
+
 bool convert_interiors(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
     const Prg prg(data);
     assets::Interiors &out = pack.interiors;
@@ -677,7 +715,13 @@ bool convert_interiors(std::span<const std::uint8_t> data, assets::AssetPack &pa
         out.rooms.push_back(room);
         ok = ok && convert_view(prg, room.character, out);
     }
+    ok = ok && convert_view(prg, assets::kFinaleView, out) && convert_finale(prg, pack.story.finale);
     std::size_t blocks = 0;
+    for (const auto &pair : pack.story.finale.doors) {
+        for (const std::uint8_t id : pair) {
+            blocks = std::max(blocks, std::size_t{id} + 1);
+        }
+    }
     for (const assets::RoomView &view : out.views) {
         for (const std::uint8_t id : view.blocks) {
             blocks = std::max(blocks, std::size_t{id} + 1);
@@ -874,8 +918,8 @@ constexpr std::uint8_t kMenuText = 0x45;     // START and CONTINUE.
 constexpr std::uint8_t kBlankStart = 0x48;   // START written as blanks, to make it blink.
 constexpr std::uint16_t kNametable = 0x2000;
 
-std::uint8_t mapped_byte(const Prg &prg, std::size_t address, bool &ok) {
-    return address >= 0xC000 ? fixed_byte(prg, address, ok) : bank_byte(prg, kStillBank, address, ok);
+std::uint8_t mapped_byte(const Prg &prg, int bank, std::size_t address, bool &ok) {
+    return address >= 0xC000 ? fixed_byte(prg, address, ok) : bank_byte(prg, bank, address, ok);
 }
 
 struct Packet {
@@ -906,21 +950,22 @@ std::vector<Packet> read_script(const Prg &prg, std::uint8_t id, bool &ok) {
     return packets;
 }
 
-bool convert_still(const Prg &prg, std::size_t table_offset, std::vector<std::uint8_t> &screen) {
+bool convert_still(const Prg &prg, std::size_t table_offset, int bank,
+                   std::vector<std::uint8_t> &screen) {
     bool ok = true;
     const std::size_t list = fixed_word(prg, kStillScreens + table_offset, ok);
     for (int strip = 0; strip < kStripCount && ok; ++strip) {
         const std::size_t entry = list + 2 * static_cast<std::size_t>(strip);
-        std::size_t at = mapped_byte(prg, entry, ok) |
-                         static_cast<std::size_t>(mapped_byte(prg, entry + 1, ok)) << 8;
+        std::size_t at = mapped_byte(prg, bank, entry, ok) |
+                         static_cast<std::size_t>(mapped_byte(prg, bank, entry + 1, ok)) << 8;
         while (ok && screen.size() < 2 * assets::kStaticScreenBytes) {
-            const std::uint8_t value = mapped_byte(prg, at++, ok);
+            const std::uint8_t value = mapped_byte(prg, bank, at++, ok);
             if (value == kStripEnd) {
                 break;
             }
             if (value == kRunMarker) {
-                const int count = mapped_byte(prg, at++, ok);
-                const std::uint8_t repeated = mapped_byte(prg, at++, ok);
+                const int count = mapped_byte(prg, bank, at++, ok);
+                const std::uint8_t repeated = mapped_byte(prg, bank, at++, ok);
                 screen.insert(screen.end(), static_cast<std::size_t>(count == 0 ? 256 : count),
                               repeated);
             } else {
@@ -979,7 +1024,7 @@ bool convert_pictures(std::span<const std::uint8_t> data, assets::AssetPack &pac
         picture.id = id;
         picture.sets = std::move(sets);
         picture.colors = colors;
-        if (!convert_still(prg, table, picture.screen) ||
+        if (!convert_still(prg, table, kStillBank, picture.screen) ||
             !write_text(prg, text, false, picture.screen) ||
             (blanked != 0 && !write_text(prg, blanked, true, picture.screen))) {
             return false;
@@ -993,6 +1038,148 @@ bool convert_pictures(std::span<const std::uint8_t> data, assets::AssetPack &pac
            make(assets::kMenuPicture, kCopyrightScreen, {0, 1, 0}, copyright_colors, kMenuText, 0) &&
            make(assets::kMenuBlinkPicture, kCopyrightScreen, {0, 1, 0}, copyright_colors,
                 kMenuText, kBlankStart);
+}
+
+// The screens of the game over, the password and the ending, their typed pages and the marks
+// that scramble the password.
+constexpr std::size_t kGameOverScreen = 6; // Offsets in the table of still screens.
+constexpr std::size_t kEndingScreen = 8;
+constexpr std::size_t kPasswordScreen = 10;
+constexpr std::uint8_t kGameOverColors = 0x31;
+constexpr std::uint8_t kLastColors = 0x05; // White on black.
+constexpr std::uint8_t kLastText = 0x26; // Written on black after the ending.
+constexpr std::uint8_t kEndingColors = 0x32;
+constexpr std::uint8_t kPasswordColors = 0x49;
+constexpr std::uint8_t kGameOverSet = 0x11;
+constexpr std::uint8_t kEndingSet = 0x12;
+constexpr std::uint8_t kPasswordSet = 0x13;
+constexpr std::uint8_t kStoryDrop = 12; // 7:CD91 scrolls to $E4 of 240 rows.
+constexpr int kPasswordBank = 5; // Where its strips are; the others are with the title.
+constexpr std::uint16_t kPageTable = 0xFAF6;
+constexpr std::uint16_t kPageClears = 0xFB00; // A script for each page.
+constexpr std::uint16_t kEndOfPage = 0xFFFF;
+constexpr std::uint16_t kPasswordLine = 0xFEFF;
+constexpr std::uint8_t kEndOfLine = 0xFE;
+constexpr std::uint8_t kEndOfText = 0xFF;
+constexpr std::size_t kMostLines = 64;
+constexpr std::array<std::uint8_t, assets::kTalkStamps> kFratelliTalk{0x2F, 0x30, 0x2B,
+                                                                      0x2C, 0x2D, 0x2E};
+constexpr std::array<std::uint8_t, assets::kTalkStamps> kNarratorTalk{0x37, 0x38, 0x33,
+                                                                      0x34, 0x35, 0x36};
+// In the second bank: eight pointers, indexed by the seed, to the marks as the encoder reads them.
+constexpr std::size_t kMarkBank = 1;
+constexpr std::uint16_t kMarkTable = 0x988E;
+
+bool script_stamp(const Prg &prg, std::uint8_t script, assets::Stamp &stamp) {
+    bool ok = true;
+    for (const Packet &packet : read_script(prg, script, ok)) {
+        if (packet.address < kNametable ||
+            packet.address - kNametable + packet.data.size() > assets::kStaticScreenBytes) {
+            return false;
+        }
+        for (std::size_t i = 0; i < packet.data.size(); ++i) {
+            stamp.push_back({static_cast<std::uint16_t>(packet.address - kNametable + i),
+                             packet.data[i]});
+        }
+    }
+    return ok;
+}
+
+bool convert_pages(const Prg &prg, assets::Story &story) {
+    bool ok = true;
+    for (std::size_t n = 0; n < assets::kPages && ok; ++n) {
+        assets::Page page;
+        const std::size_t list = fixed_word(prg, kPageTable + 2 * n, ok);
+        ok = ok && script_stamp(prg, fixed_byte(prg, kPageClears + n, ok), page.clear);
+        for (std::size_t i = 0; ok && i < kMostLines; ++i) {
+            std::size_t at = fixed_word(prg, list + 4 * i, ok);
+            if (at == kEndOfPage) {
+                break;
+            }
+            const std::size_t address = fixed_word(prg, list + 4 * i + 2, ok);
+            if (address < kNametable || address - kNametable >= assets::kStaticScreenBytes) {
+                return false;
+            }
+            assets::PageLine line;
+            line.cell = static_cast<std::uint16_t>(address - kNametable);
+            line.password = at == kPasswordLine;
+            while (ok && !line.password && line.text.size() < 32) {
+                const std::uint8_t value = fixed_byte(prg, at++, ok);
+                if (value == kEndOfLine || value == kEndOfText) {
+                    line.clears = value == kEndOfText;
+                    break;
+                }
+                line.text.push_back(value);
+            }
+            page.lines.push_back(std::move(line));
+        }
+        story.pages.push_back(std::move(page));
+    }
+    return ok;
+}
+
+bool convert_story(std::span<const std::uint8_t> data, assets::AssetPack &pack) {
+    const Prg prg(data);
+    assets::Story &story = pack.story;
+    bool ok = convert_pages(prg, story);
+    for (std::size_t i = 0; i < assets::kTalkStamps && ok; ++i) {
+        ok = script_stamp(prg, kFratelliTalk[i], story.fratelli_talk.emplace_back()) &&
+             script_stamp(prg, kNarratorTalk[i], story.narrator_talk.emplace_back());
+    }
+    for (std::size_t i = 0; i < story.password_marks.size() && ok; ++i) {
+        const auto row = prg.word(prg_offset(kMarkBank, kMarkTable) + 2 * i);
+        ok = row.has_value();
+        for (std::size_t k = 0; k < assets::kPasswordPlaces && ok; ++k) {
+            const auto mark = prg.byte(prg_offset(kMarkBank, *row) + k);
+            ok = mark.has_value();
+            if (ok) {
+                story.password_marks[i][k] = *mark;
+            }
+        }
+    }
+
+    // The sprites on these screens, where there are any, keep the title's colours.
+    std::vector<std::uint8_t> sprite_colors;
+    for (const assets::Picture &picture : pack.pictures) {
+        if (picture.id == assets::kTitlePicture) {
+            sprite_colors.assign(picture.colors.begin() + 16, picture.colors.end());
+        }
+    }
+    const auto make = [&](std::uint8_t id, std::size_t table, int bank, std::uint8_t set,
+                          std::uint8_t script) {
+        std::vector<std::uint8_t> colors;
+        assets::Picture picture;
+        picture.id = id;
+        picture.sets = {0, 1, set};
+        if (sprite_colors.empty() || !palette_of(prg, script, colors) ||
+            !convert_still(prg, table, bank, picture.screen)) {
+            return false;
+        }
+        if (colors.size() < assets::kPictureColors) {
+            colors.insert(colors.end(), sprite_colors.begin(), sprite_colors.end());
+        }
+        picture.colors = std::move(colors);
+        // The two told screens are shown scrolled.
+        picture.drop = id == assets::kPasswordPicture ? 0 : kStoryDrop;
+        pack.pictures.push_back(std::move(picture));
+        return true;
+    };
+    assets::Picture last;
+    last.id = assets::kLastPicture;
+    last.sets = {0, 1};
+    last.screen.assign(assets::kStaticScreenBytes, 0);
+    ok = ok && palette_of(prg, kLastColors, last.colors) &&
+         write_text(prg, kLastText, false, last.screen);
+    if (ok) {
+        last.colors.resize(assets::kPictureColors, last.colors.front()); // No sprites here.
+        pack.pictures.push_back(std::move(last));
+    }
+
+    return ok && make(assets::kPasswordPicture, kPasswordScreen, kPasswordBank, kPasswordSet,
+                      kPasswordColors) &&
+           make(assets::kGameOverPicture, kGameOverScreen, kStillBank, kGameOverSet,
+                kGameOverColors) &&
+           make(assets::kEndingPicture, kEndingScreen, kStillBank, kEndingSet, kEndingColors);
 }
 
 // The pause screen: frames drawn by code, titles and the lives' face from scripts, then what is
@@ -1255,7 +1442,7 @@ ConvertResult convert(const Rom &rom) {
     if (!convert_animations(rom.prg, pack) || !convert_lone_sprites(rom.prg, pack)) {
         return fail("invalid sprite data");
     }
-    if (!convert_pictures(rom.prg, pack)) {
+    if (!convert_pictures(rom.prg, pack) || !convert_story(rom.prg, pack)) {
         return fail("invalid title data");
     }
     if (!convert_pause(rom.prg, pack)) {

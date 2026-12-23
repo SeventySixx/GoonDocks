@@ -86,17 +86,26 @@ void step(GameState &state, const assets::AssetPack &pack, InputFrame input) {
         return;
     }
     // Start pauses the game while the player is out in the world.
-    if (!state.death && !state.visit && pressed.held(Button::Start)) {
+    if (!state.death && !state.visit && !state.ending && pressed.held(Button::Start)) {
         state.pause = open_pause(state.inventory);
         return;
     }
     ++state.clock.frame;
     state.clock.random = static_cast<std::uint8_t>(state.clock.random + state.clock.frame + 1);
+    if (state.ending) {
+        step_ending(*state.ending, pack, state.clock.frame, pressed);
+        return;
+    }
     if (state.death) {
         step_death(state, pack, pressed);
         return;
     }
     if (state.visit) {
+        if (state.visit->finale && state.visit->finale->stage == Finale::Stage::Over) {
+            state.visit.reset();
+            state.ending = begin_ending();
+            return;
+        }
         step_visit(state, pack, input, pressed);
         return;
     }

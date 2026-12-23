@@ -2,6 +2,8 @@
 
 #include "assets/asset_pack.hpp"
 #include "core/input_frame.hpp"
+#include "game/ending.hpp"
+#include "game/game_over.hpp"
 #include "game/inventory.hpp"
 #include "game/objects.hpp"
 #include "game/pause.hpp"
@@ -21,6 +23,7 @@ struct Death {
     enum class Stage : std::uint8_t { Start, Falling, Lying, Gone, Blank, Over };
     Stage stage = Stage::Start;
     int timer = 0;
+    GameOver over; // After the last life.
 };
 
 struct GameState {
@@ -32,6 +35,7 @@ struct GameState {
     std::size_t area = 0; // Index in the pack.
     std::optional<Visit> visit;
     std::optional<Death> death;
+    std::optional<Ending> ending; // After the finale: nothing else goes on.
     std::optional<Pause> pause; // The rest of the game waits.
     InputFrame previous; // Buttons held on the last frame.
     bool up_used = false;

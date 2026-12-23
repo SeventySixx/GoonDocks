@@ -30,10 +30,15 @@
 //         then the bytes. Per room, at its entry: u8 hint message. u8 patches; 2 block ids each.
 //         u8 labels; per label u8 column, u8 row, u8 length, tiles. u8 length, digit tiles.
 //   PICT: still screens (title, menu). u16 pictures; per picture u8 id, u8 sets, the set ids in
-//         the order they are loaded, 32 colours (background, then sprites), 1024 bytes of screen.
+//         the order they are loaded, 32 colours (background, then sprites), 1024 bytes of screen,
+//         u8 rows of pixels it is shifted down by.
+//   STRY: 8 rows of 17 password marks. u8 pages; per page a stamp that clears it, u8 lines, per
+//         line u16 cell, u8 flags (1 password, 2 clears), u8 length, tiles. Then two lists of
+//         talk stamps, each u8 stamps. A stamp is u16 cells; per cell u16 offset, u8 value. u8 door
+//         steps, 2 block ids each; u8 twinkles, per twinkle u8 delay, twice u8 sprite, x, y.
 namespace gd::assets {
 
-inline constexpr std::uint32_t kFormatVersion = 21;
+inline constexpr std::uint32_t kFormatVersion = 22;
 inline constexpr const char *kPackFileName = "goondocks.assets";
 inline constexpr int kTilePixels = 8 * 8;
 inline constexpr int kTileCount = 512;    // Two pattern tables of 256 tiles.
@@ -338,6 +343,7 @@ struct Picture {
     std::vector<std::uint8_t> sets;   // Graphics sets, loaded in this order over empty tiles.
     std::vector<std::uint8_t> colors; // 32 indices: background palettes, then sprite palettes.
     std::vector<std::uint8_t> screen; // kStaticScreenBytes: tile ids, then attributes.
+    std::uint8_t drop = 0;            // Rows of pixels it is scrolled down by.
 
     friend bool operator==(const Picture &, const Picture &) = default;
 };
@@ -377,7 +383,82 @@ struct PauseScreen {
     friend bool operator==(const PauseScreen &, const PauseScreen &) = default;
 };
 
+// Still screens shown after the title and at the end.
+inline constexpr std::uint8_t kPasswordPicture = 5; // Entering a password.
+inline constexpr std::uint8_t kGameOverPicture = 6;
+inline constexpr std::uint8_t kEndingPicture = 7;
+inline constexpr std::uint8_t kLastPicture = 8; // The words that stay after the ending.
+
+// A move of Annie's in the finale: two sprites, and how long they stay.
+struct TwinkleSprite {
+    std::uint8_t id = 0;
+    std::uint8_t x = 0;
+    std::uint8_t y = 0;
+
+    friend bool operator==(const TwinkleSprite &, const TwinkleSprite &) = default;
+};
+
+struct Twinkle {
+    std::uint8_t delay = 0;
+    std::array<TwinkleSprite, 2> sprites{};
+
+    friend bool operator==(const Twinkle &, const Twinkle &) = default;
+};
+
+struct Finale {
+    // The pairs of blocks that open the doors, step by step: upper, lower, upper, lower.
+    std::vector<std::array<std::uint8_t, 2>> doors;
+    std::vector<Twinkle> twinkles;
+
+    friend bool operator==(const Finale &, const Finale &) = default;
+};
+inline constexpr std::size_t kDoorSteps = 4;
+inline constexpr std::uint8_t kFinaleView = 0x50; // The character Annie is seen as.
+
+// A line of a typed page: where on the screen it starts and its tiles.
+struct PageLine {
+    std::uint16_t cell = 0;
+    std::vector<std::uint8_t> text;
+    bool password = false; // The password is typed here, instead of a text.
+    bool clears = false;   // The text of the page is wiped when the line is done.
+
+    friend bool operator==(const PageLine &, const PageLine &) = default;
+};
+
+struct Page {
+    std::vector<PageLine> lines;
+    Stamp clear; // What wipes the text.
+
+    friend bool operator==(const Page &, const Page &) = default;
+};
+
+// The typed pages, by the original's number.
+inline constexpr std::size_t kEndingPage = 1;
+inline constexpr std::size_t kQuestionPage = 2; // Try it again?
+inline constexpr std::size_t kPasswordPage = 3;
+inline constexpr std::size_t kLuckPage = 4;
+inline constexpr std::size_t kPages = 5;
+
+// Who talks while a page is typed, on two of the screens: the mouth at a letter, the mouth in a
+// pause, and four looks of the eyes.
+inline constexpr std::size_t kTalkStamps = 6;
+
+// For each of the eight seeds, which of the password's symbols are marked (game/password).
+inline constexpr std::size_t kPasswordPlaces = 17;
+using PasswordMarks = std::array<std::array<std::uint8_t, kPasswordPlaces>, 8>;
+
+struct Story {
+    PasswordMarks password_marks{};
+    std::vector<Page> pages;          // kPages, or none.
+    std::vector<Stamp> fratelli_talk; // kTalkStamps, or none.
+    std::vector<Stamp> narrator_talk;
+    Finale finale;
+
+    friend bool operator==(const Story &, const Story &) = default;
+};
+
 struct AssetPack {
+    Story story;
     PauseScreen pause;
     SourceHash source_hash{};
     std::vector<GraphicsSet> graphics_sets;

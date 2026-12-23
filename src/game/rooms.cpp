@@ -21,6 +21,7 @@ constexpr int kSlingshot = 0xCD;
 constexpr int kFirstPrisoner = 0xE0;
 constexpr int kFirstLock = 0xE6;
 constexpr int kAnnie = 0xEF;
+constexpr std::uint8_t kAllRescued = 0x3F;
 constexpr int kFirstLocator = 0xF0;
 constexpr int kFirstEquipment = 8; // Below it the tools.
 
@@ -283,10 +284,16 @@ void use(Tool tool, Visit &visit, const assets::AssetPack &pack, Inventory &inve
         break;
     }
     case Tool::Key:
-        // Annie waits for the ending, which is not there yet.
-        if (visit.locked != Visit::Locked::Nothing && view.item != kAnnie && inventory.keys > 0) {
-            unlock(visit, pack, inventory, view);
-            return;
+        if (visit.locked != Visit::Locked::Nothing && inventory.keys > 0) {
+            if (view.item != kAnnie) {
+                unlock(visit, pack, inventory, view);
+                return;
+            }
+            // Her door does not use up the key, and opens only once all the others are free.
+            if (inventory.rescued == kAllRescued) {
+                visit.finale = Finale{};
+                return;
+            }
         }
         break;
     case Tool::Glasses:
@@ -468,12 +475,27 @@ std::span<const std::uint8_t> Visit::text(const assets::AssetPack &pack) const {
 void step_room(Visit &visit, const assets::AssetPack &pack, Inventory &inventory, InputFrame held,
                InputFrame pressed) {
     ++visit.frames;
-    // Nothing answers while a message is being typed.
-    if (visit.typing(pack)) {
-        if (++visit.wait == kFramesPerCharacter) {
-            visit.wait = 0;
-            ++visit.typed;
+    const bool typing = visit.typing(pack);
+    if (typing && ++visit.wait == kFramesPerCharacter) {
+        visit.wait = 0;
+        ++visit.typed;
+    }
+    if (visit.finale) {
+        const FinaleStep step = step_finale(*visit.finale, pack);
+        if (step.enter) {
+            visit.character = assets::kFinaleView;
+            visit.has_item = false;
+            visit.occupant_sprite = 0;
+            visit.patch = -1;
+            visit.lit = false;
         }
+        if (step.message >= 0) {
+            say(visit, step.message);
+        }
+        return;
+    }
+    // Nothing answers while a message is being typed.
+    if (typing) {
         return;
     }
     const assets::RoomView *view = find_view(pack, visit.character);

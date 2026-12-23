@@ -59,6 +59,8 @@ constexpr std::uint8_t kFistSprite = 0xAD;
 constexpr std::uint8_t kHammerSprite = 0xAC;
 constexpr std::array<int, 4> kPatchRows{2, 0, 2, 3}; // Of the view's blocks, by place.
 constexpr int kPatchColumn = 1;
+constexpr std::size_t kUpperDoor = 5; // Of the view's blocks.
+constexpr std::size_t kLowerDoor = 9;
 // The menu of tools, in the box of the messages.
 struct Spot {
     int column;
@@ -75,7 +77,8 @@ constexpr std::array<Mark, 4> kArrows{{{8, 23, 0x52}, {4, 23, 0x53}, {6, 21, 0x5
 std::vector<std::uint8_t> compose_screen(const assets::Interiors &interiors,
                                          const assets::RoomView &view, const game::Visit &visit,
                                          const game::Inventory &inventory,
-                                         std::span<const std::uint8_t> text, bool typing) {
+                                         std::span<const std::uint8_t> text, bool typing,
+                                         std::span<const std::array<std::uint8_t, 2>> doors) {
     std::vector<std::uint8_t> screen = interiors.screen;
     std::array<std::uint8_t, assets::kViewBlocks> blocks = view.blocks;
     if (visit.patch >= 0) {
@@ -85,6 +88,15 @@ std::vector<std::uint8_t> compose_screen(const assets::Interiors &interiors,
                           kPatchColumn;
         blocks[static_cast<std::size_t>(first)] = patch[0];
         blocks[static_cast<std::size_t>(first) + 1] = patch[1];
+    }
+    if (visit.finale && visit.character != assets::kFinaleView) {
+        // The doors open from the middle, two blocks at a time: the upper pair, then the lower.
+        const auto steps = static_cast<std::size_t>(visit.finale->doors);
+        for (std::size_t i = 0; i < steps && i < doors.size(); ++i) {
+            const std::size_t first = i % 2 == 0 ? kUpperDoor : kLowerDoor;
+            blocks[first] = doors[i][0];
+            blocks[first + 1] = doors[i][1];
+        }
     }
     for (std::size_t i = 0; i < blocks.size(); ++i) {
         const assets::Block &block = interiors.blocks[blocks[i]];
@@ -108,12 +120,11 @@ std::vector<std::uint8_t> compose_screen(const assets::Interiors &interiors,
     }
     int column = kTextColumn;
     int row = kTextRow;
-    for (const std::uint8_t byte : text) {
-        if (byte == assets::kNewPage) {
-            // The next page starts over the last one.
-            column = kTextColumn;
-            row = kTextRow;
-        } else if (byte == assets::kNewLine) {
+    // A new page wipes the last one.
+    const auto wiped = std::find(text.rbegin(), text.rend(), assets::kNewPage);
+    for (const std::uint8_t byte :
+         text.last(static_cast<std::size_t>(wiped - text.rbegin()))) {
+        if (byte == assets::kNewLine) {
             column = kTextColumn;
             row += kLineRows;
         } else if (column < kColumns && row < kRows) {
@@ -148,6 +159,44 @@ std::vector<std::uint8_t> compose_screen(const assets::Interiors &interiors,
     return screen;
 }
 
+// Where the finale's sprites are, in the original's coordinates.
+constexpr int kBirdX = 0xB0;
+constexpr int kBirdY = 0x77;
+constexpr std::uint8_t kLanternSprite = 0xE6; // In the corner, until somebody comes to see.
+constexpr int kLanternX = 0xC0;
+constexpr int kLanternY = 0x38;
+constexpr std::uint8_t kWatcherSprite = 0xE7;
+constexpr int kWatcherX = 0xC8;
+constexpr int kWatcherY = 0x40;
+constexpr std::uint16_t kStarTile = 0x9E; // Of the sprite table, with its pair.
+constexpr std::uint8_t kStarAttributes = 0x03;
+constexpr int kStarX = 0x88; // It goes up and right, half a pixel a frame each way,
+constexpr int kStarY = 0x40;
+constexpr int kStarTop = 0x20; // until it is this high.
+
+template <class DrawAt>
+void draw_finale(const game::Finale &finale,
+                 const std::array<assets::Tile, assets::kTileCount> &tiles,
+                 const assets::Palette &palette, const DrawAt &draw_at, IndexedImage &image) {
+    for (const assets::TwinkleSprite &sprite : finale.sprites) {
+        draw_at(sprite.id, sprite.x, sprite.y + 1);
+    }
+    draw_at(finale.bird.sprite, kBirdX, kBirdY + 1);
+    if (finale.watcher) {
+        draw_at(kWatcherSprite, kWatcherX, kWatcherY + 1);
+    } else if (finale.stage == game::Finale::Stage::Annie) {
+        draw_at(kLanternSprite, kLanternX, kLanternY + 1);
+    }
+    const int y = (kStarY * 2 - finale.star_frames) / 2;
+    if (finale.star && y >= kStarTop) {
+        assets::Sprite star;
+        star.pieces.push_back(
+            {.x = 0, .y = 0, .tile = kStarTile, .attributes = kStarAttributes});
+        draw_sprite(star, tiles, palette, (kStarX * 2 + finale.star_frames) / 2, y + 1, false,
+                    image);
+    }
+}
+
 // The second pose is the first with the legs mirrored.
 void draw_figure(const assets::Sprite &figure,
                  const std::array<assets::Tile, assets::kTileCount> &tiles,
@@ -172,7 +221,8 @@ IndexedImage draw_interior(const assets::AssetPack &pack, const game::Visit &vis
         return image;
     }
     const assets::RoomView &view = *found;
-    const bool typing = visit.typing(pack);
+    // The finale leaves the menu's cursor where it was.
+    const bool typing = visit.typing(pack) && !visit.finale;
     const assets::Palette *palette =
         game::find_palette(pack, view.dark && !visit.lit ? kDarkPalette : here.palette_id);
     // Darkness does not reach the sprites.
@@ -182,7 +232,8 @@ IndexedImage draw_interior(const assets::AssetPack &pack, const game::Visit &vis
         return image;
     }
 
-    const std::vector<std::uint8_t> screen = compose_screen(pack.interiors, view, visit, inventory, visit.text(pack), typing);
+    const std::vector<std::uint8_t> screen = compose_screen(pack.interiors, view, visit, inventory, visit.text(pack), typing,
+                       pack.story.finale.doors);
     assets::Theme graphics;
     graphics.graphics_set = here.graphics_set;
     const auto tiles = game::compose_tiles(pack, graphics);
@@ -243,6 +294,10 @@ IndexedImage draw_interior(const assets::AssetPack &pack, const game::Visit &vis
     }
     if (visit.mode == game::Visit::Mode::Hit) {
         draw_at(visit.hammer ? kHammerSprite : kFistSprite, visit.cursor_x, visit.cursor_y + 1);
+    }
+
+    if (visit.finale) {
+        draw_finale(*visit.finale, tiles, *lit, draw_at, image);
     }
 
     const std::uint8_t wanted = here.faces_viewer ? kFrontFigure : kBackFigure;

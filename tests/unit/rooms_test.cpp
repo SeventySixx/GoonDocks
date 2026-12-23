@@ -254,3 +254,38 @@ TEST_CASE("a key opens a locked thing and shows what was in it") {
     take(visit, pack, inventory);
     CHECK(inventory.tools == (kKey | kGlasses));
 }
+
+TEST_CASE("Annie's door opens with a key once the others are free, and the finale plays") {
+    assets::AssetPack pack = rooms_pack({.item = 0xEF});
+    pack.story.finale.doors.assign(assets::kDoorSteps, {0, 0});
+    pack.story.finale.twinkles = {{.delay = 3, .sprites = {}}, {.delay = 2, .sprites = {}}};
+    Inventory inventory;
+    inventory.keys = 1;
+    inventory.tools = 0x10; // The key.
+    Visit visit;
+    look_at(visit, pack, inventory, 3);
+    const auto use_key = [&] {
+        visit.command = static_cast<int>(Command::Tools);
+        press(visit, pack, inventory, Button::A);
+        press(visit, pack, inventory, Button::A);
+    };
+    inventory.rescued = 0x3E;
+    use_key();
+    CHECK_FALSE(visit.finale);
+
+    inventory.rescued = 0x3F;
+    use_key();
+    REQUIRE(visit.finale);
+    CHECK(inventory.keys == 1);
+    for (int i = 0; i < 104; ++i) {
+        step_room(visit, pack, inventory, {}, {});
+    }
+    CHECK(visit.finale->doors == static_cast<int>(assets::kDoorSteps));
+    CHECK(visit.character == assets::kFinaleView);
+    CHECK(visit.message == 0x26);
+    for (int i = 0; i < 500 && visit.finale->stage != Finale::Stage::Over; ++i) {
+        step_room(visit, pack, inventory, {}, {});
+    }
+    CHECK(visit.finale->stage == Finale::Stage::Over);
+    CHECK(visit.message == 0x5D);
+}

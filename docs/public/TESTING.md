@@ -123,6 +123,19 @@ Same inputs on the original and on a reimplementation, then compare per-frame va
   compares the pictures pixel for pixel, with colours matched by position. Checked 2026-12-22: no
   difference on the title at rest, the copyright page and the menu with its pointer. Not
   compared: the title's scroll-in, the blinking of START, the timing between the screens.
+- Passwords: `python tools/analysis/compare_passwords.py ROM PACK gd_password` makes the original
+  write the password of 200 random inventories (one run: the RAM is set at the question after the
+  last life, then Select is pressed) and checks that ours writes the same symbols and reads them
+  back. Checked 2026-12-23: 200 of 200.
+- Game over and password screens: `python tools/analysis/compare_story.py ROM goondocks PACK_DIR
+  gd_render_story` compares, pixel for pixel, the question after the last life while it is typed
+  (mouth and eyes included) and the password screen while it is filled in. Checked 2026-12-23: no
+  difference. Not compared: the password as typed after Select, "good luck".
+- Finale and ending: `gd_render_story PACK finale|ending FRAMES OUT.ppm` draws ours that many
+  frames after the key was used on Annie's door, or after the ending began. To see the original,
+  give the player `$050D`=$3F, a key and the key tool in room 30 (the probe of
+  `compare_commands.py`, `TOOLS` then A) and take screenshots. Checked by eye on 2026-12-23: the
+  same pictures, within a frame or two; the last screen's pixels match.
 - Bombs and flames (Up and B): replay-verified on 100 runs each (about 116,000 frames of bombs,
   156,000 of flames), with a handful of differences left (four runs of the bombs, one of the flames:
   an enemy's hit points, a falling column, one extra hurt), not chased. Ten runs of each are

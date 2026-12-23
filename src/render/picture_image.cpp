@@ -47,6 +47,8 @@ IndexedImage draw_picture(const assets::AssetPack &pack, const assets::Picture &
     const auto tiles = load_tiles(pack, picture);
     for (int y = 0; y < kScreenHeight; ++y) {
         for (int x = 0; x < kScreenWidth; ++x) {
+            // What scrolls off the bottom comes back at the top.
+            const int to = (y + picture.drop) % kScreenHeight * kScreenWidth + x;
             const int cell = y / game::kTileSize * kColumns + x / game::kTileSize;
             const assets::Tile &tile = tiles[static_cast<std::size_t>(
                 kBackgroundTileBase + picture.screen[static_cast<std::size_t>(cell)])];
@@ -58,11 +60,24 @@ IndexedImage draw_picture(const assets::AssetPack &pack, const assets::Picture &
             const int quadrant = y % kAttributeSize / half * 2 + x % kAttributeSize / half;
             const int number = attribute >> (2 * quadrant) & 0x03;
             const int color = value == 0 ? 0 : number * kColorsPerPalette + value;
-            image[static_cast<std::size_t>(y * kScreenWidth + x)] =
+            image[static_cast<std::size_t>(to)] =
                 picture.colors[static_cast<std::size_t>(color)];
         }
     }
     return image;
+}
+
+IndexedImage draw_written(const assets::AssetPack &pack, std::uint8_t id,
+                          std::span<const assets::Cell> cells) {
+    const assets::Picture *picture = find_picture(pack, id);
+    if (picture == nullptr || picture->screen.size() != assets::kStaticScreenBytes) {
+        return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
+    }
+    assets::Picture written = *picture;
+    for (const assets::Cell &cell : cells) {
+        written.screen[cell.offset % assets::kStaticScreenBytes] = cell.value;
+    }
+    return draw_picture(pack, written);
 }
 
 void draw_menu_pointer(const assets::AssetPack &pack, const assets::Picture &picture, int x, int y,
@@ -72,9 +87,17 @@ void draw_menu_pointer(const assets::AssetPack &pack, const assets::Picture &pic
     }
     assets::Sprite pointer;
     pointer.pieces.push_back({.x = 0, .y = 0, .tile = kPointerTile, .attributes = 0});
+    draw_picture_sprite(pack, picture, pointer, x, y, image);
+}
+
+void draw_picture_sprite(const assets::AssetPack &pack, const assets::Picture &picture,
+                         const assets::Sprite &sprite, int x, int y, IndexedImage &image) {
+    if (picture.colors.size() != assets::kPictureColors) {
+        return;
+    }
     assets::Palette palette;
     palette.colors = picture.colors;
-    draw_sprite(pointer, load_tiles(pack, picture), palette, x, y, false, image);
+    draw_sprite(sprite, load_tiles(pack, picture), palette, x, y, false, image);
 }
 
 } // namespace gd

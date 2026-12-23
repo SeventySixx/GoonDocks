@@ -12,6 +12,14 @@ constexpr int kPointerX = 0x58;     // Sprite coordinates of the pointer (7:CE7D
 constexpr int kStartY = 0x60;
 constexpr int kContinueY = 0x80;
 constexpr int kSpriteTopOffset = 1; // A sprite shows one line below its y.
+// The password screen (6:8D02, 6:8CB6): where the pointer and each symbol are.
+constexpr std::array<std::uint8_t, game::kPasswordLength + 1> kCursorX{
+    0x38, 0x40, 0x48, 0x58, 0x60, 0x68, 0x70, 0x80, 0x88, 0x90, 0xA0, 0xA8, 0xB0, 0xB8, 0x70};
+constexpr int kCursorY = 0x60;
+constexpr int kEndCursorY = 0x90;
+constexpr std::uint16_t kSymbolRow = 0x100; // Of the name table.
+constexpr std::array<std::uint8_t, game::kPasswordLength> kSymbolCells{
+    0xE7, 0xE8, 0xE9, 0xEB, 0xEC, 0xED, 0xEE, 0xF0, 0xF1, 0xF2, 0xF4, 0xF5, 0xF6, 0xF7};
 
 } // namespace
 
@@ -28,13 +36,25 @@ bool Program::start_game() {
     return true;
 }
 
+void Program::read_password() {
+    const auto inventory = game::decode_password(entry_.symbols, pack_.story.password_marks);
+    if (inventory && start_game()) {
+        session_->resume(*inventory);
+        return;
+    }
+    mode_ = Mode::Menu; // A wrong one goes back to the menu.
+    continuing_ = false;
+    frames_ = 0;
+}
+
 bool Program::play_now() {
     return start_game();
 }
 
 void Program::step(InputFrame input) {
-    const bool start = input.without(previous_).held(Button::Start);
-    const bool select = input.without(previous_).held(Button::Select);
+    const InputFrame pressed = input.without(previous_);
+    const bool start = pressed.held(Button::Start);
+    const bool select = pressed.held(Button::Select);
     previous_ = input;
     ++frames_;
     switch (mode_) {
@@ -60,9 +80,18 @@ void Program::step(InputFrame input) {
     case Mode::Menu:
         if (select) {
             continuing_ = !continuing_;
-        } else if (start && !continuing_) {
+        } else if (start && continuing_) {
+            mode_ = Mode::Password;
+            entry_ = {};
+            frames_ = 0;
+        } else if (start) {
             mode_ = Mode::Starting;
             frames_ = 0;
+        }
+        break;
+    case Mode::Password:
+        if (game::step_password_entry(entry_, input, pressed)) {
+            read_password();
         }
         break;
     case Mode::Starting:
@@ -72,13 +101,35 @@ void Program::step(InputFrame input) {
         break;
     case Mode::Playing:
         session_->step(input);
+        if (session_->left()) {
+            session_.reset();
+            mode_ = Mode::Title;
+            frames_ = 0;
+        }
         break;
     }
+}
+
+IndexedImage Program::password_image() const {
+    std::array<assets::Cell, game::kPasswordLength> cells{};
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+        cells[i] = {static_cast<std::uint16_t>(kSymbolRow + kSymbolCells[i]), entry_.symbols[i]};
+    }
+    IndexedImage image = draw_written(pack_, assets::kPasswordPicture, cells);
+    if (const assets::Picture *picture = find_picture(pack_, assets::kPasswordPicture)) {
+        const auto cursor = static_cast<std::size_t>(entry_.cursor);
+        const int y = cursor == game::kPasswordLength ? kEndCursorY : kCursorY;
+        draw_menu_pointer(pack_, *picture, kCursorX[cursor], y + kSpriteTopOffset, image);
+    }
+    return image;
 }
 
 IndexedImage Program::image() const {
     if (mode_ == Mode::Playing) {
         return session_->image();
+    }
+    if (mode_ == Mode::Password) {
+        return password_image();
     }
     std::uint8_t id = assets::kTitlePicture;
     if (mode_ == Mode::Copyright) {

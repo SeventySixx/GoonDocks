@@ -11,8 +11,4 @@ namespace gd {
 void draw_status_bar(const assets::AssetPack &pack, const assets::Theme &theme, int layer,
                      const game::Inventory &inventory, IndexedImage &image);
 
-// The screen between the last life and Start. A stand-in: the original has a picture.
-void draw_game_over(const assets::AssetPack &pack, const assets::Theme &theme, int layer,
-                    IndexedImage &image);
-
 } // namespace gd

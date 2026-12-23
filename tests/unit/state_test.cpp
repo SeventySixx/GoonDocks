@@ -84,10 +84,50 @@ TEST_CASE("a life is lost, then the player comes back; after the last one, Start
     REQUIRE(state.death);
     InputFrame start;
     start.press(Button::Start);
+    // No pages in this pack: the question is put at once, and Start answers it.
+    step(state, pack, {});
     step(state, pack, start);
+    REQUIRE(state.death);
+    step(state, pack, {});
     CHECK_FALSE(state.death);
     CHECK(state.inventory.lives == kStartLives);
     CHECK(state.inventory.keys == 0);
+}
+
+TEST_CASE("after the last life, Select shows the password and then gives the game up") {
+    const assets::AssetPack pack = door_pack();
+    GameState state = standing();
+    enter_area(state, pack);
+    state.inventory.lives = 1;
+    state.inventory.energy = 0;
+    for (int i = 0; i < 300; ++i) {
+        step(state, pack, {});
+    }
+    REQUIRE(state.death);
+    InputFrame select;
+    select.press(Button::Select);
+    step(state, pack, select);
+    CHECK(state.death->over.stage == GameOver::Stage::Password);
+    step(state, pack, {});
+    CHECK(state.death->over.stage == GameOver::Stage::Shown);
+    step(state, pack, select);
+    CHECK(state.death->over.stage == GameOver::Stage::Leave);
+}
+
+TEST_CASE("the ending is told, its last words stay, and Start leaves it") {
+    const assets::AssetPack pack = door_pack();
+    GameState state = standing();
+    enter_area(state, pack);
+    state.ending = begin_ending();
+    InputFrame start;
+    start.press(Button::Start);
+    // No pages in this pack: it is over at once.
+    step(state, pack, {});
+    CHECK(state.ending->stage == Ending::Stage::Last);
+    CHECK_FALSE(state.pause);
+    step(state, pack, start);
+    CHECK(state.ending->stage == Ending::Stage::Leave);
+    CHECK_FALSE(state.pause);
 }
 
 TEST_CASE("a way up that has to be opened does not let out until it is") {

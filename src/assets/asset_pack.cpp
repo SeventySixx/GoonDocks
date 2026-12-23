@@ -15,6 +15,7 @@ constexpr std::string_view kSpriteTag = "SPRT";
 constexpr std::string_view kRoomTag = "ROOM";
 constexpr std::string_view kPictureTag = "PICT";
 constexpr std::string_view kPauseTag = "PAUS";
+constexpr std::string_view kStoryTag = "STRY";
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -225,6 +226,7 @@ Bytes write_pictures(const std::vector<Picture> &pictures) {
         out.insert(out.end(), picture.sets.begin(), picture.sets.end());
         out.insert(out.end(), picture.colors.begin(), picture.colors.end());
         out.insert(out.end(), picture.screen.begin(), picture.screen.end());
+        put(out, picture.drop, 1);
     }
     return out;
 }
@@ -475,6 +477,7 @@ bool read_pictures(Reader reader, const AssetPack &pack, std::vector<Picture> &p
         picture.colors.assign(colors.begin(), colors.end());
         const auto screen = reader.bytes(kStaticScreenBytes);
         picture.screen.assign(screen.begin(), screen.end());
+        picture.drop = reader.u8();
         const bool known = std::all_of(picture.sets.begin(), picture.sets.end(), [&pack](auto id) {
             return id < pack.graphics_sets.size();
         });
@@ -488,15 +491,31 @@ bool read_pictures(Reader reader, const AssetPack &pack, std::vector<Picture> &p
     return reader.finished();
 }
 
+void put_stamp(Bytes &out, const Stamp &stamp) {
+    put(out, count_of(stamp), 2);
+    for (const Cell &cell : stamp) {
+        put(out, cell.offset, 2);
+        put(out, cell.value, 1);
+    }
+}
+
+bool read_stamp(Reader &reader, Stamp &stamp) {
+    stamp.resize(reader.u16());
+    for (Cell &cell : stamp) {
+        cell.offset = reader.u16();
+        cell.value = reader.u8();
+        if (cell.offset >= kStaticScreenBytes) {
+            return false;
+        }
+    }
+    return reader.ok();
+}
+
 Bytes write_pause(const PauseScreen &pause) {
     Bytes out;
     put(out, count_of(pause.stamps), 1);
     for (const Stamp &stamp : pause.stamps) {
-        put(out, count_of(stamp), 2);
-        for (const Cell &cell : stamp) {
-            put(out, cell.offset, 2);
-            put(out, cell.value, 1);
-        }
+        put_stamp(out, stamp);
     }
     put(out, count_of(pause.spots), 1);
     for (const std::uint16_t spot : pause.spots) {
@@ -512,13 +531,9 @@ Bytes write_pause(const PauseScreen &pause) {
 bool read_pause(Reader reader, PauseScreen &pause) {
     const int stamps = reader.u8();
     for (int i = 0; i < stamps && reader.ok(); ++i) {
-        Stamp stamp(reader.u16());
-        for (Cell &cell : stamp) {
-            cell.offset = reader.u16();
-            cell.value = reader.u8();
-            if (cell.offset >= kStaticScreenBytes) {
-                return false;
-            }
+        Stamp stamp;
+        if (!read_stamp(reader, stamp)) {
+            return false;
         }
         pause.stamps.push_back(std::move(stamp));
     }
@@ -535,6 +550,109 @@ bool read_pause(Reader reader, PauseScreen &pause) {
     const bool sized = (pause.stamps.empty() || pause.stamps.size() == kPauseStamps) &&
                        (pause.cursors.empty() || pause.cursors.size() == kPauseCursors);
     return sized && reader.finished();
+}
+
+constexpr std::uint8_t kLineIsPassword = 0x01;
+constexpr std::uint8_t kLineClears = 0x02;
+
+Bytes write_story(const Story &story) {
+    Bytes out;
+    for (const auto &row : story.password_marks) {
+        out.insert(out.end(), row.begin(), row.end());
+    }
+    put(out, count_of(story.pages), 1);
+    for (const Page &page : story.pages) {
+        put_stamp(out, page.clear);
+        put(out, count_of(page.lines), 1);
+        for (const PageLine &line : page.lines) {
+            put(out, line.cell, 2);
+            put(out, (line.password ? kLineIsPassword : 0) | (line.clears ? kLineClears : 0), 1);
+            put(out, count_of(line.text), 1);
+            out.insert(out.end(), line.text.begin(), line.text.end());
+        }
+    }
+    for (const auto *talk : {&story.fratelli_talk, &story.narrator_talk}) {
+        put(out, count_of(*talk), 1);
+        for (const Stamp &stamp : *talk) {
+            put_stamp(out, stamp);
+        }
+    }
+    put(out, count_of(story.finale.doors), 1);
+    for (const auto &pair : story.finale.doors) {
+        out.insert(out.end(), pair.begin(), pair.end());
+    }
+    put(out, count_of(story.finale.twinkles), 1);
+    for (const Twinkle &twinkle : story.finale.twinkles) {
+        put(out, twinkle.delay, 1);
+        for (const TwinkleSprite &sprite : twinkle.sprites) {
+            put(out, sprite.id, 1);
+            put(out, sprite.x, 1);
+            put(out, sprite.y, 1);
+        }
+    }
+    return out;
+}
+
+bool read_story(Reader reader, Story &story) {
+    for (auto &row : story.password_marks) {
+        read_array(reader, row);
+    }
+    const int pages = reader.u8();
+    for (int i = 0; i < pages && reader.ok(); ++i) {
+        Page page;
+        if (!read_stamp(reader, page.clear)) {
+            return false;
+        }
+        const int lines = reader.u8();
+        for (int n = 0; n < lines && reader.ok(); ++n) {
+            PageLine line;
+            line.cell = reader.u16();
+            const std::uint8_t flags = reader.u8();
+            line.password = (flags & kLineIsPassword) != 0;
+            line.clears = (flags & kLineClears) != 0;
+            const auto text = reader.bytes(reader.u8());
+            line.text.assign(text.begin(), text.end());
+            // A password line is as long as the password as laid out.
+            const std::size_t length = line.password ? kPasswordPlaces : line.text.size();
+            if (line.cell + length > kStaticScreenBytes) {
+                return false;
+            }
+            page.lines.push_back(std::move(line));
+        }
+        story.pages.push_back(std::move(page));
+    }
+    for (auto *talk : {&story.fratelli_talk, &story.narrator_talk}) {
+        const int stamps = reader.u8();
+        for (int i = 0; i < stamps && reader.ok(); ++i) {
+            Stamp stamp;
+            if (!read_stamp(reader, stamp)) {
+                return false;
+            }
+            talk->push_back(std::move(stamp));
+        }
+        if (!talk->empty() && talk->size() != kTalkStamps) {
+            return false;
+        }
+    }
+    const int doors = reader.u8();
+    for (int i = 0; i < doors && reader.ok(); ++i) {
+        std::array<std::uint8_t, 2> pair{};
+        read_array(reader, pair);
+        story.finale.doors.push_back(pair);
+    }
+    const int twinkles = reader.u8();
+    for (int i = 0; i < twinkles && reader.ok(); ++i) {
+        Twinkle twinkle;
+        twinkle.delay = reader.u8();
+        for (TwinkleSprite &sprite : twinkle.sprites) {
+            sprite.id = reader.u8();
+            sprite.x = reader.u8();
+            sprite.y = reader.u8();
+        }
+        story.finale.twinkles.push_back(twinkle);
+    }
+    const bool doored = story.finale.doors.empty() || story.finale.doors.size() == kDoorSteps;
+    return doored && (story.pages.empty() || story.pages.size() == kPages) && reader.finished();
 }
 
 bool read_interiors(Reader reader, Interiors &interiors) {
@@ -652,6 +770,11 @@ bool interiors_are_valid(const AssetPack &pack) {
     };
     for (const auto &patch : interiors.patches) {
         if (patch[0] >= interiors.blocks.size() || patch[1] >= interiors.blocks.size()) {
+            return false;
+        }
+    }
+    for (const auto &pair : pack.story.finale.doors) {
+        if (pair[0] >= interiors.blocks.size() || pair[1] >= interiors.blocks.size()) {
             return false;
         }
     }
@@ -776,7 +899,7 @@ LoadResult reject(std::string message) {
 } // namespace
 
 std::vector<std::uint8_t> serialize(const AssetPack &pack) {
-    const std::array<std::pair<std::string_view, Bytes>, 8> sections{{
+    const std::array<std::pair<std::string_view, Bytes>, 9> sections{{
         {kGraphicsTag, write_graphics(pack.graphics_sets)},
         {kPaletteTag, write_palettes(pack.palettes)},
         {kThemeTag, write_themes(pack.themes)},
@@ -785,6 +908,7 @@ std::vector<std::uint8_t> serialize(const AssetPack &pack) {
         {kRoomTag, write_interiors(pack.interiors)},
         {kPictureTag, write_pictures(pack.pictures)},
         {kPauseTag, write_pause(pack.pause)},
+        {kStoryTag, write_story(pack.story)},
     }};
     Bytes out;
     put_text(out, kMagic);
@@ -824,6 +948,7 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
     bool has_interiors = false;
     bool has_pictures = false;
     bool has_pause = false;
+    bool has_story = false;
     std::optional<Reader> picture_body;
     const std::uint32_t section_count = header.number(4);
     for (std::uint32_t i = 0; i < section_count && header.ok(); ++i) {
@@ -851,11 +976,13 @@ LoadResult deserialize(std::span<const std::uint8_t> data) {
             picture_body = body; // After the graphics sets it refers to are known.
         } else if (name == kPauseTag && !has_pause) {
             has_pause = read_pause(body, pack.pause);
+        } else if (name == kStoryTag && !has_story) {
+            has_story = read_story(body, pack.story);
         }
     }
     has_pictures = has_graphics && picture_body && read_pictures(*picture_body, pack, pack.pictures);
     if (!header.ok() || !has_pictures || !has_graphics || !has_palettes || !has_themes || !has_areas ||
-        !has_sprites || !has_interiors || !has_pause || !references_are_valid(pack) ||
+        !has_sprites || !has_interiors || !has_pause || !has_story || !references_are_valid(pack) ||
         !interiors_are_valid(pack)) {
         return reject("corrupted asset pack");
     }
