@@ -20,6 +20,7 @@ public:
 
     [[nodiscard]] bool ok() const { return stream_ != nullptr; }
     void step(const game::Sounds &sounds, bool paused, bool restricted);
+    void set_volume(int percent); // 0 to 100.
 
 private:
     struct StreamDeleter {

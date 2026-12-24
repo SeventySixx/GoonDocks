@@ -61,3 +61,7 @@
     It and `goondocks-import` share one import routine, so the game itself still knows nothing of
     the ROM. Its drawings are its own (and the project's logo), its text SDL's built-in font, so
     there is no new dependency; SDL 3.4 is now the minimum, to read the logo (2026-12-24).
+22. **The F1 menu is the program's, not the game's:** it sits over the frozen picture at the
+    window's own resolution, and `game` knows nothing of it. Its logic (`app/menu`) is kept apart
+    from its drawing; the look is shared with the setup window (`ui`). Settings are a `name=value`
+    text file next to the assets (2026-12-24).

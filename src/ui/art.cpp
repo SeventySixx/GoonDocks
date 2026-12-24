@@ -3,7 +3,7 @@
 #include <array>
 #include <string>
 
-namespace gd::setup {
+namespace gd::ui {
 namespace {
 
 constexpr SDL_Color kWoodDark{58, 30, 14, 255};
@@ -123,6 +123,25 @@ void button(SDL_Renderer *renderer, const SDL_FRect &area, bool enabled, bool li
     bolt(renderer, x + w - 4, y + h / 2);
 }
 
+void tab(SDL_Renderer *renderer, const SDL_FRect &area, bool current, bool lit,
+         std::string_view label) {
+    const auto [x, y, w, h] = area;
+    fill(renderer, x - 2, y - 2, w + 4, h + 4, lit ? kGold : kWoodDark);
+    fill(renderer, x, y, w, h, current ? kWood : kParchmentEdge);
+    fill(renderer, x, y, w, 2, current ? kWoodLight : kParchment);
+    text(renderer, x + w / 2, y + h / 2 - 4, 1, current ? kGold : kInk, label);
+}
+
+void logo(SDL_Renderer *renderer, SDL_Texture *picture, float x, float y, float width) {
+    if (picture == nullptr) {
+        text(renderer, x + width / 2, y + 20, width / 100, kGold, "GOONDOCKS");
+        return;
+    }
+    const SDL_FRect source{16, 130, 2140, 465}; // The lettering, without its margins.
+    const SDL_FRect target{x, y, width, width * source.h / source.w};
+    SDL_RenderTexture(renderer, picture, &source, &target);
+}
+
 void cartridge(SDL_Renderer *renderer, float x, float y) {
     constexpr SDL_Color kEdge{34, 32, 36, 255};
     constexpr SDL_Color kShell{124, 122, 128, 255};
@@ -178,4 +197,4 @@ void cartridge(SDL_Renderer *renderer, float x, float y) {
     part(26, 64, 8, 2, kShellDark);
 }
 
-} // namespace gd::setup
+} // namespace gd::ui

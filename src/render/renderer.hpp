@@ -4,6 +4,7 @@
 #include "platform/sdl_handles.hpp"
 #include "render/room_image.hpp"
 
+#include <functional>
 #include <string>
 
 namespace gd {
@@ -26,7 +27,16 @@ public:
     void draw_image(const IndexedImage &image);
     // Saves the logical frame being drawn. Call between begin_frame and present.
     [[nodiscard]] bool save_screenshot(const std::string &path);
+    // Draws the frame to the window, then what goes over it on a canvas of the given size, which
+    // is scaled to fit. present() then shows it.
+    void compose(int overlay_width = 0, int overlay_height = 0,
+                 const std::function<void(SDL_Renderer *)> &overlay = {});
     void present();
+
+    void set_window(int scale, PixelAspect aspect, bool fullscreen);
+    [[nodiscard]] SDL_Renderer *handle() const { return renderer_.get(); }
+    // A point of the window in the units of the overlay's canvas.
+    [[nodiscard]] SDL_FPoint overlay_point(float x, float y, int width, int height) const;
 
 private:
     PixelAspect aspect_;

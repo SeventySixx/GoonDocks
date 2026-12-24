@@ -265,3 +265,7 @@ lead, not a verdict: the port does not get everything the original had in memory
 runs N frames counted as sixtieths of a second and saves the last one. With
 `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software` no window opens (test `smoke_setup`).
 Drag and drop, the file browser and PLAY can only be tried by hand.
+
+## The F1 menu
+`goondocks --menu N --frames 3 --screenshot FILE` draws the game with the menu open on tab N (0-4);
+like every frame-limited run it neither reads nor writes `settings.ini` (test `smoke_menu`).

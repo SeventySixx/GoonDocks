@@ -63,6 +63,7 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
         const std::string_view name = arguments[i];
         if (name == "--ntsc-aspect") {
             options.pixel_aspect = PixelAspect::Ntsc;
+            options.aspect_given = true;
             continue;
         }
         if (name == "--view") {
@@ -71,7 +72,7 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
         }
         if (name != "--scale" && name != "--frames" && name != "--screenshot" &&
             name != "--assets" && name != "--area" && name != "--screen" &&
-            name != "--press") {
+            name != "--press" && name != "--menu") {
             return fail("unknown option: " + std::string(name));
         }
         if (++i == arguments.size()) {
@@ -105,7 +106,7 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
             continue;
         }
         const std::optional<int> number = parse_number(value);
-        if (!number || (name != "--screen" && *number == 0) ||
+        if (!number || (name != "--screen" && name != "--menu" && *number == 0) ||
             (name == "--scale" && *number > kMaxWindowScale)) {
             return invalid();
         }
@@ -114,6 +115,9 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
             options.direct = true;
         } else if (name == "--scale") {
             options.window_scale = *number;
+            options.scale_given = true;
+        } else if (name == "--menu") {
+            options.menu_tab = *number;
         } else {
             options.frame_limit = *number;
         }

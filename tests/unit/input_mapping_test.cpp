@@ -19,7 +19,7 @@ TEST_CASE("gamepad stick respects the threshold") {
     state.stick_x = 8000;
     CHECK(gd::map_gamepad(state) == gd::InputFrame{});
     state.stick_x = -30000;
-    state.west = true;
+    state.buttons[SDL_GAMEPAD_BUTTON_WEST] = true;
     const gd::InputFrame frame = gd::map_gamepad(state);
     CHECK(frame.held(gd::Button::Left));
     CHECK(frame.held(gd::Button::B));

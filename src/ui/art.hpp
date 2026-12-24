@@ -4,9 +4,9 @@
 
 #include <string_view>
 
-// The setup screen's own drawings, made of rectangles on a canvas of 512x400 units: nothing here
+// The drawings of the setup window and of the menu, made of rectangles on a canvas of 512x400 units: nothing here
 // comes from the game.
-namespace gd::setup {
+namespace gd::ui {
 
 inline constexpr int kWidth = 512;
 inline constexpr int kHeight = 400;
@@ -29,7 +29,14 @@ void frame(SDL_Renderer *renderer, const SDL_FRect &area, bool lit);
 // The same wood without the parchment, for a button.
 void button(SDL_Renderer *renderer, const SDL_FRect &area, bool enabled, bool lit,
             std::string_view label);
+// The project's logo from the pictures next to the program, its lettering only, filling the
+// width; plain text if the picture could not be loaded.
+void logo(SDL_Renderer *renderer, SDL_Texture *picture, float x, float y, float width);
+// One of a row of tabs, small and plain; the current one stands out, lit when the cursor is on
+// it.
+void tab(SDL_Renderer *renderer, const SDL_FRect &area, bool current, bool lit,
+         std::string_view label);
 // A NES cartridge, its top left corner at x, y; 64 units wide and 72 tall.
 void cartridge(SDL_Renderer *renderer, float x, float y);
 
-} // namespace gd::setup
+} // namespace gd::ui

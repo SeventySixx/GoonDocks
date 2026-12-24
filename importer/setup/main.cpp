@@ -1,11 +1,11 @@
 // goondocks-setup: the window where the user drops the ROM, watches it being unpacked and starts
 // the game. [ROM] imports at once; --output DIR chooses where; --frames N and --screenshot FILE
 // are for tests.
-#include "art.hpp"
 #include "assets/asset_pack.hpp"
 #include "config/asset_location.hpp"
 #include "install.hpp"
 #include "platform/sdl_handles.hpp"
+#include "ui/art.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -24,7 +24,7 @@
 namespace {
 
 namespace fs = std::filesystem;
-using namespace gd::setup;
+using namespace gd::ui;
 using gd::import::from_utf8;
 using gd::import::to_utf8;
 
@@ -144,17 +144,11 @@ void draw_box(SDL_Renderer *renderer, const Setup &setup, Uint64 tick, bool lit)
          ready ? "drop your ROM here to import it again" : "The Goonies II - NES, USA version");
 }
 
-void draw(SDL_Renderer *renderer, SDL_Texture *logo, const Setup &setup, Uint64 tick,
+void draw(SDL_Renderer *renderer, SDL_Texture *picture, const Setup &setup, Uint64 tick,
           SDL_FPoint pointer, bool dragging) {
     constexpr float kMiddle = kWidth / 2.0F;
     background(renderer, tick);
-    if (logo != nullptr) {
-        const SDL_FRect source{16, 130, 2140, 465}; // The lettering, without its margins.
-        const SDL_FRect target{56, 8, 400, 400.0F * source.h / source.w};
-        SDL_RenderTexture(renderer, logo, &source, &target);
-    } else {
-        text(renderer, kMiddle, 36, 4, kGold, "GOONDOCKS");
-    }
+    logo(renderer, picture, 56, 8, 400);
     // Flush with the left edge of the frame and its bolts.
     constexpr std::string_view kOwner = "\xC2\xA9 2026 SeventySixx";
     const float half = static_cast<float>(kOwner.size() - 1) * // The sign takes two bytes.
@@ -241,9 +235,9 @@ int main(int argc, char *argv[]) {
     const std::unique_ptr<char, decltype(&SDL_free)> user(SDL_GetPrefPath("", "GoonDocks"),
                                                           &SDL_free);
     // The pictures sit next to the program; without them the screen still works.
-    gd::SdlPtr<SDL_Texture> logo;
+    gd::SdlPtr<SDL_Texture> picture;
     if (gd::SdlPtr<SDL_Surface> surface{SDL_LoadPNG(to_utf8(base / "logo.png").c_str())}) {
-        logo.reset(SDL_CreateTextureFromSurface(renderer.get(), surface.get()));
+        picture.reset(SDL_CreateTextureFromSurface(renderer.get(), surface.get()));
     }
     if (gd::SdlPtr<SDL_Surface> icon{SDL_LoadPNG(to_utf8(base / "icon.png").c_str())}) {
         SDL_SetWindowIcon(window.get(), icon.get());
@@ -325,11 +319,11 @@ int main(int argc, char *argv[]) {
 
         SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, 255);
         SDL_RenderClear(renderer.get());
-        draw(renderer.get(), logo.get(), setup, tick, pointer, dragging);
+        draw(renderer.get(), picture.get(), setup, tick, pointer, dragging);
         const bool last_frame = frames > 0 && frame_count + 1 >= frames;
         if (last_frame && !screenshot.empty()) {
-            const gd::SdlPtr<SDL_Surface> picture(SDL_RenderReadPixels(renderer.get(), nullptr));
-            if (!picture || !SDL_SaveBMP(picture.get(), screenshot.c_str())) {
+            const gd::SdlPtr<SDL_Surface> shot(SDL_RenderReadPixels(renderer.get(), nullptr));
+            if (!shot || !SDL_SaveBMP(shot.get(), screenshot.c_str())) {
                 std::fprintf(stderr, "Screenshot failed: %s\n", SDL_GetError());
                 return 1;
             }

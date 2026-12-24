@@ -59,7 +59,28 @@ bool Renderer::save_screenshot(const std::string &path) {
     return surface && SDL_SaveBMP(surface.get(), path.c_str());
 }
 
-void Renderer::present() {
+void Renderer::set_window(int scale, PixelAspect aspect, bool fullscreen) {
+    aspect_ = aspect;
+    SDL_SetWindowFullscreen(window_.get(), fullscreen);
+    if (!fullscreen) {
+        const Viewport size =
+            compute_viewport(kScreenWidth * 2 * scale, kScreenHeight * scale, aspect);
+        SDL_SetWindowSize(window_.get(), size.width, size.height);
+    }
+}
+
+SDL_FPoint Renderer::overlay_point(float x, float y, int width, int height) const {
+    SDL_FPoint point{x, y};
+    SDL_SetRenderTarget(renderer_.get(), nullptr);
+    SDL_SetRenderLogicalPresentation(renderer_.get(), width, height,
+                                     SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_RenderCoordinatesFromWindow(renderer_.get(), x, y, &point.x, &point.y);
+    SDL_SetRenderLogicalPresentation(renderer_.get(), 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+    return point;
+}
+
+void Renderer::compose(int overlay_width, int overlay_height,
+                       const std::function<void(SDL_Renderer *)> &overlay) {
     SDL_SetRenderTarget(renderer_.get(), nullptr);
     SDL_SetRenderDrawColor(renderer_.get(), 0, 0, 0, SDL_ALPHA_OPAQUE);
     SDL_RenderClear(renderer_.get());
@@ -71,6 +92,18 @@ void Renderer::present() {
     const SDL_FRect target{static_cast<float>(view.x), static_cast<float>(view.y),
                            static_cast<float>(view.width), static_cast<float>(view.height)};
     SDL_RenderTexture(renderer_.get(), canvas_.get(), nullptr, &target);
+    if (overlay) {
+        SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_.get(), 8, 6, 14, 190); // The game, dimmed.
+        SDL_RenderFillRect(renderer_.get(), nullptr);
+        SDL_SetRenderLogicalPresentation(renderer_.get(), overlay_width, overlay_height,
+                                         SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        overlay(renderer_.get());
+        SDL_SetRenderLogicalPresentation(renderer_.get(), 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+    }
+}
+
+void Renderer::present() {
     SDL_RenderPresent(renderer_.get());
 }
 

@@ -52,6 +52,10 @@ Play:
 | Start      | Enter       | Start        |
 | Select     | Right Shift | Back         |
 
+**F1** opens the menu, which pauses the game: return to the title or quit, change the keys and
+gamepad buttons, the window's size, fullscreen and the pixel shape, the volume. What you change is
+saved in `settings.ini`, beside the program or in your user data directory.
+
 ## How to play
 Free the six Goonies, then Annie.
 

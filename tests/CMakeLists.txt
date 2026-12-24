@@ -29,6 +29,8 @@ add_executable(gd_tests
     unit/password_test.cpp
     unit/audio_test.cpp
     unit/room_viewer_test.cpp
+    unit/menu_test.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/menu.cpp
     ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp
     ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp
     ${PROJECT_SOURCE_DIR}/src/app/program.cpp)
@@ -82,6 +84,13 @@ add_test(NAME smoke_setup
     COMMAND goondocks-setup --output ${CMAKE_CURRENT_BINARY_DIR}/setup --frames 3
         --screenshot ${CMAKE_CURRENT_BINARY_DIR}/setup.bmp)
 set_tests_properties(smoke_setup PROPERTIES
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
+    TIMEOUT 30)
+
+# Draws the game with the F1 menu over it.
+add_test(NAME smoke_menu
+    COMMAND goondocks --menu 1 --frames 3 --screenshot ${CMAKE_CURRENT_BINARY_DIR}/menu.bmp)
+set_tests_properties(smoke_menu PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
     TIMEOUT 30)
 

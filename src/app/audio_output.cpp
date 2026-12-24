@@ -24,6 +24,12 @@ AudioOutput::AudioOutput(const assets::SoundData &data) : driver_(data), apu_(kS
     }
 }
 
+void AudioOutput::set_volume(int percent) {
+    if (stream_) {
+        SDL_SetAudioStreamGain(stream_.get(), kGain * static_cast<float>(percent) / 100.0F);
+    }
+}
+
 void AudioOutput::step(const game::Sounds &sounds, bool paused, bool restricted) {
     writes_.clear();
     driver_.set_restricted(restricted);

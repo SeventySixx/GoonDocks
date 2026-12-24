@@ -1,12 +1,17 @@
 #include "app/asset_loader.hpp"
 #include "app/audio_output.hpp"
+#include "app/menu.hpp"
+#include "app/menu_view.hpp"
 #include "app/program.hpp"
 #include "app/room_viewer.hpp"
+#include "config/asset_location.hpp"
 #include "config/command_line.hpp"
+#include "config/settings.hpp"
 #include "core/fixed_timestep.hpp"
 #include "core/screen.hpp"
 #include "input/input_mapping.hpp"
 #include "render/renderer.hpp"
+#include "ui/art.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -14,6 +19,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -22,13 +29,146 @@ namespace {
 
 using Gamepads = std::vector<gd::SdlPtr<SDL_Gamepad>>;
 
+std::filesystem::path from_utf8(const char *text) {
+    const std::string_view view = text != nullptr ? text : "";
+    return std::filesystem::path(std::u8string(view.begin(), view.end()));
+}
+
+// The settings file sits with the assets: beside the program if it can, so that a portable
+// folder stays portable.
+struct SettingsFile {
+    static constexpr const char *kName = "settings.ini";
+    std::filesystem::path read;  // Empty: none yet.
+    std::filesystem::path write;
+};
+
+SettingsFile settings_file() {
+    const std::unique_ptr<char, decltype(&SDL_free)> user(SDL_GetPrefPath("", "GoonDocks"),
+                                                          &SDL_free);
+    const auto base = from_utf8(SDL_GetBasePath());
+    const auto home = from_utf8(user.get());
+    const auto found = gd::find_asset_file(std::nullopt, base, home, SettingsFile::kName);
+    return {found.value_or(std::filesystem::path{}),
+            gd::choose_output_directory(std::nullopt, base, home) / SettingsFile::kName};
+}
+
+std::string to_utf8(const std::filesystem::path &path) {
+    const std::u8string text = path.u8string();
+    return {text.begin(), text.end()};
+}
+
+gd::Settings load_settings(const SettingsFile &file) {
+    if (file.read.empty()) {
+        return {};
+    }
+    std::size_t size = 0;
+    const std::unique_ptr<void, decltype(&SDL_free)> data(
+        SDL_LoadFile(to_utf8(file.read).c_str(), &size), &SDL_free);
+    return data ? gd::parse_settings({static_cast<const char *>(data.get()), size})
+                : gd::Settings{};
+}
+
+void save_settings(const SettingsFile &file, const gd::Settings &settings) {
+    const std::string text = gd::write_settings(settings);
+    if (!SDL_SaveFile(to_utf8(file.write).c_str(), text.data(), text.size())) {
+        std::fprintf(stderr, "Cannot save the settings: %s\n", SDL_GetError());
+    }
+}
+
+std::optional<gd::Menu::Command> menu_command(const SDL_Event &event) {
+    using Command = gd::Menu::Command;
+    if (event.type == SDL_EVENT_KEY_DOWN) {
+        switch (event.key.key) {
+        case SDLK_UP:
+            return Command::Up;
+        case SDLK_DOWN:
+            return Command::Down;
+        case SDLK_LEFT:
+            return Command::Left;
+        case SDLK_RIGHT:
+            return Command::Right;
+        case SDLK_RETURN:
+        case SDLK_SPACE:
+            return Command::Accept;
+        case SDLK_ESCAPE:
+            return Command::Back;
+        case SDLK_TAB:
+            return (event.key.mod & SDL_KMOD_SHIFT) != 0 ? Command::PreviousTab : Command::NextTab;
+        default:
+            break;
+        }
+    } else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        switch (event.gbutton.button) {
+        case SDL_GAMEPAD_BUTTON_DPAD_UP:
+            return Command::Up;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+            return Command::Down;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+            return Command::Left;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+            return Command::Right;
+        case SDL_GAMEPAD_BUTTON_SOUTH:
+            return Command::Accept;
+        case SDL_GAMEPAD_BUTTON_EAST:
+            return Command::Back;
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+            return Command::PreviousTab;
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+            return Command::NextTab;
+        default:
+            break;
+        }
+    }
+    return std::nullopt;
+}
+
+// What one event does to the menu.
+gd::Menu::Action menu_event(const SDL_Event &event, gd::Menu &menu, gd::Settings &settings,
+                            const gd::Renderer &renderer) {
+    using Action = gd::Menu::Action;
+    if (menu.waiting()) {
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+            if (event.key.key == SDLK_ESCAPE || event.key.key == SDLK_F1) {
+                menu.cancel();
+            } else if (!menu.waiting_for_pad()) {
+                return menu.assign(static_cast<int>(event.key.scancode), settings);
+            }
+        } else if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && menu.waiting_for_pad()) {
+            return menu.assign(event.gbutton.button, settings);
+        }
+        return Action::None;
+    }
+    if (const auto command = menu_command(event)) {
+        return menu.handle(*command, settings);
+    }
+    const bool click = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                       event.button.button == SDL_BUTTON_LEFT;
+    if (click || event.type == SDL_EVENT_MOUSE_MOTION) {
+        const float x = click ? event.button.x : event.motion.x;
+        const float y = click ? event.button.y : event.motion.y;
+        const SDL_FPoint at = renderer.overlay_point(x, y, gd::ui::kWidth, gd::ui::kHeight);
+        const gd::MenuHit hit = gd::menu_hit(menu, at);
+        if (hit.row) {
+            menu.point(*hit.row, hit.column);
+            if (click) {
+                return menu.handle(gd::Menu::Command::Accept, settings);
+            }
+        } else if (hit.tab && click) {
+            menu.show(*hit.tab);
+        }
+    }
+    return Action::None;
+}
+
 // Returns false when the user asks to quit.
-bool process_events(Gamepads &gamepads) {
+bool process_events(Gamepads &gamepads, std::vector<SDL_Event> &events) {
+    events.clear();
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_QUIT) {
             return false;
         }
+        events.push_back(event);
         if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
             if (SDL_Gamepad *gamepad = SDL_OpenGamepad(event.gdevice.which)) {
                 gamepads.emplace_back(gamepad);
@@ -42,12 +182,14 @@ bool process_events(Gamepads &gamepads) {
     return true;
 }
 
-gd::InputFrame read_input(const Gamepads &gamepads) {
+gd::InputFrame read_input(const Gamepads &gamepads, const gd::Settings &settings) {
+    const gd::Bindings bindings{settings.keys, settings.pad};
     int key_count = 0;
     const bool *keys = SDL_GetKeyboardState(&key_count);
-    gd::InputFrame frame = gd::map_keyboard({keys, static_cast<std::size_t>(key_count)});
+    gd::InputFrame frame =
+        gd::map_keyboard({keys, static_cast<std::size_t>(key_count)}, bindings);
     for (const auto &gamepad : gamepads) {
-        frame |= gd::map_gamepad(gd::read_gamepad(gamepad.get()));
+        frame |= gd::map_gamepad(gd::read_gamepad(gamepad.get()), bindings);
     }
     return frame;
 }
@@ -104,7 +246,16 @@ int main(int argc, char *argv[]) {
     }
     // A missing sound device leaves the game silent, not unable to start.
     const bool audio_ready = live_input && SDL_InitSubSystem(SDL_INIT_AUDIO);
-    gd::Renderer renderer(options.window_scale, options.pixel_aspect);
+    // A reproducible run takes nothing from what the player saved, and saves nothing.
+    const SettingsFile file = live_input ? settings_file() : SettingsFile{};
+    gd::Settings settings = load_settings(file);
+    if (options.scale_given || !live_input) {
+        settings.window_scale = options.window_scale;
+    }
+    if (options.aspect_given || !live_input) {
+        settings.pixel_aspect = options.pixel_aspect;
+    }
+    gd::Renderer renderer(settings.window_scale, settings.pixel_aspect);
     if (!renderer.ok()) {
         std::fprintf(stderr, "Renderer creation failed: %s\n", SDL_GetError());
         return 1;
@@ -136,12 +287,34 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    std::optional<gd::AudioOutput> audio;
-    if (audio_ready && session) {
-        if (!audio.emplace(assets.pack->sound).ok()) {
-            std::fprintf(stderr, "No sound: %s\n", SDL_GetError());
-        }
+    if (settings.fullscreen) {
+        renderer.set_window(settings.window_scale, settings.pixel_aspect, true);
     }
+
+    std::optional<gd::AudioOutput> audio;
+    const auto start_audio = [&] {
+        if (audio_ready && session) {
+            if (!audio.emplace(assets.pack->sound).ok()) {
+                std::fprintf(stderr, "No sound: %s\n", SDL_GetError());
+            }
+            audio->set_volume(settings.muted ? 0 : settings.volume);
+        }
+    };
+    start_audio();
+
+    gd::SdlPtr<SDL_Texture> logo;
+    if (const gd::SdlPtr<SDL_Surface> surface{
+            SDL_LoadPNG(to_utf8(from_utf8(SDL_GetBasePath()) / "logo.png").c_str())}) {
+        logo.reset(SDL_CreateTextureFromSurface(renderer.handle(), surface.get()));
+    }
+    gd::Menu menu;
+    if (options.menu_tab) {
+        menu.open();
+        menu.show(static_cast<gd::Menu::Tab>(*options.menu_tab % gd::Menu::kTabs));
+        menu.point(0, 0);
+    }
+    // After the menu, the game takes no button until all have been let go.
+    bool releasing = false;
 
     Gamepads gamepads;
     gd::FixedTimestep timestep;
@@ -149,7 +322,50 @@ int main(int argc, char *argv[]) {
     int simulated_steps = 0;
     Uint64 previous = SDL_GetTicksNS();
 
-    while (process_events(gamepads)) {
+    std::vector<SDL_Event> events;
+    bool running = true;
+    while (running && process_events(gamepads, events)) {
+        for (const SDL_Event &event : events) {
+            using Action = gd::Menu::Action;
+            Action action = Action::None;
+            if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F1 &&
+                !event.key.repeat && !menu.waiting()) {
+                if (menu.is_open()) {
+                    action = Action::Close;
+                } else {
+                    menu.open();
+                }
+            } else if (menu.is_open()) {
+                const gd::Settings before = settings;
+                action = menu_event(event, menu, settings, renderer);
+                if (action == Action::Changed) {
+                    if (settings.window_scale != before.window_scale ||
+                        settings.fullscreen != before.fullscreen ||
+                        settings.pixel_aspect != before.pixel_aspect) {
+                        renderer.set_window(settings.window_scale, settings.pixel_aspect,
+                                            settings.fullscreen);
+                    }
+                    if (audio) {
+                        audio->set_volume(settings.muted ? 0 : settings.volume);
+                    }
+                    if (live_input) {
+                        save_settings(file, settings);
+                    }
+                }
+            }
+            if (action == Action::Quit) {
+                running = false;
+            } else if (action == Action::Title && assets.pack && session) {
+                session.emplace(*assets.pack, options.layer, options.area, options.screen);
+                audio.reset();
+                start_audio();
+            }
+            if (action == Action::Close || action == Action::Title) {
+                menu.close();
+                releasing = true;
+            }
+        }
+
         const Uint64 now = SDL_GetTicksNS();
         // With a frame limit, run one step per iteration so that runs are reproducible.
         const int steps =
@@ -158,7 +374,11 @@ int main(int argc, char *argv[]) {
 
         for (int i = 0; i < steps; ++i) {
             if (live_input) {
-                input = read_input(gamepads);
+                input = read_input(gamepads, settings);
+                if (releasing) {
+                    releasing = input != gd::InputFrame{};
+                    input = {};
+                }
             } else {
                 input = {};
                 for (const auto &press : options.presses) {
@@ -167,7 +387,9 @@ int main(int argc, char *argv[]) {
                     }
                 }
             }
-            if (viewer) {
+            if (menu.is_open()) {
+                // The game waits, silent.
+            } else if (viewer) {
                 viewer->step(input);
             } else if (session) {
                 session->step(input);
@@ -188,10 +410,27 @@ int main(int argc, char *argv[]) {
         }
 
         const bool last_frame = options.frame_limit && simulated_steps >= *options.frame_limit;
-        if (last_frame && !options.screenshot_path.empty() &&
-            !renderer.save_screenshot(options.screenshot_path)) {
-            std::fprintf(stderr, "Screenshot failed: %s\n", SDL_GetError());
+        // Without the menu the picture is the logical frame; with it, the whole window.
+        const auto screenshot = [&] {
+            if (last_frame && !options.screenshot_path.empty() &&
+                !renderer.save_screenshot(options.screenshot_path)) {
+                std::fprintf(stderr, "Screenshot failed: %s\n", SDL_GetError());
+                return false;
+            }
+            return true;
+        };
+        if (!menu.is_open() && !screenshot()) {
             return 1;
+        }
+        if (menu.is_open()) {
+            renderer.compose(gd::ui::kWidth, gd::ui::kHeight, [&](SDL_Renderer *target) {
+                gd::draw_menu(target, logo.get(), menu, settings);
+            });
+            if (!screenshot()) {
+                return 1;
+            }
+        } else {
+            renderer.compose();
         }
         renderer.present();
         if (last_frame) {

@@ -6,7 +6,7 @@ target_link_libraries(gd_core PUBLIC gd_options)
 add_library(gd_assets STATIC assets/asset_pack.cpp)
 target_link_libraries(gd_assets PUBLIC gd_options)
 
-add_library(gd_config STATIC config/command_line.cpp config/asset_location.cpp)
+add_library(gd_config STATIC config/command_line.cpp config/asset_location.cpp config/settings.cpp)
 target_link_libraries(gd_config PUBLIC gd_core)
 
 add_library(gd_input STATIC input/input_mapping.cpp)
@@ -29,9 +29,18 @@ add_library(gd_render STATIC render/renderer.cpp render/room_image.cpp
     render/sprite_image.cpp)
 target_link_libraries(gd_render PUBLIC gd_game SDL3::SDL3)
 
-add_executable(goondocks app/main.cpp app/asset_loader.cpp app/room_viewer.cpp
+# The look shared by the setup window and the game's menu.
+add_library(gd_ui STATIC ui/art.cpp)
+target_link_libraries(gd_ui PUBLIC gd_options SDL3::SDL3)
+
+add_executable(goondocks app/main.cpp app/menu.cpp app/menu_view.cpp app/asset_loader.cpp app/room_viewer.cpp
     app/play_session.cpp
     app/program.cpp app/audio_output.cpp)
-target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render gd_audio)
+target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render gd_audio gd_ui)
 
 gd_copy_runtime_dlls(goondocks)
+foreach(picture logo.png)
+    add_custom_command(TARGET goondocks POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PROJECT_SOURCE_DIR}/images/${picture}
+            $<TARGET_FILE_DIR:goondocks>)
+endforeach()
