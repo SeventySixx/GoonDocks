@@ -2,6 +2,7 @@
 
 #include "core/screen.hpp"
 #include "game/collision.hpp"
+#include "game/damage.hpp"
 #include "game/level.hpp"
 #include "game/world.hpp"
 
@@ -163,6 +164,9 @@ void step_death(GameState &state, const assets::AssetPack &pack, InputFrame pres
     step_objects(state.objects, pack, pack.areas[state.area],
                  {player.camera, player.x, player.y, player.medium == Medium::Water}, state.clock,
                  state.inventory, state.progress);
+    // So do the falling ceilings, which no longer matter to a player who is dead.
+    step_falling_columns(player, state.inventory, state.objects, pack.areas[state.area], false);
+    state.objects.crushing = false;
 }
 
 } // namespace gd::game

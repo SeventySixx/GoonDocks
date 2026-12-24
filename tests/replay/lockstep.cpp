@@ -23,6 +23,7 @@
 namespace {
 
 using Row = std::map<std::string, long>;
+constexpr long kFallen = 0xF000; // Rows from here on are below the screen.
 
 constexpr long kShotEvery = 32;
 constexpr std::size_t kSettled = 4; // Frames in a room before it is held to be shown.
@@ -122,6 +123,8 @@ bool take_up(gd::game::GameState &state, const gd::assets::AssetPack &pack, Row 
     state.progress.prize_cycle = static_cast<int>(row["cycle"]);
     state.player = {}; // Standing still, as after a load.
     state.player.facing_left = row["facing"] != 0;
+    // Only the suit's spear sets this count: it runs on from whatever it was.
+    state.player.water_attack_count = static_cast<std::uint8_t>(row["swing"]);
     if (row["state"] == 7) { // On a ladder, as when an area is entered by one.
         state.player.state = gd::game::PlayerState::Climbing;
     }
@@ -148,7 +151,14 @@ bool take_up(gd::game::GameState &state, const gd::assets::AssetPack &pack, Row 
                                          static_cast<int>(row["ftimer" + which])};
     }
     state.objects.crushing = row["hazard"] != 0;
-    state.objects.columns_camera = static_cast<int>(row["camera"] >> 8);
+    state.objects.columns_camera = static_cast<int>(row["camera"]);
+    state.objects.columns_x = static_cast<int>(row["x"]);
+    // A bobbing platform goes on with the fraction of the row its slot last had.
+    for (std::size_t slot = gd::game::kFirstPlatformSlot;
+         slot < gd::game::kFirstPlatformSlot + gd::game::kPlatformSlots; ++slot) {
+        state.objects.slots[slot].base_y =
+            static_cast<int>(row["s" + std::to_string(slot) + "base"]);
+    }
     // How long each slot waits was drawn when the original loaded, frames ago; and the hit
     // points of a slot stay from whoever held it before, until the next one has appeared.
     for (std::size_t slot = gd::game::kFirstDwellerSlot; slot < gd::game::kSlots; ++slot) {
@@ -283,7 +293,8 @@ int compare(const gd::assets::AssetPack &pack, const std::string &directory) {
             if (area.layer != row["layer"] || area.index != row["area"]) {
                 what = "area";
             } else if (player.camera != row["camera"] || player.x != row["x"] ||
-                       player.y != row["y"]) {
+                       // Fallen out of the screen, its row is not to be seen.
+                       (player.y != row["y"] && (player.y < kFallen || row["y"] < kFallen))) {
                 what = "place";
             } else if (state.inventory.energy != row["health"]) {
                 what = "energy";

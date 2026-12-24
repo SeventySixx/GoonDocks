@@ -82,6 +82,10 @@ bool PlaySession::select(int layer, int area, int screen) {
 }
 
 void PlaySession::step(InputFrame input) {
+    // Kept for the frames in which a view just chosen is not on screen yet.
+    if (state_.visit && state_.visit->changing == 0) {
+        leaving_ = state_.visit;
+    }
     if (demo_) {
         game::step_demo(state_, *demo_, pack_);
     } else {
@@ -154,6 +158,13 @@ IndexedImage PlaySession::image() const {
     }
     if (state_.visit) {
         const bool other_foot = state_.visit->frames / kFramesPerStep % 2 != 0;
+        const int changing = state_.visit->changing;
+        if (changing > game::kViewDarkFrames && leaving_) {
+            return draw_interior(pack_, *leaving_, state_.inventory, other_foot);
+        }
+        if (changing > 0) {
+            return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
+        }
         return draw_interior(pack_, *state_.visit, state_.inventory, other_foot);
     }
     const assets::Theme &theme = pack_.themes[area.screens.front().theme];

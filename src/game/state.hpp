@@ -33,7 +33,11 @@ struct Death {
 // before loading after a life is lost.
 inline constexpr int kLoadFrames = 26;
 inline constexpr int kWayFrames = 3; // The direction counts from the second frame after GO.
-inline constexpr int kViewChangeFrames = 6; // Another view of a room takes this long to appear.
+inline constexpr int kViewChangeFrames = 6; // The words of another view begin this much later.
+// Another view is on screen this many frames after it has been chosen: the old one stays for the
+// first of them, and the screen is dark for the rest.
+inline constexpr int kViewFrames = 10;
+inline constexpr int kViewDarkFrames = 7;
 inline constexpr int kLateFrames = 7;
 inline constexpr int kDeathDarkFrames = 24;
 

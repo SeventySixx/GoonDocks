@@ -1318,10 +1318,6 @@ std::optional<Made> make_faller(const Object &parent, const Surroundings &world,
     if (world.slots[slot].type != ObjectType::None) {
         return std::nullopt;
     }
-    const int across = parent.phase * 8 - world.camera;
-    if (across < 0 || across > 0xFF) {
-        return std::nullopt;
-    }
     // What the slot held before stays where nothing sets it.
     Object child = world.slots[slot];
     child.type = parent.type;
@@ -1330,16 +1326,24 @@ std::optional<Made> make_faller(const Object &parent, const Surroundings &world,
     child.aux = 0; // It does not wait before it flies.
     animate(child, world, 0);
     start_chaser_flags(child, world);
-    child.x = across * 256 + (parent.x & 0xFF);
     child.y = parent.shot;
     child.direction = parent.direction;
     scatter(child, world, slot);
     throw_up(child, world);
     roll_gravity(child, world);
-    if (static_cast<int>(parent.type) == 0x15) {
-        world.sounds.play(Sound::Burst);
-    } else if (static_cast<int>(parent.type) == 0x16) {
-        world.sounds.play(Sound::Drip);
+    const int across = parent.phase * 8 - world.camera;
+    if (across < 0 || across > 0xFF) {
+        // 0:AB7F: it is given up only now, and the slot keeps the rest: its hit points go to
+        // whoever takes it next without setting them.
+        child.type = ObjectType::None;
+        child.animation.sprite = 0;
+    } else {
+        child.x = across * 256 + (parent.x & 0xFF);
+        if (static_cast<int>(parent.type) == 0x15) {
+            world.sounds.play(Sound::Burst);
+        } else if (static_cast<int>(parent.type) == 0x16) {
+            world.sounds.play(Sound::Drip);
+        }
     }
     return Made{child, slot};
 }

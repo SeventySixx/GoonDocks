@@ -165,6 +165,19 @@ void rob(const Player &player, Object &thief, Inventory &inventory, const assets
     steal(thief, inventory, pack, sounds);
 }
 
+// The tongue or the lance an enemy holds goes with it (0:B076, 0:A88D).
+void let_go(Objects &objects, std::size_t holder) {
+    for (std::size_t slot = holder + 1; slot < objects.slots.size(); ++slot) {
+        Object &held = objects.slots[slot];
+        const bool tongue = held.type == ObjectType::Tongue;
+        const bool lance = held.type == ObjectType::Lance;
+        if ((tongue && static_cast<std::size_t>(held.phase) == holder) ||
+            (lance && static_cast<std::size_t>(held.shot) == holder)) {
+            held.type = ObjectType::Removed;
+        }
+    }
+}
+
 // One landed blow: the enemy flashes, or dies, or (the sturdy ones) is knocked down.
 void wound(Object &enemy, int damage, const assets::AssetPack &pack, Sounds &sounds) {
     enemy.hit_points = std::max(enemy.hit_points - damage, 0);
@@ -274,6 +287,15 @@ constexpr int kColumnDrawn = 0x32; // Frames of the timer in which the column is
 constexpr int kColumnWidth = 0x20;
 constexpr int kColumnTop = 0x38;
 constexpr int kColumnBottom = 0xE0;
+constexpr int kBufferRoom = 40;    // A column takes its turn while the buffer holds less.
+constexpr int kColumnBytes = 37;   // What goes into it: a column,
+constexpr int kStripBytes = 37;    // a strip of background (every sixth one is shorter),
+constexpr int kEnergyBytes = 24;   // the energy bar,
+constexpr int kFigureBytes = 10;   // one of the other figures.
+constexpr int kStripAhead = 0x160; // How far from the camera the strips are drawn, to the right
+constexpr int kStripBehind = 0x80; // and to the left.
+constexpr int kPushesRight = 0xA1; // Where on the screen the player pushes the view on,
+constexpr int kPushesLeft = 0x60;  // and back.
 
 [[nodiscard]] bool under_column(const Player &player, int low, int high) {
     int left = low;
@@ -311,21 +333,51 @@ std::vector<ColumnView> falling_columns(const Objects &objects, const assets::Ar
 }
 
 void step_falling_columns(Player &player, Inventory &inventory, Objects &objects,
-                          const assets::Area &area) {
-    // Drawing a column takes most of the original's buffer for the video chip, so a column that
-    // follows one is left alone if the camera moved on this frame or the last, or the energy
-    // changed.
-    const int camera = player.camera / kSubpixels;
-    const bool scrolled = camera != objects.columns_camera;
-    bool busy = scrolled || objects.columns_scrolled;
-    objects.columns_camera = camera;
-    objects.columns_scrolled = scrolled;
+                          const assets::Area &area, bool alive) {
+    // Everything drawn goes through one buffer, and a column only takes its turn while little is
+    // in it. A column takes most of it, so does the background, drawn a strip at a time while the
+    // view moves or the player pushes it, and less so the figures of the status bar.
+    const int view = player.camera / kSubpixels;
+    const int left = area.first_screen * kScreenWidth;
+    const int right = left + static_cast<int>(area.screens.size()) * kScreenWidth;
+    // 6:8786. The dead no longer decide: what was being drawn goes on being drawn.
+    if (alive) {
+        const int x = player.x / kSubpixels;
+        // Pushing against a wall counts too, and so does the view catching up with a player.
+        const bool held = player.x == objects.columns_x; // Where it was, moving or not.
+        // The view is moved before a player who stops has lost its speed.
+        const int speed = player.speed_x != 0 ? player.speed_x : objects.columns_speed;
+        const bool on = player.camera > objects.columns_camera ||
+                        (held && speed > 0 && x >= kPushesRight &&
+                         view < right - kScreenWidth);
+        const bool back = player.camera < objects.columns_camera ||
+                          (held && speed < 0 && x <= kPushesLeft && view > left);
+        objects.columns_scroll = on ? 1 : back ? -1 : 0;
+        objects.columns_camera = player.camera;
+        objects.columns_x = player.x;
+        objects.columns_speed = player.speed_x;
+    }
     if (objects.crushing && player.safety == 0 && (inventory.equipment & kCoat) == 0) {
         hurt(player, inventory, objects, kColumnDamage);
-        busy = true;
     }
     objects.crushing = false;
-    bool drawn = false;
+
+    int buffered = 0;
+    if ((objects.columns_scroll > 0 && view + kStripAhead < right) ||
+        (objects.columns_scroll < 0 && view - kStripBehind >= left)) {
+        buffered += kStripBytes;
+    }
+    const std::array<int, 5> figures{inventory.energy, inventory.keys, inventory.ammo_1,
+                                     inventory.ammo_2, inventory.slingshot_shots};
+    if (const auto &before = objects.columns_figures; before[0] >= 0) {
+        if (figures[0] != before[0]) {
+            buffered += kEnergyBytes;
+        }
+        if (!std::equal(figures.begin() + 1, figures.end(), before.begin() + 1)) {
+            buffered += kFigureBytes;
+        }
+    }
+    objects.columns_figures = figures;
     for (const ColumnList &list : kColumnLists) {
         if (list.layer != area.layer || list.area != area.index) {
             continue;
@@ -342,12 +394,11 @@ void step_falling_columns(Player &player, Inventory &inventory, Objects &objects
             if (column.entry != entry) {
                 column = FallingColumn{entry, 0};
             }
-            // What a column draws fills the original's buffer for the video chip, and the columns
-            // after it only notice their place.
-            if (drawn && busy) {
+            // With the buffer too full, a column only notices its place.
+            if (buffered >= kBufferRoom) {
                 continue;
             }
-            drawn = column.timer < kColumnDrawn;
+            buffered += column.timer < kColumnDrawn ? kColumnBytes : 0;
             if (column.timer == 0) {
                 objects.sounds.play(Sound::Column);
             }
@@ -372,6 +423,9 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
         }
         const assets::EnemyKind &kind = pack.enemies[type];
         // A pick-up is taken even by a player who cannot be hurt.
+        // A flashing enemy is checked twice on its turn, before and after its count goes down
+        // (0:8008).
+        const bool flashing = enemy.stun > 0;
         const bool special = enemy.type == ObjectType::Pickup;
         if ((enemy.flags & assets::kHarmful) != 0 && (special || player.safety == 0) &&
             touches(player, enemy, pack, kind)) {
@@ -388,9 +442,21 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
                 strike(enemy, objects, inventory, pack, kind);
             } else {
                 hurt(player, inventory, objects, kind.damage);
+                // The second check finds the player safe, and the weapons have their turn.
+                if (flashing) {
+                    strike(enemy, objects, inventory, pack, kind);
+                }
             }
         } else {
             strike(enemy, objects, inventory, pack, kind);
+            // A blow the first of the two lands is one count down by the end of the frame.
+            if (flashing && enemy.stun == kStunFrames) {
+                --enemy.stun;
+            }
+        }
+        // The later slots have their turns after it in the original, and see it dead.
+        if (enemy.type == ObjectType::Dying) {
+            let_go(objects, slot);
         }
     }
 }

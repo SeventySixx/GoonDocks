@@ -481,6 +481,8 @@ Objects load_objects(const assets::Area &area, int camera, Clock clock, const Ob
     }
     for (std::size_t i = kFirstPlatformSlot; i < kFirstPlatformSlot + kPlatformSlots; ++i) {
         objects.slots[i].x = before.slots[i].x & 0xFF;
+        // So does the fraction of the row a bobbing platform was taking.
+        objects.slots[i].base_y = before.slots[i].base_y;
     }
     for (Object &object : objects.slots) {
         object.delay = return_delay(clock);

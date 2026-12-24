@@ -24,7 +24,7 @@ inline constexpr int kToolsPerPage = 4;
 
 // A stay in a first-person room.
 struct Visit {
-    enum class Mode : std::uint8_t { Menu, Way, Hit, Tools };
+    enum class Mode : std::uint8_t { Menu, Way, Hit, Tools, Take, Use };
     // What a key would open.
     enum class Locked : std::uint8_t { Nothing, Prisoner, Thing };
 
@@ -33,6 +33,7 @@ struct Visit {
     Mode mode = Mode::Menu;     // Way: GO has been chosen,
     int asked = 0;              // so many frames ago.
     int frames = 0;             // Spent in the room.
+    int changing = 0;           // Frames until this view, just chosen, is on screen.
     int command = 0;            // Where the menu's cursor is.
     int message = -1;           // Being shown, or none.
     int typed = 0;              // Its bytes gone through: one past the end when it is all out.

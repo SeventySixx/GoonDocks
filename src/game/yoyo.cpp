@@ -6,6 +6,7 @@ namespace gd::game {
 namespace {
 
 constexpr int kHoldFrames = 12; // At the end of its string.
+constexpr int kYoyoCount = 0x80;
 constexpr int kLastPose = 5;    // It turns when the animation is done with this one,
 constexpr int kHeldPose = 4;    // and waits here.
 constexpr std::uint8_t kAttackSprite = 25;
@@ -64,6 +65,14 @@ void end_attack(Player &player) {
     }
 }
 
+// 6:93E3 writes its own count where a dive keeps its time: the dive does not end while the yo-yo
+// is out, and its return gives back the state of before the throw.
+void hold_dive(Player &player) {
+    if (player.state == PlayerState::Diving) {
+        player.timer = kYoyoCount;
+    }
+}
+
 void throw_yoyo(Player &player, Objects &objects) {
     if (objects.yoyo.stage != Yoyo::Stage::Gone) {
         return;
@@ -98,6 +107,7 @@ void step_yoyo(Player &player, Objects &objects, const assets::AssetPack &pack) 
         yoyo = {};
         return;
     case Yoyo::Stage::Out:
+        hold_dive(player);
         place(yoyo, player, pack, false, shown_pose(yoyo.animation));
         if (finished(yoyo.animation)) {
             yoyo.animation.frozen = true;
@@ -106,6 +116,7 @@ void step_yoyo(Player &player, Objects &objects, const assets::AssetPack &pack) 
         }
         break;
     case Yoyo::Stage::Held:
+        hold_dive(player);
         if (--yoyo.timer == 0) {
             yoyo.stage = Yoyo::Stage::Back;
             start_animation(yoyo.animation, AnimationId::YoyoBack);
@@ -113,6 +124,7 @@ void step_yoyo(Player &player, Objects &objects, const assets::AssetPack &pack) 
         place(yoyo, player, pack, false, kHeldPose);
         break;
     case Yoyo::Stage::Back:
+        hold_dive(player);
         place(yoyo, player, pack, true, shown_pose(yoyo.animation));
         if (finished(yoyo.animation)) {
             yoyo.stage = Yoyo::Stage::Removed;

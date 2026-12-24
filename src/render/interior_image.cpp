@@ -131,7 +131,7 @@ std::vector<std::uint8_t> compose_screen(const assets::Interiors &interiors,
             put({column++, row, byte});
         }
     }
-    if (visit.mode == game::Visit::Mode::Tools) {
+    if (visit.mode == game::Visit::Mode::Tools || visit.mode == game::Visit::Mode::Use) {
         const auto page = static_cast<std::size_t>(visit.tool_page);
         for (int slot = 0; slot < game::kToolsPerPage; ++slot) {
             const std::size_t number = page * game::kToolsPerPage + static_cast<std::size_t>(slot);

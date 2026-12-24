@@ -29,6 +29,7 @@ enum class ObjectType : std::uint8_t {
     Dying = 0x40,   // An enemy with no hit points left.
     Removed = 0x41, // Frees its slot on the next update.
     Thief = 0x1A,   // Takes something from the player instead of hurting.
+    Lance = 0x2A,   // Held by an enemy of type 28 or 36.
     Trap = 0x17,    // Drops on the player.
     Lurker = 0x18,  // Lies unseen.
     Tongue = 0x2D,  // Of an enemy of type 32.
@@ -128,8 +129,13 @@ struct Objects {
     // Locked doors that have been opened since the area was loaded, by their flag.
     std::array<bool, assets::kDoorFlags> opened{};
     std::array<FallingColumn, 2> falling{};
-    int columns_camera = 0; // Camera of the last frame the columns were stepped, in whole pixels,
-    bool columns_scrolled = false; // and whether it had moved from the frame before.
+    // What else the original had to send to its video chip while the columns took their turn.
+    int columns_camera = 0; // Camera and player of the last frame the player lived, in
+    int columns_x = 0;      // subpixels,
+    int columns_speed = 0;  // its speed,
+    int columns_scroll = 0; // and the way the view was going then: -1, 0 or 1.
+    // The status bar's figures: energy, keys and the ammunition. Unknown at first.
+    std::array<int, 5> columns_figures{-1, -1, -1, -1, -1};
     bool crushing = false;         // The player was under one at the end of the last frame.
     int drop_countdown = 3;        // Deaths left before one leaves a pick-up.
     std::array<Object, kSlots> slots{};

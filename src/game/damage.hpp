@@ -21,7 +21,7 @@ void hurt_by_weapon(Player &player, Inventory &inventory, Objects &objects, int 
 // The falling columns of the caves: they move on, and a player under one (as of the last frame)
 // loses energy. Call right after resolve_contacts, with the area the player is in.
 void step_falling_columns(Player &player, Inventory &inventory, Objects &objects,
-                          const assets::Area &area);
+                          const assets::Area &area, bool alive);
 
 // A falling column of an area: its world column, and how far its fall has gone (0 while it has not
 // started, and for one that has not been on screen).

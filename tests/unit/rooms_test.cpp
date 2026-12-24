@@ -18,11 +18,12 @@ assets::AssetPack rooms_pack(assets::RoomView view) {
     return pack;
 }
 
-// Presses a button and lets whatever is said be typed out.
+// Presses a button, lets a chosen command run, and whatever is said be typed out.
 void press(Visit &visit, const assets::AssetPack &pack, Inventory &inventory, Button button) {
     InputFrame input;
     input.press(button);
     step_room(visit, pack, inventory, input, input);
+    step_room(visit, pack, inventory, {}, {}); // A command runs on the frame after.
     for (int i = 0; i < 100 && visit.typing(pack); ++i) {
         step_room(visit, pack, inventory, {}, {});
     }

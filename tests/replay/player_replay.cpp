@@ -960,9 +960,12 @@ Result replay(const gd::assets::AssetPack &pack, const char *path, bool keep_goi
                                       static_cast<int>(previous.at("ftimer" + which))};
             }
             objects.crushing = previous.at("hazard") != 0;
-            objects.columns_camera = static_cast<int>(previous.at("camera") >> 8);
-            objects.columns_scrolled =
-                i >= 2 && (rows[i - 2].at("camera") >> 8) != (previous.at("camera") >> 8);
+            objects.columns_camera = static_cast<int>(previous.at("camera"));
+            objects.columns_x = static_cast<int>(previous.at("x"));
+            // The figures of the bar as they were: the step sees which have changed.
+            const gd::game::Inventory had = inventory_of(previous);
+            objects.columns_figures = {had.energy, had.keys, had.ammo_1, had.ammo_2,
+                                       had.slingshot_shots};
         }
         const int energy = inventory.energy;
         const int thrown_1 = inventory.ammo_1;
@@ -982,8 +985,9 @@ Result replay(const gd::assets::AssetPack &pack, const char *path, bool keep_goi
         inventory.ammo_1 = std::min(inventory.ammo_1, thrown_1);
         inventory.ammo_2 = std::min(inventory.ammo_2, thrown_2);
         gd::game::resolve_contacts(*player, inventory, objects, pack, clock_of(row));
-        gd::game::step_falling_columns(*player, inventory, objects, *area);
-        if (columns_known) {
+        gd::game::step_falling_columns(*player, inventory, objects, *area, true);
+        // Not on a row taken before the original had got to the columns.
+        if (columns_known && !(i + 1 < rows.size() && rows[i + 1].at("clock") == row.at("clock"))) {
             // A column frame is one in which a column is on screen; the original's buffer for the
             // video chip decides whether the second of two moves on, which is only approximated.
             for (std::size_t c = 0; c < objects.falling.size(); ++c) {

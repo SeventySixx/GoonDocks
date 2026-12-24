@@ -141,6 +141,7 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame held
         if (exit.inner) {
             look_at(visit, pack, state.inventory, exit.target);
             visit.wait -= kViewChangeFrames; // Its words begin later than those of a room entered.
+            visit.changing = kViewFrames;
         } else if (const auto arrival = leave_room(pack, exit)) {
             const std::uint8_t room = visit.room;
             state.area = arrival->area;
@@ -271,6 +272,8 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
                      {state.player.camera, state.player.x, state.player.y,
                       state.player.medium == Medium::Water},
                      state.clock, state.inventory, state.progress);
+        step_falling_columns(state.player, state.inventory, state.objects, pack.areas[state.area], false);
+        state.objects.crushing = false;
         return;
     }
     if (state.door) {
@@ -317,7 +320,7 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
         state.loading = kLoadFrames;
     } else {
         resolve_contacts(player, state.inventory, state.objects, pack, state.clock);
-        step_falling_columns(player, state.inventory, state.objects, pack.areas[state.area]);
+        step_falling_columns(player, state.inventory, state.objects, pack.areas[state.area], true);
         warn(state);
         if (state.inventory.energy == 0) {
             start_death(state, false);

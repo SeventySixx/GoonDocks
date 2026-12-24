@@ -53,6 +53,7 @@ private:
     std::size_t screen_ = 0;
     game::GameState state_;
     std::optional<game::DemoRun> demo_;
+    std::optional<game::Visit> leaving_; // The view of a room as it was before the last step.
 };
 
 // Where to put a player entering a screen: standing near its middle, low rather than high. Not

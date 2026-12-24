@@ -369,8 +369,7 @@ void open_tools(Visit &visit, const Inventory &inventory) {
     visit.sounds.play(Sound::CannotUse);
 }
 
-void step_tools(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
-                const assets::RoomView &view, InputFrame pressed) {
+void step_tools(Visit &visit, Inventory &inventory, InputFrame pressed){
     if (pressed.held(Button::Start)) {
         visit.mode = Visit::Mode::Menu;
     } else if (pressed.held(Button::B)) {
@@ -380,9 +379,7 @@ void step_tools(Visit &visit, const assets::AssetPack &pack, Inventory &inventor
         }
         visit.tool_slot = find_tool(inventory, visit.tool_page, 0);
     } else if (pressed.held(Button::A)) {
-        visit.mode = Visit::Mode::Menu;
-        use(static_cast<Tool>(visit.tool_page * kToolsPerPage + visit.tool_slot), visit, pack,
-            inventory, view);
+        visit.mode = Visit::Mode::Use;
     } else if (pressed.held(Button::Down) || pressed.held(Button::Up)) {
         // Both go the same way round.
         visit.tool_slot = find_tool(inventory, visit.tool_page, visit.tool_slot + 1);
@@ -520,6 +517,9 @@ std::span<const std::uint8_t> Visit::text(const assets::AssetPack &pack) const {
 void step_room(Visit &visit, const assets::AssetPack &pack, Inventory &inventory, InputFrame held,
                InputFrame pressed) {
     ++visit.frames;
+    if (visit.changing > 0) {
+        --visit.changing;
+    }
     const bool typing = visit.typing(pack);
     if (typing && ++visit.wait == kFramesPerCharacter) {
         visit.wait = 0;
@@ -560,6 +560,16 @@ void step_room(Visit &visit, const assets::AssetPack &pack, Inventory &inventory
         return;
     }
     switch (visit.mode) {
+    case Visit::Mode::Take:
+        // The command runs on the frame after the press that chose it.
+        visit.mode = Visit::Mode::Menu;
+        take(visit, inventory);
+        return;
+    case Visit::Mode::Use:
+        visit.mode = Visit::Mode::Menu;
+        use(static_cast<Tool>(visit.tool_page * kToolsPerPage + visit.tool_slot), visit, pack,
+            inventory, *view);
+        return;
     case Visit::Mode::Way:
         if (pressed.held(Button::Start)) {
             visit.mode = Visit::Mode::Menu;
@@ -569,7 +579,7 @@ void step_room(Visit &visit, const assets::AssetPack &pack, Inventory &inventory
         step_hit(visit, pack, inventory, *view, held, pressed);
         return;
     case Visit::Mode::Tools:
-        step_tools(visit, pack, inventory, *view, pressed);
+        step_tools(visit, inventory, pressed);
         return;
     case Visit::Mode::Menu:
         break;
@@ -586,7 +596,7 @@ void step_room(Visit &visit, const assets::AssetPack &pack, Inventory &inventory
             visit.cursor_y = 0x80;
             break;
         case Command::Take:
-            take(visit, inventory);
+            visit.mode = Visit::Mode::Take;
             break;
         case Command::Tools:
             open_tools(visit, inventory);
