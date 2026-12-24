@@ -23,7 +23,12 @@ The game is fully playable from the title screen to the ending.
 - Keyboard and gamepad support
 - Configurable display and audio settings
 - Retro display filters
+- Quick saves in four slots, usable across builds and systems
+- Switching between window and full screen with Alt+Enter
 - Native Windows and Linux support
+
+Quick saves and Alt+Enter are newer than version 0.1.0: they come with the next release, or by
+building from source.
 
 Accuracy is checked through frame-by-frame comparisons with the original game and manual playtesting. Minor timing differences remain.
 
