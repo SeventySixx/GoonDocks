@@ -9,6 +9,8 @@ __pycache__/
 *.fds
 *.sav
 *.assets
+# Except the saves the tests read, made of synthetic data only.
+!tests/data/*.sav
 
 # Notes and working documents that are not for publication.
 /docs/private/
