@@ -60,7 +60,7 @@ jobs:
             libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
             libdecor-0-dev libdrm-dev libgbm-dev libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev \
             libibus-1.0-dev libudev-dev
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: sdl
         with:
           path: ~/sdl

@@ -5,7 +5,8 @@ You need your own dump of the USA cartridge: this package holds no ROM and
 nothing taken from one.
 
 Start
-  1. Run goondocks (on first start it opens the setup window by itself).
+  1. Run goondocks.exe (on Linux: ./goondocks). On first start it opens the
+     setup window by itself.
   2. Drop your ROM on the window, or click it to browse for the file.
   3. Press PLAY. From then on goondocks goes straight to the game.
 

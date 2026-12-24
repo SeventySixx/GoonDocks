@@ -45,8 +45,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Its shaders: sharp bilinear by Themaister, lcd3x by Gigaherz and the CRT by
-Timothy Lottes are in the public domain.
+Timothy Lottes are in the public domain; they were ported from libretro's
+slang-shaders (github.com/libretro/slang-shaders). The others, the Scale2x
+rule's included, were written for retrofx and are under the licence above.
 
-The Windows programs also contain the runtime of the LLVM and mingw-w64
-toolchain (libc++: Apache License 2.0 with LLVM exceptions, llvm.org;
-mingw-w64 runtime: mingw-w64.org).
+Compiler runtimes
+-----------------
+The Windows programs contain the runtime of the LLVM and mingw-w64 toolchain:
+libc++ and compiler-rt (Apache License 2.0 with LLVM exceptions, llvm.org) and
+the mingw-w64 runtime (file LICENSE-mingw-w64-runtime.txt).
+
+The Linux programs contain libstdc++ and libgcc of GCC (GNU General Public
+License version 3 with the GCC Runtime Library Exception, gcc.gnu.org).

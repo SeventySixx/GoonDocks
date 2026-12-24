@@ -1,114 +1,278 @@
-<p align="center"><img src="images/logo.png" alt="GoonDocks" width="640"></p>
+<p align="center">
+  <img src="images/logo.png" alt="GoonDocks" width="640">
+</p>
 
 # GoonDocks
 
-A native PC port of the NES platformer *The Goonies II*, written from scratch in C++20 with SDL3,
-for the preservation of the game. It runs no emulator: the game's behaviour is rewritten in C++,
-and its data is read from your own copy of the cartridge.
+**GoonDocks** is a native PC reimplementation of *The Goonies II* (NES, 1987), written from scratch in C++20 using SDL3.
 
-**This project distributes no ROM, graphics, music or other proprietary material**, and is not
-affiliated with or endorsed by Konami, Warner Bros. or Nintendo. You need your own dump of the
-USA cartridge.
+The project aims to preserve the original game while making it accessible on modern systems. Rather than relying on emulation, GoonDocks reimplements the game engine and uses data extracted locally from the original NES cartridge.
 
-## Status
-The whole game is there, from the title to the ending: world, rooms, items, enemies, weapons,
-sound, the demo of play and the original's passwords (they work both ways). It is compared with the
-original frame by frame and has been tried by hand; a few small timing differences remain.
+Available for **Windows and Linux**.
 
-Runs on Windows and Linux.
+No ROMs or proprietary game assets are distributed with this project. A ROM dump of the original USA cartridge is required.
 
-## Playing on Windows
-Take `GoonDocks-v<version>-Windows-x64.zip` from the
-[releases](https://github.com/SeventySixx/GoonDocks/releases), unpack it anywhere and run
-`goondocks.exe`. The first time it opens the setup window: drop your ROM on it (or click to browse
-for the file) and press **PLAY**.
+## Project status
 
-There is no ready-made package for Linux yet: build it as below.
+The game is fully playable from the title screen to the ending.
 
-## Building
-You need CMake 3.25+, Ninja, Git, a C++20 compiler (Clang from llvm-mingw on Windows, GCC or Clang
-on Linux) and the SDL 3.4+ development files (Ubuntu 26.04: `libsdl3-dev`).
+- Complete game world, rooms, items, enemies and weapons
+- Original gameplay mechanics, music and sound effects
+- Original attract mode
+- Password compatibility with the NES version, in both directions
+- Keyboard and gamepad support
+- Configurable display and audio settings
+- Retro display filters
+- Native Windows and Linux support
 
-Build (on Linux use `linux-debug` in place of `windows-debug`):
+Accuracy is checked through frame-by-frame comparisons with the original game and manual playtesting. Minor timing differences remain.
 
-    cmake --preset windows-debug -DCMAKE_PREFIX_PATH=<SDL3 install dir>
-    cmake --build --preset windows-debug
+## Getting started
 
-Import your ROM, once (and again if a new version asks for it): run
+Download the latest version from the [Releases](https://github.com/SeventySixx/GoonDocks/releases) page.
 
-    build/windows-debug/bin/goondocks-setup
+### Windows
 
-then drop the ROM on the window (or click to browse for it) and press PLAY. Without a window:
+1. Download `GoonDocks-v<version>-Windows-x64.zip`.
+2. Extract the archive to a directory of your choice.
+3. Run `goondocks.exe`.
 
-    build/windows-debug/bin/goondocks-import "Goonies II, The (USA).nes"
+### Linux
 
-The assets are written next to the importer, or to your user data directory if that folder is
-read-only; `--output DIR` chooses another place.
+1. Download `GoonDocks-v<version>-Linux-x64.tar.gz`.
+2. Extract the archive to a directory of your choice.
+3. Run `./goondocks`.
 
-Play:
+The Linux release requires an x86-64 system with glibc 2.35 or later (Ubuntu 22.04 or equivalent). SDL3 is included.
 
-    build/windows-debug/bin/goondocks
+### First launch
+
+On first launch, GoonDocks opens the setup window.
+
+Drag and drop your *The Goonies II (USA)* ROM into the window, or browse for the file, then click **PLAY**.
+
+The required game assets are extracted locally. This operation normally needs to be performed only once, unless a future release requires a new import.
+
+### RecompLauncher
+
+The Windows archive carries a `recomplauncher.json`, so that
+[RecompLauncher](https://recomplauncher.com) can ask for the ROM, import it and start the game by
+itself.
 
 ## Controls
-| NES        | Keyboard    | Gamepad      |
-|------------|-------------|--------------|
-| D-pad      | Arrows      | D-pad        |
-| A (jump)   | X           | South button |
-| B (yo-yo)  | Z           | West button  |
-| Start      | Enter       | Start        |
-| Select     | Right Shift | Back         |
 
-**F1** (on a gamepad, both sticks pressed together: L3+R3) opens the menu, which pauses the game: return to the title or quit, change the keys and
-gamepad buttons, the window's size, fullscreen and the pixel shape, the volume. What you change is
-saved in `settings.ini`, beside the program or in your user data directory.
+| NES | Keyboard | Gamepad |
+| --- | --- | --- |
+| D-pad | Arrow keys | D-pad |
+| A (Jump) | X | South button |
+| B (Attack) | Z | West button |
+| Start | Enter | Start |
+| Select | Right Shift | Back |
+| GoonDocks menu | F1 | L3 + R3 |
 
-Its **Mods** tab has screen filters in the style of old hardware: smooth edges, composite video,
-sharp bilinear, scanlines, handheld LCD and CRT. Switch on as many as you like, put them in the
-order you want (they apply from the top down) and adjust each one; **See-through menu** lets the
-game show behind that tab, to see each change as you make it. They need a graphics card with
-Vulkan or Direct3D 12; without one the game simply draws as usual. The filters are a small module
-of their own, [libs/retrofx](libs/retrofx/README.md), usable by other SDL3 games.
+Keyboard and gamepad bindings can be changed in the GoonDocks menu. The menu is driven by the arrow
+keys or the D-pad, by the mouse, and on a gamepad also by the shoulder buttons, which change tab.
 
-## How to play
-Free the six Goonies, then Annie.
+## Settings
 
-- **Title:** Start opens the menu, Select moves the pointer, Start begins. CONTINUE asks for a
-  password: Left/Right change the symbol, A and B move between symbols, Start on END accepts it.
-- **Outside:** walk, jump, crouch and climb; ladders lead to other areas and Up at a door enters a
-  room. B throws the yo-yo. In flooded areas A swims.
-- **In a room:** Up and Down pick a command and A gives it. GO, then a direction, takes that way
-  out; HIT moves a fist with the arrows and strikes with A; TAKE picks up what is there; TOOLS
-  uses what you have taken.
-- **Start** opens the pause menu: the map, what you carry, and the choice of weapon, sub-weapon and
-  shoes. **Select** pauses with its jingle.
-- **After the last life:** Start goes on; Select shows the password, then gives the game up.
+Press **F1** or **L3 + R3** to open the GoonDocks menu. The game is paused while the menu is open.
 
-## Options
-    goondocks [--scale N] [--ntsc-aspect] [--assets DIR] [--area LAYER:AREA] [--screen N] [--view]
+The menu provides access to:
 
-`--scale` sets the size of the window and `--ntsc-aspect` the shape of the original's picture.
-`--area` (with `--screen`) skips the title and plays from that place; `--view` browses the rooms.
+- Keyboard and gamepad configuration
+- Window size and fullscreen mode
+- Display aspect ratio
+- Audio volume
+- Retro display filters
+- Return to title screen
+- Quit game
+
+Settings are stored in `settings.ini`, either alongside the executable or in the user data directory.
+
+### Display filters
+
+The **Mods** tab includes a selection of filters inspired by classic display hardware:
+
+- Edge smoothing
+- Composite video
+- Sharp bilinear
+- Scanlines
+- Handheld LCD
+- CRT
+
+Multiple filters can be enabled, combined, reordered and configured individually. Filters are applied from top to bottom.
+
+The **See-through menu** option keeps the game visible behind the settings menu, allowing changes to be previewed in real time.
+
+Display filters require a graphics card with Vulkan or Direct3D 12 support. Standard rendering remains available on unsupported hardware.
+
+The filter system is implemented as a standalone, reusable SDL3 module: [RetroFX](libs/retrofx/README.md).
+
+## Gameplay
+
+The objective is to rescue the six Goonies, followed by Annie.
+
+### Title screen
+
+- Press **Start** to open the main menu.
+- Use **Select** to move between options and **Start** to confirm.
+- Select **CONTINUE** to enter a password.
+- Use Left and Right to change a symbol, and A and B to move between symbols.
+- Press **Start** on END to confirm the password.
+
+### Exploration
+
+- Walk, jump, crouch and climb to explore the world.
+- Use ladders to reach other areas.
+- Press Up in front of a door to enter a room.
+- Press B to attack with the yo-yo or equipped weapon.
+- Press A to swim in flooded areas.
+
+### Rooms
+
+Use Up and Down to select a command and press A to confirm.
+
+| Command | Action |
+| --- | --- |
+| GO | Select a direction to leave the room |
+| HIT | Move the fist with the directional buttons and strike with A |
+| TAKE | Collect available items |
+| TOOLS | Use collected tools |
+
+### Pause and inventory
+
+Press **Start** to access the map, inventory and equipment selection, including weapons, sub-weapons and shoes.
+
+Press **Select** to pause the game.
+
+### Game over
+
+After losing the last life, press **Start** to continue or **Select** to display the password and end the game.
+
+## Building from source
+
+### Requirements
+
+- CMake 3.25 or later
+- Ninja
+- Git
+- A C++20-compatible compiler
+  - Windows: Clang (llvm-mingw)
+  - Linux: GCC or Clang
+- SDL3 development files, version 3.4 or later
+  - Ubuntu 26.04: `libsdl3-dev`
+
+### Build
+
+```sh
+cmake --preset windows-debug -DCMAKE_PREFIX_PATH="<SDL3 install dir>"
+cmake --build --preset windows-debug
+```
+
+On Linux, use the `linux-debug` preset instead of `windows-debug`.
+
+### Import game assets
+
+Run the setup utility:
+
+```sh
+build/windows-debug/bin/goondocks-setup
+```
+
+Select your ROM and click **PLAY**.
+
+Alternatively, assets can be imported directly from the command line:
+
+```sh
+build/windows-debug/bin/goondocks-import "Goonies II, The (USA).nes"
+```
+
+By default, assets are stored alongside the importer. If the directory is read-only, the user data directory is used instead.
+
+Use `--output DIR` to specify a different destination.
+
+### Run
+
+```sh
+build/windows-debug/bin/goondocks
+```
+
+On Linux, replace `windows-debug` with `linux-debug` in the paths above.
+
+## Command-line options
+
+```sh
+goondocks [--scale N] [--ntsc-aspect] [--assets DIR] [--area LAYER:AREA] [--screen N] [--view]
+```
+
+| Option | Description |
+| --- | --- |
+| `--scale N` | Set the window scale |
+| `--ntsc-aspect` | Use the original NTSC display aspect ratio |
+| `--assets DIR` | Specify a custom asset directory |
+| `--area LAYER:AREA` | Start directly in a specific area |
+| `--screen N` | Specify the starting screen |
+| `--view` | Browse game rooms |
+
+The `--area`, `--screen` and `--view` options are primarily intended for development and testing.
 
 ## Development
-Tests: `ctest --preset windows-debug` (those that need the ROM run only where it is available).
 
-The Windows package:
+### Running tests
 
-    cmake --preset windows-release -DCMAKE_PREFIX_PATH=<SDL3 install dir>
-    cmake --build --preset windows-release --target package
+```sh
+ctest --preset windows-debug
+```
+
+Tests that depend on original game data are run only when the required ROM is available.
+
+### Building the release packages
+
+```sh
+cmake --preset windows-release -DCMAKE_PREFIX_PATH="<SDL3 install dir>"
+cmake --build --preset windows-release --target package
+```
+
+On Linux use `linux-release` in both commands, which makes a `.tar.gz` with SDL beside the programs.
+GitHub Actions builds and tests both systems on every push, and a `v*` tag drafts a release with the
+two packages.
+
+### Documentation
 
 - [Architecture](docs/public/ARCHITECTURE.md)
 - [Testing and tools](docs/public/TESTING.md)
-- [Decisions](docs/public/DECISIONS.md)
+- [Technical decisions](docs/public/DECISIONS.md)
 - [Roadmap](docs/public/ROADMAP.md)
+- [RetroFX](libs/retrofx/README.md)
+
+## Respect copyright
+
+**The Goonies II** was developed and published by Konami in 1987 for the Nintendo Entertainment System (NES), under license from Warner Bros. The game and all associated intellectual property rights belong to their respective rights holders.
+
+GoonDocks is an unofficial fan project. It is not affiliated with, endorsed by or sponsored by Konami, Warner Bros. or Nintendo. **The Goonies**, **Nintendo**, **NES** and other names and trademarks belong to their respective owners and are used solely for identification and compatibility purposes.
+
+GoonDocks does not include the original game, its ROM image, source code, graphics, sprites, level data, music or sound effects. You must provide your own legally obtained copy of The Goonies II for NES (USA).
+
+Game data and assets extracted or generated on your computer are for personal use only. Do not share, upload or distribute them.
+
+Issues, pull requests or discussions containing ROM images, files extracted from the original game or links to pirated copies will be removed.
+
+Follow the copyright laws of your country. Whether you may dump a game cartridge you own for personal use varies from country to country; that is your responsibility.
+
+**In no case is piracy of any kind accepted, encouraged or condoned.**
 
 ## License
+
 Copyright (C) 2026 SeventySixx
 
-GoonDocks is free software: you can redistribute it and/or modify it under the terms of the GNU
-General Public License as published by the Free Software Foundation, either version 3 of the
-License, or (at your option) any later version. It comes without any warranty; see [LICENSE](LICENSE).
+GoonDocks is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later).
 
-The license covers this project's own code and documents, not the original game or anything read
-from your cartridge. `libs/retrofx` is under the MIT license; its shaders by others are in the
-public domain.
+This software is provided without warranty. See [LICENSE](LICENSE) for the full license terms.
+
+The license applies exclusively to the original code and documentation of this project. It does not cover the original game or any data extracted from the cartridge.
+
+[RetroFX](libs/retrofx/README.md) is licensed under the MIT License. Third-party shaders included in the module are in the public domain.
+
+The filters taken from others are sharp bilinear (Themaister), lcd3x (Gigaherz) and CRT (Timothy
+Lottes), from [libretro slang-shaders](https://github.com/libretro/slang-shaders). The licences of the
+software inside the packages are in [THIRD-PARTY.txt](packaging/THIRD-PARTY.txt).
