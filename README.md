@@ -55,7 +55,7 @@ The required game assets are extracted locally. This operation normally needs to
 
 ### RecompLauncher
 
-The Windows archive carries a `recomplauncher.json`, so that
+Both archives carry a `recomplauncher.json`, so that
 [RecompLauncher](https://recomplauncher.com) can ask for the ROM, import it and start the game by
 itself.
 

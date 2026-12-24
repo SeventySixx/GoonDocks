@@ -15,13 +15,13 @@
     }
   ],
   "prepare": {
-    "program": ["goondocks-import.exe"],
+    "program": ["goondocks-import.exe", "goondocks-import"],
     "args": ["--output", "{data}", "{input:game}"],
     "label": "Reading your cartridge",
     "done": ["{data}/goondocks.assets"]
   },
   "start": {
-    "program": ["goondocks.exe"],
+    "program": ["goondocks.exe", "goondocks"],
     "args": ["--assets", "{data}"]
   },
   "saves": ["{install}/settings.ini"],

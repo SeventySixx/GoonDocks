@@ -10,9 +10,7 @@ if(WIN32)
     install(FILES $<TARGET_RUNTIME_DLLS:goondocks> DESTINATION .)
     set(CPACK_GENERATOR ZIP)
     set(GD_PACKAGE_SYSTEM Windows-x64)
-    # What RecompLauncher reads; it names the Windows programs.
-    install(FILES ${CMAKE_CURRENT_LIST_DIR}/recomplauncher.json
-        ${CMAKE_CURRENT_LIST_DIR}/LICENSE-mingw-w64-runtime.txt DESTINATION .)
+    install(FILES ${CMAKE_CURRENT_LIST_DIR}/LICENSE-mingw-w64-runtime.txt DESTINATION .)
 else()
     set(CPACK_GENERATOR TGZ)
     set(GD_PACKAGE_SYSTEM Linux-x64)
@@ -30,6 +28,8 @@ install(FILES
     ${PROJECT_SOURCE_DIR}/LICENSE
     ${CMAKE_CURRENT_LIST_DIR}/README.txt
     ${CMAKE_CURRENT_LIST_DIR}/THIRD-PARTY.txt
+    # What RecompLauncher reads; it names each program for both systems.
+    ${CMAKE_CURRENT_LIST_DIR}/recomplauncher.json
     DESTINATION .)
 
 set(CPACK_PACKAGE_NAME GoonDocks)

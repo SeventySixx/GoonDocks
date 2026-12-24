@@ -275,7 +275,7 @@ nothing is missing. Started without assets the game opens `goondocks-setup`; to 
 machine that has them, start it with `USERPROFILE` pointing to an empty folder (with an
 `AppData\Roaming` inside).
 
-`packaging/recomplauncher.json` goes into the zip for RecompLauncher
+`packaging/recomplauncher.json` goes into both packages for RecompLauncher
 (spec: recomplauncher.com/sdk). To do what the launcher does, unpack the zip and, in its folder:
 
     RECOMPLAUNCHER=1 goondocks-import --output recompdata ROM
