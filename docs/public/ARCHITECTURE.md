@@ -12,6 +12,7 @@
     assets     internal resource format: serialization and validation
     core       screen constants, InputFrame, fixed timestep, viewport (later: fixed-point, RNG)
     platform   RAII wrappers for SDL
+    retrofx    screen filters (top-level `libs/retrofx`, MIT, knows nothing of the game)
     importer   separate executable `goondocks-import` (top-level directory): ROM -> asset pack
 
 `render` draws a room as NES colour indices (`room_image`, no SDL, testable) and presents it
@@ -20,7 +21,8 @@ through the RGB table in `nes_palette.hpp`; `play_image` adds scrolling and the 
 (`--view`).
 
 `app` may use every module. `render`, `audio`, `input`, `config`, `save` may use `game` (read-only),
-`assets` and `core`. `game` uses `assets` and `core` only, never SDL. Modules marked (Mn) do not
+`assets` and `core`. `render` and `config` also use `retrofx` (`config` only its list of filters,
+which has no SDL). `game` uses `assets` and `core` only, never SDL. Modules marked (Mn) do not
 exist yet: create them with their milestone.
 
 ## Main loop

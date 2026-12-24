@@ -72,13 +72,17 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
         }
         if (name != "--scale" && name != "--frames" && name != "--screenshot" &&
             name != "--assets" && name != "--area" && name != "--screen" &&
-            name != "--press" && name != "--menu") {
+            name != "--press" && name != "--menu" && name != "--filters") {
             return fail("unknown option: " + std::string(name));
         }
         if (++i == arguments.size()) {
             return fail("missing value for " + std::string(name));
         }
         const std::string_view value = arguments[i];
+        if (name == "--filters") {
+            options.filters = value;
+            continue;
+        }
         if (name == "--screenshot") {
             options.screenshot_path = value;
             continue;

@@ -8,15 +8,16 @@
 
 namespace gd {
 
-// The menu drawn on a canvas of 512x400 units over the game.
+// The menu drawn on a canvas of 512x400 units over the game. Without filters, the Mods tab says
+// why.
 void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
-               const Settings &settings);
+               const Settings &settings, bool filters_available);
 
 // What of the menu is under a point of that canvas.
 struct MenuHit {
     std::optional<Menu::Tab> tab;
     std::optional<int> row;
-    int column = 0; // Of the Controls tab.
+    int column = 0; // Of a row that has columns.
 };
 [[nodiscard]] MenuHit menu_hit(const Menu &menu, SDL_FPoint at);
 

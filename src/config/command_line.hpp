@@ -25,6 +25,7 @@ struct LaunchOptions {
     PixelAspect pixel_aspect = PixelAspect::Square;
     bool scale_given = false;  // --scale or --ntsc-aspect given: they beat the saved settings.
     bool aspect_given = false;
+    std::string filters;          // A chain of screen filters, over the saved one.
     std::optional<int> menu_tab; // Open the menu on this tab at the start, for tests.
     std::optional<int> frame_limit; // Run exactly this many simulation steps, then exit.
     std::string screenshot_path;    // BMP of the last logical frame; needs frame_limit.

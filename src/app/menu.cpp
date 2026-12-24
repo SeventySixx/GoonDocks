@@ -9,10 +9,12 @@ void Menu::open() {
     waiting_ = false;
     tab_ = Tab::General;
     row_ = 0;
+    column_ = 0;
+    editing_ = -1;
 }
 
-int Menu::rows(Tab tab) {
-    switch (tab) {
+int Menu::rows() const {
+    switch (tab_) {
     case Tab::General:
         return 3; // Resume, title screen, quit.
     case Tab::Controls:
@@ -22,7 +24,7 @@ int Menu::rows(Tab tab) {
     case Tab::Sound:
         return 2; // Volume, mute.
     case Tab::Mods:
-        return 0; // Nothing yet.
+        return editing_ >= 0 ? parameters_ + 2 : static_cast<int>(retrofx::effects().size());
     }
     return 0;
 }
@@ -30,12 +32,14 @@ int Menu::rows(Tab tab) {
 void Menu::show(Tab tab) {
     tab_ = tab;
     row_ = -1;
+    column_ = 0;
+    editing_ = -1;
     waiting_ = false;
 }
 
 void Menu::point(int row, int column) {
-    row_ = std::clamp(row, -1, rows(tab_) - 1);
-    column_ = std::clamp(column, 0, 1);
+    row_ = std::clamp(row, -1, rows() - 1);
+    column_ = std::clamp(column, 0, tab_ == Tab::Mods ? static_cast<int>(kOptions) : 1);
 }
 
 Menu::Action Menu::change(int by, Settings &settings) const {
@@ -64,6 +68,11 @@ Menu::Action Menu::handle(Command command, Settings &settings) {
         return Action::None;
     }
     const int tab = static_cast<int>(tab_);
+    // On the rows of Mods; its tab bar works like the others'.
+    if (tab_ == Tab::Mods && row_ >= 0 && command != Command::NextTab &&
+        command != Command::PreviousTab) {
+        return mods(command, settings);
+    }
     switch (command) {
     case Command::Back:
         return Action::Close;
@@ -71,14 +80,14 @@ Menu::Action Menu::handle(Command command, Settings &settings) {
     case Command::PreviousTab: {
         const int step = command == Command::NextTab ? 1 : kTabs - 1;
         show(static_cast<Tab>((tab + step) % kTabs));
-        row_ = rows(tab_) > 0 ? 0 : -1;
+        row_ = 0;
         break;
     }
     case Command::Up:
-        row_ = row_ < 0 ? rows(tab_) - 1 : row_ - 1;
+        row_ = row_ < 0 ? rows() - 1 : row_ - 1;
         break;
     case Command::Down:
-        row_ = row_ + 1 >= rows(tab_) ? -1 : row_ + 1;
+        row_ = row_ + 1 >= rows() ? -1 : row_ + 1;
         break;
     case Command::Left:
     case Command::Right: {
@@ -94,7 +103,7 @@ Menu::Action Menu::handle(Command command, Settings &settings) {
     }
     case Command::Accept:
         if (row_ < 0) {
-            row_ = rows(tab_) > 0 ? 0 : -1;
+            row_ = 0;
         } else if (tab_ == Tab::General) {
             constexpr Action kActions[]{Action::Close, Action::Title, Action::Quit};
             return kActions[row_];
@@ -115,6 +124,67 @@ Menu::Action Menu::handle(Command command, Settings &settings) {
             return change(1, settings);
         }
         break;
+    }
+    return Action::None;
+}
+
+void Menu::leave_options() {
+    row_ = editing_;
+    column_ = kOptions;
+    editing_ = -1;
+}
+
+Menu::Action Menu::mods(Command command, Settings &settings) {
+    retrofx::Chain &chain = settings.filters;
+    const int by = command == Command::Right ? 1 : -1;
+    if (command == Command::Back) {
+        if (editing_ < 0) {
+            return Action::Close;
+        }
+        leave_options();
+        return Action::None;
+    }
+    if (command == Command::Up) {
+        --row_; // From the first row to the tabs.
+    } else if (command == Command::Down) {
+        row_ = row_ + 1 >= rows() ? -1 : row_ + 1;
+    } else if (editing_ >= 0) {
+        if (command == Command::Left || command == Command::Right) {
+            return chain.adjust(editing_, row_, by) ? Action::Changed : Action::None;
+        }
+        if (row_ < parameters_) { // Accept, as a click: the side of the value it was on.
+            return chain.adjust(editing_, row_, column_ == 0 ? -1 : 1) ? Action::Changed
+                                                                       : Action::None;
+        }
+        if (row_ == parameters_) { // Accept on the way to the defaults.
+            const retrofx::Chain before = chain;
+            chain.reset(editing_);
+            return chain == before ? Action::None : Action::Changed;
+        }
+        if (row_ == parameters_ + 1) {
+            leave_options();
+        }
+    } else if (command == Command::Left || command == Command::Right) {
+        column_ = std::clamp(column_ + by, 0, static_cast<int>(kOptions));
+    } else if (column_ == kSwitch) {
+        chain.toggle(row_);
+        return Action::Changed;
+    } else if (column_ == kEarlier || column_ == kLater) {
+        const int step = column_ == kEarlier ? -1 : 1;
+        if (chain.move(row_, step)) {
+            row_ += step; // The cursor goes with the filter.
+            return Action::Changed;
+        }
+    } else {
+        const auto &item = chain.items()[static_cast<std::size_t>(row_)];
+        const auto count =
+            retrofx::effects()[static_cast<std::size_t>(item.effect)].parameters.size();
+        if (count > 0) {
+            editing_ = row_;
+            parameters_ = static_cast<int>(count);
+            row_ = 0;
+            column_ = 1; // Enter raises a value.
+        }
     }
     return Action::None;
 }

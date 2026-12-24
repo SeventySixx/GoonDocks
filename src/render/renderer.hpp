@@ -3,8 +3,10 @@
 #include "core/viewport.hpp"
 #include "platform/sdl_handles.hpp"
 #include "render/room_image.hpp"
+#include "retrofx/filters.hpp"
 
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace gd {
@@ -35,6 +37,10 @@ public:
 
     void set_window(int scale, PixelAspect aspect, bool fullscreen);
     [[nodiscard]] SDL_Renderer *handle() const { return renderer_.get(); }
+
+    // The screen filters compose() applies to the game's picture.
+    void set_filters(const retrofx::Chain &chain) { chain_ = chain; }
+    [[nodiscard]] bool filters_available() const { return filters_ && filters_->available(); }
     // A point of the window in the units of the overlay's canvas.
     [[nodiscard]] SDL_FPoint overlay_point(float x, float y, int width, int height) const;
 
@@ -44,6 +50,8 @@ private:
     SdlPtr<SDL_Renderer> renderer_;
     SdlPtr<SDL_Texture> canvas_;
     SdlPtr<SDL_Texture> image_; // Streaming texture for draw_image.
+    std::unique_ptr<retrofx::Filters> filters_; // Destroyed before the renderer it draws with.
+    retrofx::Chain chain_;
     bool vsync_ = false;
 };
 

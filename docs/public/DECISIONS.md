@@ -65,3 +65,9 @@
     window's own resolution, and `game` knows nothing of it. Its logic (`app/menu`) is kept apart
     from its drawing; the look is shared with the setup window (`ui`). Settings are a `name=value`
     text file next to the assets (2026-12-24).
+23. **Screen filters are a module of their own, `retrofx` (approved):** it depends only on SDL3
+    (GPU renderer, custom render states) and knows nothing of this game, so that other SDL3 games
+    can take the folder. Each filter declares its parameters and the menu shows them. Licensed
+    MIT, with only permissive shaders inside; GPL ones, if any, go in a separate set. Without a
+    capable GPU the game draws as before. librashader, which runs RetroArch's presets as they are,
+    was the alternative: it does not fit SDL's renderer (2026-12-24).

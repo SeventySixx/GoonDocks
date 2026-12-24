@@ -94,6 +94,14 @@ set_tests_properties(smoke_menu PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
     TIMEOUT 30)
 
+# Filters asked for where there is no GPU: the game draws as without them.
+add_test(NAME smoke_filters
+    COMMAND goondocks --filters "crt:1;scanlines:1" --frames 3
+        --screenshot ${CMAKE_CURRENT_BINARY_DIR}/filters.bmp)
+set_tests_properties(smoke_filters PROPERTIES
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
+    TIMEOUT 30)
+
 # Imports the user's own ROM. Only registered where one is available.
 set(GD_TEST_ROM "${PROJECT_SOURCE_DIR}/../resources/Goonies II, The (USA).nes"
     CACHE FILEPATH "ROM used by the import test")

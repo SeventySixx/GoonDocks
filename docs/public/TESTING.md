@@ -269,3 +269,20 @@ Drag and drop, the file browser and PLAY can only be tried by hand.
 ## The F1 menu
 `goondocks --menu N --frames 3 --screenshot FILE` draws the game with the menu open on tab N (0-4);
 like every frame-limited run it neither reads nor writes `settings.ini` (test `smoke_menu`).
+
+## Screen filters
+`--filters "crt:1;scanlines:1:0.4,1.2"` sets the chain as the `filters=` line of `settings.ini`
+would (`id:on:parameters`; ids in `libs/retrofx/src/chain.cpp`). The screenshot is then of the
+window, not of the 256x240 picture. To check a filter, run without `SDL_VIDEODRIVER` and
+`SDL_RENDER_DRIVER` so that SDL's GPU renderer is used:
+
+    goondocks --area 0:2 --frames 120 --filters "lcd:1" --screenshot lcd.bmp
+
+`SDL_GPU_DRIVER=vulkan` tries the other backend on Windows; `SDL_RENDER_GPU_DEBUG=1` and
+`SDL_GPU_DEBUG=1` show the graphics API's own errors (a filter that draws black is usually a
+pipeline that could not be made). The tests run without a GPU, so they cover only the fallback
+(`smoke_filters`) and the chain; how a filter looks is checked by eye.
+
+`python libs/retrofx/tools/compile_shaders.py local/tools/dxc/bin/x64/dxc.exe` compiles the shaders
+into `libs/retrofx/generated/shaders.hpp`, which is kept in the repository. DXC is Microsoft's
+DirectXShaderCompiler (release zip from GitHub); only needed when a shader changes.

@@ -33,6 +33,8 @@ void set(Settings &settings, std::string_view name, std::string_view value) {
         }
     } else if (name == "volume") {
         settings.volume = number(value, 0, 100).value_or(settings.volume);
+    } else if (name == "filters") {
+        settings.filters = retrofx::Chain::parse(value);
     } else if (name == "muted") {
         settings.muted = number(value, 0, 1).value_or(settings.muted) != 0;
     } else {
@@ -75,6 +77,7 @@ std::string write_settings(const Settings &settings) {
     line("ntsc_aspect", settings.pixel_aspect == PixelAspect::Ntsc ? 1 : 0);
     line("volume", settings.volume);
     line("muted", settings.muted ? 1 : 0);
+    text += "filters=" + settings.filters.write() + '\n';
     for (std::size_t i = 0; i < kNames.size(); ++i) {
         line("key_" + std::string(kNames[i]), settings.keys[i]);
         line("pad_" + std::string(kNames[i]), settings.pad[i]);

@@ -15,13 +15,15 @@ public:
 
     // Rows of the Controls tab: the buttons, then the way back to the defaults.
     static constexpr int kResetRow = kButtonCount;
+    // Columns of a filter's row in the Mods tab.
+    enum ModColumn { kSwitch, kEarlier, kLater, kOptions };
 
     void open();
     void close() { open_ = false; }
     [[nodiscard]] bool is_open() const { return open_; }
 
     [[nodiscard]] Action handle(Command command, Settings &settings);
-    // For the mouse: show a tab; put the cursor on a row (and a column of Controls).
+    // For the mouse: show a tab; put the cursor on a row (and a column, where rows have them).
     void show(Tab tab);
     void point(int row, int column);
 
@@ -34,17 +36,25 @@ public:
 
     [[nodiscard]] Tab tab() const { return tab_; }
     [[nodiscard]] int row() const { return row_; } // -1: on the tabs.
-    [[nodiscard]] int column() const { return column_; } // 0 keyboard, 1 gamepad.
-    [[nodiscard]] static int rows(Tab tab);
+    // In Controls 0 is the keyboard and 1 the gamepad; in Mods, a ModColumn.
+    [[nodiscard]] int column() const { return column_; }
+    [[nodiscard]] int rows() const;
+    // The place in the chain of the filter whose options are shown; -1: the list of filters.
+    // Its rows are the parameters, then the defaults, then the way back.
+    [[nodiscard]] int editing() const { return editing_; }
 
 private:
     [[nodiscard]] Action change(int by, Settings &settings) const;
+    [[nodiscard]] Action mods(Command command, Settings &settings);
+    void leave_options();
 
     bool open_ = false;
     bool waiting_ = false;
     Tab tab_ = Tab::General;
     int row_ = 0;
     int column_ = 0;
+    int editing_ = -1;
+    int parameters_ = 0; // Of the filter being edited.
 };
 
 } // namespace gd

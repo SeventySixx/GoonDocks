@@ -39,6 +39,7 @@ endfunction()
 # The game and the importer sit side by side, as in a release, so the game finds the assets.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
 
+add_subdirectory(libs/retrofx) # Screen filters, usable by other games.
 add_subdirectory(src)
 add_subdirectory(importer)
 

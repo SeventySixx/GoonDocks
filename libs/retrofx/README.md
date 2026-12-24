@@ -1,0 +1,39 @@
+# retrofx
+
+Screen filters for games made with SDL 3.4 or later, in a folder of its own. MIT licence.
+
+## Using it
+    add_subdirectory(retrofx)
+    target_link_libraries(game PRIVATE retrofx)
+
+Create the renderer with the `gpu` driver (`SDL_CreateRenderer(window, "gpu")`), then:
+
+    retrofx::Filters filters(renderer);
+    retrofx::Chain chain; // Everything off; keep it in your settings (write() and parse()).
+
+    // Each frame, with the game drawn into a texture of its own size:
+    SDL_Texture *picture = filters.apply(game_screen, shown_width, shown_height, chain);
+    SDL_RenderTexture(renderer, picture, nullptr, &area_of_that_size);
+
+With another renderer, or a card without Vulkan or Direct3D 12, `available()` is false and the
+picture comes back as it was.
+
+`effects()` lists the filters with their parameters, and `Chain` turns them on, orders them and
+changes their values: a menu can be built from these alone, without naming any filter.
+
+## Filters
+| Filter | From | Licence |
+|---|---|---|
+| Smooth edges (Scale2x) | the AdvMAME2x rule, written here | MIT |
+| Composite video | written here | MIT |
+| Sharp bilinear | Themaister, via libretro slang-shaders | public domain |
+| Scanlines | written here | MIT |
+| Handheld LCD (lcd3x) | Gigaherz, via libretro slang-shaders | public domain |
+| CRT | Timothy Lottes, via libretro slang-shaders | public domain |
+
+## Adding a filter
+1. Write `shaders/name.hlsl`, including `common.hlsli`.
+2. Add its entry to `kEffects` in `src/chain.cpp` (up to 8 parameters) and to `kCode` in
+   `src/filters.cpp`.
+3. `python tools/compile_shaders.py path/to/dxc` rewrites `generated/shaders.hpp`. The compiler is
+   Microsoft's DXC; it is needed only for this.

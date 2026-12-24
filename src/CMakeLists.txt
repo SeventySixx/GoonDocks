@@ -7,7 +7,7 @@ add_library(gd_assets STATIC assets/asset_pack.cpp)
 target_link_libraries(gd_assets PUBLIC gd_options)
 
 add_library(gd_config STATIC config/command_line.cpp config/asset_location.cpp config/settings.cpp)
-target_link_libraries(gd_config PUBLIC gd_core)
+target_link_libraries(gd_config PUBLIC gd_core retrofx_chain)
 
 add_library(gd_input STATIC input/input_mapping.cpp)
 target_link_libraries(gd_input PUBLIC gd_core SDL3::SDL3)
@@ -27,7 +27,7 @@ add_library(gd_render STATIC render/renderer.cpp render/room_image.cpp
     render/interior_image.cpp render/pause_image.cpp
     render/picture_image.cpp render/ending_image.cpp
     render/sprite_image.cpp)
-target_link_libraries(gd_render PUBLIC gd_game SDL3::SDL3)
+target_link_libraries(gd_render PUBLIC gd_game retrofx SDL3::SDL3)
 
 # The look shared by the setup window and the game's menu.
 add_library(gd_ui STATIC ui/art.cpp)

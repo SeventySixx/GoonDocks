@@ -15,11 +15,19 @@ Renderer::Renderer(int window_scale, PixelAspect aspect) : aspect_(aspect) {
     if (!window_) {
         return;
     }
-    renderer_.reset(SDL_CreateRenderer(window_.get(), nullptr));
+    // SDL's GPU renderer is the one that takes screen filters. A driver asked for by name (as the
+    // tests do) or a machine without it gets the usual choice.
+    if (SDL_GetHint(SDL_HINT_RENDER_DRIVER) == nullptr) {
+        renderer_.reset(SDL_CreateRenderer(window_.get(), SDL_GPU_RENDERER));
+    }
+    if (!renderer_) {
+        renderer_.reset(SDL_CreateRenderer(window_.get(), nullptr));
+    }
     if (!renderer_) {
         return;
     }
     vsync_ = SDL_SetRenderVSync(renderer_.get(), 1);
+    filters_ = std::make_unique<retrofx::Filters>(renderer_.get());
     canvas_.reset(SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_RGBA8888,
                                     SDL_TEXTUREACCESS_TARGET, kScreenWidth, kScreenHeight));
     if (canvas_) {
@@ -91,7 +99,11 @@ void Renderer::compose(int overlay_width, int overlay_height,
     const Viewport view = compute_viewport(width, height, aspect_);
     const SDL_FRect target{static_cast<float>(view.x), static_cast<float>(view.y),
                            static_cast<float>(view.width), static_cast<float>(view.height)};
-    SDL_RenderTexture(renderer_.get(), canvas_.get(), nullptr, &target);
+    SDL_Texture *picture = canvas_.get();
+    if (filters_) {
+        picture = filters_->apply(picture, view.width, view.height, chain_);
+    }
+    SDL_RenderTexture(renderer_.get(), picture, nullptr, &target);
     if (overlay) {
         SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer_.get(), 8, 6, 14, 190); // The game, dimmed.

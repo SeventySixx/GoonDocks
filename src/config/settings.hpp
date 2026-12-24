@@ -2,6 +2,7 @@
 
 #include "core/input_frame.hpp"
 #include "core/viewport.hpp"
+#include "retrofx/chain.hpp"
 
 #include <array>
 #include <string>
@@ -20,6 +21,7 @@ struct Settings {
     PixelAspect pixel_aspect = PixelAspect::Square;
     int volume = 100; // Percent.
     bool muted = false;
+    retrofx::Chain filters;
     // Indexed by Button, in SDL's numbers for keys (scancodes) and for gamepad buttons.
     std::array<int, kButtonCount> keys{82, 81, 80, 79, 27, 29, 229, 40};
     std::array<int, kButtonCount> pad{11, 12, 13, 14, 0, 2, 4, 6};

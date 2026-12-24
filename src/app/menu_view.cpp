@@ -3,6 +3,7 @@
 #include "ui/art.hpp"
 
 #include <array>
+#include <cstdio>
 #include <string>
 
 namespace gd {
@@ -26,6 +27,81 @@ SDL_FRect tab_area(int index) {
 
 SDL_FRect row_area(int row) {
     return {62, kRowTop + static_cast<float>(row) * kRowHeight, 388, kRowHeight - 2};
+}
+
+// Where the columns of a filter's row are: its switch, the arrows and its options.
+constexpr std::array<SDL_FRect, 4> kModColumns{{{70, 0, 236, 0}, {310, 0, 28, 0},
+                                                {342, 0, 28, 0}, {378, 0, 68, 0}}};
+
+SDL_FRect mod_area(int row, int column) {
+    const SDL_FRect &across = kModColumns[static_cast<std::size_t>(column)];
+    return {across.x, row_area(row).y, across.w, row_area(row).h};
+}
+
+// An arrowhead 14 wide and 8 high, pointing up or down; SDL's debug font has no arrows.
+void arrow(SDL_Renderer *renderer, float centre, float top, bool up, SDL_Color color) {
+    for (int i = 0; i < 4; ++i) {
+        const float width = static_cast<float>(2 + i * 4);
+        ui::fill(renderer, centre - width / 2, top + static_cast<float>(up ? i : 3 - i) * 2, width,
+                 2, color);
+    }
+}
+
+void draw_mods(SDL_Renderer *renderer, const Menu &menu, const Settings &settings,
+               bool available) {
+    using namespace ui;
+    constexpr SDL_Color kMark{168, 40, 24, 56};
+    if (!available) {
+        text(renderer, 256, kRowTop + 130, 1, kBlood,
+             "Filters need a graphics card with Vulkan or Direct3D 12.");
+    }
+    const auto &items = settings.filters.items();
+    if (menu.editing() >= 0) {
+        const auto &item = items[static_cast<std::size_t>(menu.editing())];
+        const auto &effect = retrofx::effects()[static_cast<std::size_t>(item.effect)];
+        text(renderer, 256, kRowTop - 16, 1, kBlood, effect.name);
+        const int count = static_cast<int>(effect.parameters.size());
+        for (int row = 0; row < menu.rows(); ++row) {
+            const SDL_FRect area = row_area(row);
+            if (menu.row() == row) {
+                fill(renderer, area.x, area.y, area.w, area.h, kMark);
+            }
+            const float y = area.y + 5;
+            if (row < count) {
+                char value[32];
+                std::snprintf(value, sizeof value, "< %g >",
+                              static_cast<double>(item.values[static_cast<std::size_t>(row)]));
+                text(renderer, 170, y, 1, kInk,
+                     effect.parameters[static_cast<std::size_t>(row)].name);
+                text(renderer, 350, y, 1, kInk, value);
+            } else {
+                text(renderer, 256, y, 1, kInk, row == count ? "Reset to defaults" : "Back");
+            }
+        }
+        return;
+    }
+    text(renderer, 256, kRowTop - 16, 1, kFadedInk, "Screen filters, applied from the top down");
+    for (int row = 0; row < static_cast<int>(items.size()); ++row) {
+        const auto &item = items[static_cast<std::size_t>(row)];
+        const auto &effect = retrofx::effects()[static_cast<std::size_t>(item.effect)];
+        if (menu.row() == row) {
+            const SDL_FRect area = mod_area(row, menu.column());
+            fill(renderer, area.x, area.y, area.w, area.h, kMark);
+        }
+        const float y = row_area(row).y + 5;
+        const float box = row_area(row).y + 3;
+        fill(renderer, 76, box, 12, 12, kInk);
+        fill(renderer, 78, box + 2, 8, 8, item.enabled ? kBlood : kBone);
+        const std::string name = effect.name;
+        text(renderer, 96 + static_cast<float>(name.size()) * 4, y, 1,
+             item.enabled ? kInk : kFadedInk, name);
+        arrow(renderer, 324, box + 2, true, row > 0 ? kInk : kFadedInk);
+        arrow(renderer, 356, box + 2, false,
+              row + 1 < static_cast<int>(items.size()) ? kInk : kFadedInk);
+        if (!effect.parameters.empty()) {
+            text(renderer, 412, y, 1, kInk, "options");
+        }
+    }
 }
 
 std::string key_name(int scancode) {
@@ -101,7 +177,7 @@ std::array<std::string, 2> line(Menu::Tab tab, int row, const Settings &settings
 } // namespace
 
 void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
-               const Settings &settings) {
+               const Settings &settings, bool filters_available) {
     using namespace ui;
     ui::logo(renderer, logo, 96, 8, 320);
     frame(renderer, kFrame, false);
@@ -116,7 +192,11 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
         text(renderer, kKeyColumn, kRowTop - 14, 1, kFadedInk, "Keyboard");
         text(renderer, kPadColumn, kRowTop - 14, 1, kFadedInk, "Gamepad");
     }
-    for (int row = 0; row < Menu::rows(menu.tab()); ++row) {
+    const bool mods = menu.tab() == Menu::Tab::Mods;
+    if (mods) {
+        draw_mods(renderer, menu, settings, filters_available);
+    }
+    for (int row = 0; !mods && row < menu.rows(); ++row) {
         const SDL_FRect area = row_area(row);
         const bool current = menu.row() == row;
         const bool binding = controls && row < kButtonCount;
@@ -157,9 +237,26 @@ MenuHit menu_hit(const Menu &menu, SDL_FPoint at) {
             hit.tab = static_cast<Menu::Tab>(i);
         }
     }
-    for (int row = 0; row < Menu::rows(menu.tab()); ++row) {
+    for (int row = 0; row < menu.rows(); ++row) {
         const SDL_FRect area = row_area(row);
-        if (SDL_PointInRectFloat(&at, &area)) {
+        if (!SDL_PointInRectFloat(&at, &area)) {
+            continue;
+        }
+        if (menu.tab() == Menu::Tab::Mods && menu.editing() < 0) {
+            for (int column = 0; column < static_cast<int>(kModColumns.size()); ++column) {
+                const SDL_FRect part = mod_area(row, column);
+                if (SDL_PointInRectFloat(&at, &part)) {
+                    hit.row = row;
+                    hit.column = column;
+                }
+            }
+        } else if (menu.tab() == Menu::Tab::Mods) {
+            // A parameter is changed by clicking a side of its value.
+            if (row >= menu.rows() - 2 || (at.x >= 300 && at.x < 400)) {
+                hit.row = row;
+                hit.column = at.x >= 350 ? 1 : 0;
+            }
+        } else {
             hit.row = row;
             hit.column = at.x >= (kKeyColumn + kPadColumn) / 2 ? 1 : 0;
         }

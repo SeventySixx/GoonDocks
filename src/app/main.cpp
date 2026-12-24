@@ -255,6 +255,9 @@ int main(int argc, char *argv[]) {
     if (options.aspect_given || !live_input) {
         settings.pixel_aspect = options.pixel_aspect;
     }
+    if (!options.filters.empty()) {
+        settings.filters = retrofx::Chain::parse(options.filters);
+    }
     gd::Renderer renderer(settings.window_scale, settings.pixel_aspect);
     if (!renderer.ok()) {
         std::fprintf(stderr, "Renderer creation failed: %s\n", SDL_GetError());
@@ -301,6 +304,7 @@ int main(int argc, char *argv[]) {
         }
     };
     start_audio();
+    renderer.set_filters(settings.filters);
 
     gd::SdlPtr<SDL_Texture> logo;
     if (const gd::SdlPtr<SDL_Surface> surface{
@@ -345,6 +349,7 @@ int main(int argc, char *argv[]) {
                         renderer.set_window(settings.window_scale, settings.pixel_aspect,
                                             settings.fullscreen);
                     }
+                    renderer.set_filters(settings.filters);
                     if (audio) {
                         audio->set_volume(settings.muted ? 0 : settings.volume);
                     }
@@ -410,7 +415,8 @@ int main(int argc, char *argv[]) {
         }
 
         const bool last_frame = options.frame_limit && simulated_steps >= *options.frame_limit;
-        // Without the menu the picture is the logical frame; with it, the whole window.
+        // Without the menu or filters the picture is the logical frame; with them, the window.
+        const bool whole_window = menu.is_open() || settings.filters.active();
         const auto screenshot = [&] {
             if (last_frame && !options.screenshot_path.empty() &&
                 !renderer.save_screenshot(options.screenshot_path)) {
@@ -419,18 +425,18 @@ int main(int argc, char *argv[]) {
             }
             return true;
         };
-        if (!menu.is_open() && !screenshot()) {
+        if (!whole_window && !screenshot()) {
             return 1;
         }
         if (menu.is_open()) {
             renderer.compose(gd::ui::kWidth, gd::ui::kHeight, [&](SDL_Renderer *target) {
-                gd::draw_menu(target, logo.get(), menu, settings);
+                gd::draw_menu(target, logo.get(), menu, settings, renderer.filters_available());
             });
-            if (!screenshot()) {
-                return 1;
-            }
         } else {
             renderer.compose();
+        }
+        if (whole_window && !screenshot()) {
+            return 1;
         }
         renderer.present();
         if (last_frame) {

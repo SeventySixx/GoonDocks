@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <string>
+
 using gd::Menu;
 using Command = gd::Menu::Command;
 using Action = gd::Menu::Action;
@@ -33,9 +35,6 @@ TEST_CASE("the menu walks its tabs and rows and says what was chosen") {
     CHECK(menu.row() == -1);
     CHECK(menu.handle(Command::Left, settings) == Action::None);
     CHECK(menu.tab() == Menu::Tab::Mods);
-    CHECK(menu.handle(Command::Down, settings) == Action::None); // It has no rows.
-    CHECK(menu.handle(Command::Accept, settings) == Action::None);
-    CHECK(menu.row() == -1);
     CHECK(menu.handle(Command::Back, settings) == Action::Close);
 }
 
@@ -74,4 +73,43 @@ TEST_CASE("a button given a key in use swaps with the one that had it") {
     menu.point(Menu::kResetRow, 0);
     CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
     CHECK(settings == defaults);
+}
+
+TEST_CASE("filters are switched on, reordered and adjusted from the Mods tab") {
+    gd::Settings settings;
+    Menu menu;
+    menu.open();
+    menu.show(Menu::Tab::Mods);
+    menu.point(1, Menu::kSwitch);
+    const int second = settings.filters.items()[1].effect;
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(settings.filters.items()[1].enabled);
+    menu.point(1, Menu::kEarlier);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(settings.filters.items()[0].effect == second);
+    CHECK(menu.row() == 0); // The cursor follows.
+    CHECK(menu.handle(Command::Accept, settings) == Action::None); // Already first.
+    menu.point(0, Menu::kOptions);
+    CHECK(menu.handle(Command::Accept, settings) == Action::None);
+    REQUIRE(menu.editing() == 0);
+    CHECK(menu.handle(Command::Right, settings) == Action::Changed);
+    menu.point(0, 0); // A click left of the value lowers it.
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(menu.handle(Command::Right, settings) == Action::Changed);
+    CHECK(gd::parse_settings(gd::write_settings(settings)) == settings);
+    CHECK(menu.handle(Command::Back, settings) == Action::None);
+    CHECK(menu.editing() == -1);
+    CHECK(menu.handle(Command::Back, settings) == Action::Close);
+}
+
+TEST_CASE("a saved chain that misses filters or has nonsense keeps what it can") {
+    const retrofx::Chain chain = retrofx::Chain::parse("crt:1:9999,-4;nothing:1:;scanlines:0:0.2");
+    REQUIRE(chain.items().size() == retrofx::effects().size());
+    const auto &crt = chain.items()[0];
+    CHECK(std::string(retrofx::effects()[static_cast<std::size_t>(crt.effect)].id) == "crt");
+    CHECK(crt.enabled);
+    CHECK(crt.values[0] == doctest::Approx(0.03)); // Out of range: the default.
+    CHECK(crt.values[1] == doctest::Approx(-4));
+    CHECK_FALSE(chain.items()[1].enabled);
+    CHECK(chain.items()[1].values[0] == doctest::Approx(0.2));
 }

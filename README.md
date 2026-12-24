@@ -56,6 +56,12 @@ Play:
 gamepad buttons, the window's size, fullscreen and the pixel shape, the volume. What you change is
 saved in `settings.ini`, beside the program or in your user data directory.
 
+Its **Mods** tab has screen filters in the style of old hardware: smooth edges, composite video,
+sharp bilinear, scanlines, handheld LCD and CRT. Switch on as many as you like, put them in the
+order you want (they apply from the top down) and adjust each one. They need a graphics card with
+Vulkan or Direct3D 12; without one the game simply draws as usual. The filters are a small module
+of their own, [libs/retrofx](libs/retrofx/README.md), usable by other SDL3 games.
+
 ## How to play
 Free the six Goonies, then Annie.
 
@@ -92,4 +98,5 @@ General Public License as published by the Free Software Foundation, either vers
 License, or (at your option) any later version. It comes without any warranty; see [LICENSE](LICENSE).
 
 The license covers this project's own code and documents, not the original game or anything read
-from your cartridge.
+from your cartridge. `libs/retrofx` is under the MIT license; its shaders by others are in the
+public domain.
