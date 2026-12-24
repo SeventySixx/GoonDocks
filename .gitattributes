@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# Run by Linux: keep their line endings whatever the machine.
+packaging/appimage/* text eol=lf
+*.sh text eol=lf

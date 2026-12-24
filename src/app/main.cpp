@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <system_error>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -43,6 +44,13 @@ struct SettingsFile {
 };
 
 SettingsFile settings_file() {
+    // Under RecompLauncher what the game keeps goes in the folder it names for it.
+    if (const char *data = SDL_getenv("RECOMPLAUNCHER_DATA")) {
+        const auto path = from_utf8(data) / SettingsFile::kName;
+        std::error_code error;
+        const bool saved = std::filesystem::is_regular_file(path, error);
+        return {saved ? path : std::filesystem::path{}, path};
+    }
     const std::unique_ptr<char, decltype(&SDL_free)> user(SDL_GetPrefPath("", "GoonDocks"),
                                                           &SDL_free);
     const auto base = from_utf8(SDL_GetBasePath());

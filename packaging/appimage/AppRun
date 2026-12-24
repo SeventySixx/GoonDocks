@@ -1,0 +1,8 @@
+#!/bin/sh
+# One entry for the two programs: RecompLauncher's preparation step asks for --output, which only
+# the importer takes.
+here="$(dirname "$(readlink -f "$0")")/usr/bin"
+case "$1" in
+    --output) exec "$here/goondocks-import" "$@" ;;
+    *) exec "$here/goondocks" "$@" ;;
+esac

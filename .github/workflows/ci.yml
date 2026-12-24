@@ -83,10 +83,28 @@ jobs:
           cmake --build --preset linux-release
       - run: ctest --preset linux-release
       - run: cmake --build --preset linux-release --target package
+      - name: AppImage
+        run: |
+          tools="$RUNNER_TEMP/appimage"
+          mkdir -p "$tools"
+          cd "$tools"
+          curl -sSfLO https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -sSfLO https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          sha256sum -c <<EOF
+          ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool-x86_64.AppImage
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64
+          EOF
+          chmod +x appimagetool-x86_64.AppImage
+          cd "$GITHUB_WORKSPACE"
+          name=$(basename build/linux-release/GoonDocks-*.tar.gz .tar.gz)
+          sh packaging/appimage/make_appimage.sh build/linux-release \
+              "$tools/appimagetool-x86_64.AppImage" "$tools/runtime-x86_64" "build/linux-release/$name.AppImage"
       - uses: actions/upload-artifact@v7
         with:
           name: linux
-          path: build/linux-release/GoonDocks-*.tar.gz
+          path: |
+            build/linux-release/GoonDocks-*.tar.gz
+            build/linux-release/GoonDocks-*.AppImage
           if-no-files-found: error
 
   draft-release:

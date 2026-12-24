@@ -39,6 +39,8 @@ Download the latest version from the [Releases](https://github.com/SeventySixx/G
 
 ### Linux
 
+Either download `GoonDocks-v<version>-Linux-x64.AppImage`, make it executable and run it, or:
+
 1. Download `GoonDocks-v<version>-Linux-x64.tar.gz`.
 2. Extract the archive to a directory of your choice.
 3. Run `./goondocks`.

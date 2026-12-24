@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GoonDocks
+Comment=A native port of The Goonies II
+Exec=goondocks
+Icon=goondocks
+Categories=Game;
+Terminal=false

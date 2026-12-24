@@ -290,6 +290,11 @@ Ubuntu 22.04 with SDL from source, so that the package runs on older systems too
 need the ROM are not registered there. Toolchain and SDL versions and their SHA-256 are written in
 the workflow: change them together with the ones used locally.
 
+The AppImage is made by `packaging/appimage/make_appimage.sh` in CI, with appimagetool and the
+type-2 runtime pinned in the workflow; it holds what the `.tar.gz` does under `usr/bin`. Its
+`AppRun` starts the importer when given `--output`, which is how the launcher's preparation step
+reaches it.
+
 `images/icon.ico` is made from `images/icon.png` (Pillow: save as ICO at 16 to 256).
 
 ## The F1 menu

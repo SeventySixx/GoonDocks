@@ -15,15 +15,15 @@
     }
   ],
   "prepare": {
-    "program": ["goondocks-import.exe", "goondocks-import"],
+    "program": ["goondocks-import.exe", "GoonDocks-x86_64.AppImage", "goondocks-import"],
     "args": ["--output", "{data}", "{input:game}"],
     "label": "Reading your cartridge",
     "done": ["{data}/goondocks.assets"]
   },
   "start": {
-    "program": ["goondocks.exe", "goondocks"],
+    "program": ["goondocks.exe", "GoonDocks-x86_64.AppImage", "goondocks"],
     "args": ["--assets", "{data}"]
   },
-  "saves": ["{install}/settings.ini"],
+  "saves": ["{data}/settings.ini"],
   "mods": false
 }
