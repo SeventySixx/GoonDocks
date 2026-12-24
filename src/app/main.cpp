@@ -431,7 +431,7 @@ int main(int argc, char *argv[]) {
         if (menu.is_open()) {
             renderer.compose(gd::ui::kWidth, gd::ui::kHeight, [&](SDL_Renderer *target) {
                 gd::draw_menu(target, logo.get(), menu, settings, renderer.filters_available());
-            });
+            }, !gd::see_through(menu, settings));
         } else {
             renderer.compose();
         }

@@ -88,7 +88,7 @@ SDL_FPoint Renderer::overlay_point(float x, float y, int width, int height) cons
 }
 
 void Renderer::compose(int overlay_width, int overlay_height,
-                       const std::function<void(SDL_Renderer *)> &overlay) {
+                       const std::function<void(SDL_Renderer *)> &overlay, bool dim) {
     SDL_SetRenderTarget(renderer_.get(), nullptr);
     SDL_SetRenderDrawColor(renderer_.get(), 0, 0, 0, SDL_ALPHA_OPAQUE);
     SDL_RenderClear(renderer_.get());
@@ -106,7 +106,7 @@ void Renderer::compose(int overlay_width, int overlay_height,
     SDL_RenderTexture(renderer_.get(), picture, nullptr, &target);
     if (overlay) {
         SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(renderer_.get(), 8, 6, 14, 190); // The game, dimmed.
+        SDL_SetRenderDrawColor(renderer_.get(), 8, 6, 14, dim ? 190 : 0); // The game, dimmed.
         SDL_RenderFillRect(renderer_.get(), nullptr);
         SDL_SetRenderLogicalPresentation(renderer_.get(), overlay_width, overlay_height,
                                          SDL_LOGICAL_PRESENTATION_LETTERBOX);

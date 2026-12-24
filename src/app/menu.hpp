@@ -40,7 +40,8 @@ public:
     [[nodiscard]] int column() const { return column_; }
     [[nodiscard]] int rows() const;
     // The place in the chain of the filter whose options are shown; -1: the list of filters.
-    // Its rows are the parameters, then the defaults, then the way back.
+    // Its rows are the parameters, then the defaults, then the way back. In both, the last row
+    // of Mods switches the see-through menu.
     [[nodiscard]] int editing() const { return editing_; }
 
 private:

@@ -58,7 +58,8 @@ saved in `settings.ini`, beside the program or in your user data directory.
 
 Its **Mods** tab has screen filters in the style of old hardware: smooth edges, composite video,
 sharp bilinear, scanlines, handheld LCD and CRT. Switch on as many as you like, put them in the
-order you want (they apply from the top down) and adjust each one. They need a graphics card with
+order you want (they apply from the top down) and adjust each one; **See-through menu** lets the
+game show behind that tab, to see each change as you make it. They need a graphics card with
 Vulkan or Direct3D 12; without one the game simply draws as usual. The filters are a small module
 of their own, [libs/retrofx](libs/retrofx/README.md), usable by other SDL3 games.
 

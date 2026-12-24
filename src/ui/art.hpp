@@ -24,8 +24,9 @@ void text(SDL_Renderer *renderer, float x, float y, float scale, SDL_Color color
           std::string_view what);
 // The cave behind everything.
 void background(SDL_Renderer *renderer, Uint64 tick);
-// A wooden frame with brass bolts around a sheet of old parchment.
-void frame(SDL_Renderer *renderer, const SDL_FRect &area, bool lit);
+// A wooden frame with brass bolts around a sheet of old parchment. With a sheet less than opaque
+// what is behind shows through (the renderer must blend).
+void frame(SDL_Renderer *renderer, const SDL_FRect &area, bool lit, Uint8 sheet = 255);
 // The same wood without the parchment, for a button.
 void button(SDL_Renderer *renderer, const SDL_FRect &area, bool enabled, bool lit,
             std::string_view label);

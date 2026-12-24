@@ -22,6 +22,7 @@ struct Settings {
     int volume = 100; // Percent.
     bool muted = false;
     retrofx::Chain filters;
+    bool see_through = false; // The menu lets the game show, on the tab of the filters.
     // Indexed by Button, in SDL's numbers for keys (scancodes) and for gamepad buttons.
     std::array<int, kButtonCount> keys{82, 81, 80, 79, 27, 29, 229, 40};
     std::array<int, kButtonCount> pad{11, 12, 13, 14, 0, 2, 4, 6};

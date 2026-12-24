@@ -92,8 +92,22 @@ void background(SDL_Renderer *renderer, Uint64 tick) {
     }
 }
 
-void frame(SDL_Renderer *renderer, const SDL_FRect &area, bool lit) {
+void frame(SDL_Renderer *renderer, const SDL_FRect &area, bool lit, Uint8 sheet) {
     const auto [x, y, w, h] = area;
+    if (sheet < 255) { // Only the wood around, and the sheet thin enough to see through.
+        for (const SDL_FRect &side :
+             {SDL_FRect{x, y, w, 8}, SDL_FRect{x, y + h - 8, w, 8},
+              SDL_FRect{x, y + 8, 8, h - 16}, SDL_FRect{x + w - 8, y + 8, 8, h - 16}}) {
+            fill(renderer, side.x, side.y, side.w, side.h, kWood);
+        }
+        fill(renderer, x + 8, y + 8, w - 16, h - 16,
+             {kParchment.r, kParchment.g, kParchment.b, sheet});
+        bolt(renderer, x + 4, y + 4);
+        bolt(renderer, x + w - 4, y + 4);
+        bolt(renderer, x + 4, y + h - 4);
+        bolt(renderer, x + w - 4, y + h - 4);
+        return;
+    }
     planks(renderer, area, lit);
     fill(renderer, x + 8, y + 8, w - 16, h - 16, kWoodDark);
     fill(renderer, x + 10, y + 10, w - 20, h - 20, kParchmentEdge);

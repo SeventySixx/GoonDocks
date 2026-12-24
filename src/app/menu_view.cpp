@@ -9,7 +9,8 @@
 namespace gd {
 namespace {
 
-constexpr SDL_FRect kFrame{40, 84, 432, 290};
+constexpr SDL_FRect kFrame{40, 84, 432, 300};
+constexpr Uint8 kThinSheet = 72; // Of the see-through menu.
 constexpr float kTabTop = 102;
 constexpr float kTabWidth = 74;
 constexpr float kRowTop = 148;
@@ -38,8 +39,27 @@ SDL_FRect mod_area(int row, int column) {
     return {across.x, row_area(row).y, across.w, row_area(row).h};
 }
 
+// On a see-through sheet the inks turn light, with a dark edge, to be read over any picture.
+constexpr SDL_Color kEdge{20, 10, 6, 255};
+
+SDL_Color over_picture(SDL_Color ink) {
+    if (ink.r == ui::kBlood.r && ink.g == ui::kBlood.g) {
+        return ui::kGold;
+    }
+    if (ink.r == ui::kFadedInk.r && ink.g == ui::kFadedInk.g) {
+        return {176, 160, 136, 255};
+    }
+    return {255, 244, 214, 255};
+}
+
 // An arrowhead 14 wide and 8 high, pointing up or down; SDL's debug font has no arrows.
-void arrow(SDL_Renderer *renderer, float centre, float top, bool up, SDL_Color color) {
+void arrow(SDL_Renderer *renderer, float centre, float top, bool up, SDL_Color color,
+           bool edged) {
+    if (edged) {
+        arrow(renderer, centre + 1, top + 1, up, kEdge, false);
+        arrow(renderer, centre - 1, top - 1, up, kEdge, false);
+        color = over_picture(color);
+    }
     for (int i = 0; i < 4; ++i) {
         const float width = static_cast<float>(2 + i * 4);
         ui::fill(renderer, centre - width / 2, top + static_cast<float>(up ? i : 3 - i) * 2, width,
@@ -47,21 +67,48 @@ void arrow(SDL_Renderer *renderer, float centre, float top, bool up, SDL_Color c
     }
 }
 
+void label(SDL_Renderer *renderer, float x, float y, SDL_Color color, std::string_view what,
+           bool edged) {
+    if (edged) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            for (int dy = -1; dy <= 1; ++dy) {
+                ui::text(renderer, x + static_cast<float>(dx), y + static_cast<float>(dy), 1, kEdge,
+                         what);
+            }
+        }
+        color = over_picture(color);
+    }
+    ui::text(renderer, x, y, 1, color, what);
+}
+
+// The last row of Mods, on both its pages.
+void see_through_row(SDL_Renderer *renderer, const Menu &menu, const Settings &settings) {
+    using namespace ui;
+    const SDL_FRect area = row_area(menu.rows() - 1);
+    if (menu.row() == menu.rows() - 1) {
+        fill(renderer, area.x, area.y, area.w, area.h, {168, 40, 24, 56});
+    }
+    fill(renderer, 184, area.y + 3, 12, 12, kInk);
+    fill(renderer, 186, area.y + 5, 8, 8, settings.see_through ? kBlood : kBone);
+    label(renderer, 268, area.y + 5, kInk, "See-through menu", settings.see_through);
+}
+
 void draw_mods(SDL_Renderer *renderer, const Menu &menu, const Settings &settings,
                bool available) {
     using namespace ui;
     constexpr SDL_Color kMark{168, 40, 24, 56};
+    const bool edged = settings.see_through;
     if (!available) {
-        text(renderer, 256, kRowTop + 130, 1, kBlood,
-             "Filters need a graphics card with Vulkan or Direct3D 12.");
+        label(renderer, 256, kRowTop + 130, kBlood,
+             "Filters need a graphics card with Vulkan or Direct3D 12.", edged);
     }
     const auto &items = settings.filters.items();
     if (menu.editing() >= 0) {
         const auto &item = items[static_cast<std::size_t>(menu.editing())];
         const auto &effect = retrofx::effects()[static_cast<std::size_t>(item.effect)];
-        text(renderer, 256, kRowTop - 16, 1, kBlood, effect.name);
+        label(renderer, 256, kRowTop - 16, kBlood, effect.name, edged);
         const int count = static_cast<int>(effect.parameters.size());
-        for (int row = 0; row < menu.rows(); ++row) {
+        for (int row = 0; row + 1 < menu.rows(); ++row) {
             const SDL_FRect area = row_area(row);
             if (menu.row() == row) {
                 fill(renderer, area.x, area.y, area.w, area.h, kMark);
@@ -71,16 +118,17 @@ void draw_mods(SDL_Renderer *renderer, const Menu &menu, const Settings &setting
                 char value[32];
                 std::snprintf(value, sizeof value, "< %g >",
                               static_cast<double>(item.values[static_cast<std::size_t>(row)]));
-                text(renderer, 170, y, 1, kInk,
-                     effect.parameters[static_cast<std::size_t>(row)].name);
-                text(renderer, 350, y, 1, kInk, value);
+                label(renderer, 170, y, kInk,
+                     effect.parameters[static_cast<std::size_t>(row)].name, edged);
+                label(renderer, 350, y, kInk, value, edged);
             } else {
-                text(renderer, 256, y, 1, kInk, row == count ? "Reset to defaults" : "Back");
+                label(renderer, 256, y, kInk, row == count ? "Reset to defaults" : "Back", edged);
             }
         }
+        see_through_row(renderer, menu, settings);
         return;
     }
-    text(renderer, 256, kRowTop - 16, 1, kFadedInk, "Screen filters, applied from the top down");
+    label(renderer, 256, kRowTop - 16, kFadedInk, "Screen filters, applied from the top down", edged);
     for (int row = 0; row < static_cast<int>(items.size()); ++row) {
         const auto &item = items[static_cast<std::size_t>(row)];
         const auto &effect = retrofx::effects()[static_cast<std::size_t>(item.effect)];
@@ -93,15 +141,16 @@ void draw_mods(SDL_Renderer *renderer, const Menu &menu, const Settings &setting
         fill(renderer, 76, box, 12, 12, kInk);
         fill(renderer, 78, box + 2, 8, 8, item.enabled ? kBlood : kBone);
         const std::string name = effect.name;
-        text(renderer, 96 + static_cast<float>(name.size()) * 4, y, 1,
-             item.enabled ? kInk : kFadedInk, name);
-        arrow(renderer, 324, box + 2, true, row > 0 ? kInk : kFadedInk);
+        label(renderer, 96 + static_cast<float>(name.size()) * 4, y,
+              item.enabled ? kInk : kFadedInk, name, edged);
+        arrow(renderer, 324, box + 2, true, row > 0 ? kInk : kFadedInk, edged);
         arrow(renderer, 356, box + 2, false,
-              row + 1 < static_cast<int>(items.size()) ? kInk : kFadedInk);
+              row + 1 < static_cast<int>(items.size()) ? kInk : kFadedInk, edged);
         if (!effect.parameters.empty()) {
-            text(renderer, 412, y, 1, kInk, "options");
+            label(renderer, 412, y, kInk, "options", edged);
         }
     }
+    see_through_row(renderer, menu, settings);
 }
 
 std::string key_name(int scancode) {
@@ -176,11 +225,18 @@ std::array<std::string, 2> line(Menu::Tab tab, int row, const Settings &settings
 
 } // namespace
 
+bool see_through(const Menu &menu, const Settings &settings) {
+    return menu.tab() == Menu::Tab::Mods && settings.see_through;
+}
+
 void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
                const Settings &settings, bool filters_available) {
     using namespace ui;
-    ui::logo(renderer, logo, 96, 8, 320);
-    frame(renderer, kFrame, false);
+    const bool thin = see_through(menu, settings);
+    if (!thin) { // The logo would be in the way of the picture.
+        ui::logo(renderer, logo, 96, 8, 320);
+    }
+    frame(renderer, kFrame, false, thin ? kThinSheet : 255);
     for (int i = 0; i < Menu::kTabs; ++i) {
         const SDL_FRect area = tab_area(i);
         const bool current = static_cast<int>(menu.tab()) == i;
@@ -225,7 +281,7 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
             text(renderer, 350, y, 1, kInk, "< " + value + " >");
         }
     }
-    text(renderer, 256, kFrame.y + kFrame.h + 8, 1, kBone,
+    text(renderer, 256, kFrame.y + kFrame.h + 6, 1, kBone,
          menu.waiting() ? "Esc: cancel" : "Arrows and Enter, or the mouse.  F1 or Esc: close");
 }
 
@@ -242,7 +298,8 @@ MenuHit menu_hit(const Menu &menu, SDL_FPoint at) {
         if (!SDL_PointInRectFloat(&at, &area)) {
             continue;
         }
-        if (menu.tab() == Menu::Tab::Mods && menu.editing() < 0) {
+        const bool list = menu.tab() == Menu::Tab::Mods && menu.editing() < 0;
+        if (list && row + 1 < menu.rows()) {
             for (int column = 0; column < static_cast<int>(kModColumns.size()); ++column) {
                 const SDL_FRect part = mod_area(row, column);
                 if (SDL_PointInRectFloat(&at, &part)) {
@@ -250,9 +307,9 @@ MenuHit menu_hit(const Menu &menu, SDL_FPoint at) {
                     hit.column = column;
                 }
             }
-        } else if (menu.tab() == Menu::Tab::Mods) {
+        } else if (menu.tab() == Menu::Tab::Mods && !list) {
             // A parameter is changed by clicking a side of its value.
-            if (row >= menu.rows() - 2 || (at.x >= 300 && at.x < 400)) {
+            if (row >= menu.rows() - 3 || (at.x >= 300 && at.x < 400)) {
                 hit.row = row;
                 hit.column = at.x >= 350 ? 1 : 0;
             }

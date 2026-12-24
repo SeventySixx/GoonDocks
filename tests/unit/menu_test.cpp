@@ -102,6 +102,24 @@ TEST_CASE("filters are switched on, reordered and adjusted from the Mods tab") {
     CHECK(menu.handle(Command::Back, settings) == Action::Close);
 }
 
+TEST_CASE("the last row of Mods switches the see-through menu, on both its pages") {
+    gd::Settings settings;
+    Menu menu;
+    menu.open();
+    menu.show(Menu::Tab::Mods);
+    CHECK(menu.handle(Command::Up, settings) == Action::None); // From the tabs to the last row.
+    CHECK(menu.row() == menu.rows() - 1);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(settings.see_through);
+    CHECK(gd::parse_settings(gd::write_settings(settings)) == settings);
+    menu.point(1, Menu::kOptions); // Composite video has options.
+    CHECK(menu.handle(Command::Accept, settings) == Action::None);
+    REQUIRE(menu.editing() == 1);
+    menu.point(menu.rows() - 1, 0);
+    CHECK(menu.handle(Command::Right, settings) == Action::Changed);
+    CHECK_FALSE(settings.see_through);
+}
+
 TEST_CASE("a saved chain that misses filters or has nonsense keeps what it can") {
     const retrofx::Chain chain = retrofx::Chain::parse("crt:1:9999,-4;nothing:1:;scanlines:0:0.2");
     REQUIRE(chain.items().size() == retrofx::effects().size());

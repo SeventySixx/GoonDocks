@@ -30,9 +30,9 @@ public:
     // Saves the logical frame being drawn. Call between begin_frame and present.
     [[nodiscard]] bool save_screenshot(const std::string &path);
     // Draws the frame to the window, then what goes over it on a canvas of the given size, which
-    // is scaled to fit. present() then shows it.
+    // is scaled to fit; dim darkens the frame under it. present() then shows it.
     void compose(int overlay_width = 0, int overlay_height = 0,
-                 const std::function<void(SDL_Renderer *)> &overlay = {});
+                 const std::function<void(SDL_Renderer *)> &overlay = {}, bool dim = true);
     void present();
 
     void set_window(int scale, PixelAspect aspect, bool fullscreen);

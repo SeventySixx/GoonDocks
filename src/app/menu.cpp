@@ -24,7 +24,8 @@ int Menu::rows() const {
     case Tab::Sound:
         return 2; // Volume, mute.
     case Tab::Mods:
-        return editing_ >= 0 ? parameters_ + 2 : static_cast<int>(retrofx::effects().size());
+        // Each list ends with the switch of the see-through menu.
+        return editing_ >= 0 ? parameters_ + 3 : static_cast<int>(retrofx::effects().size()) + 1;
     }
     return 0;
 }
@@ -148,6 +149,9 @@ Menu::Action Menu::mods(Command command, Settings &settings) {
         --row_; // From the first row to the tabs.
     } else if (command == Command::Down) {
         row_ = row_ + 1 >= rows() ? -1 : row_ + 1;
+    } else if (row_ == rows() - 1) {
+        settings.see_through = !settings.see_through;
+        return Action::Changed;
     } else if (editing_ >= 0) {
         if (command == Command::Left || command == Command::Right) {
             return chain.adjust(editing_, row_, by) ? Action::Changed : Action::None;
