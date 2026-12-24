@@ -21,14 +21,18 @@ Runs on Windows and Linux.
 
 ## Getting started
 You need CMake 3.25+, Ninja, Git, a C++20 compiler (Clang from llvm-mingw on Windows, GCC or Clang
-on Linux) and the SDL 3.2+ development files (Ubuntu 26.04: `libsdl3-dev`).
+on Linux) and the SDL 3.4+ development files (Ubuntu 26.04: `libsdl3-dev`).
 
 Build (on Linux use `linux-debug` in place of `windows-debug`):
 
     cmake --preset windows-debug -DCMAKE_PREFIX_PATH=<SDL3 install dir>
     cmake --build --preset windows-debug
 
-Import your ROM, once (and again if a new version asks for it):
+Import your ROM, once (and again if a new version asks for it): run
+
+    build/windows-debug/bin/goondocks-setup
+
+then drop the ROM on the window (or click to browse for it) and press PLAY. Without a window:
 
     build/windows-debug/bin/goondocks-import "Goonies II, The (USA).nes"
 

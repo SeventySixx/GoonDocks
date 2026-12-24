@@ -77,6 +77,14 @@ set_tests_properties(smoke PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
     TIMEOUT 30)
 
+# Draws the setup screen without a display.
+add_test(NAME smoke_setup
+    COMMAND goondocks-setup --output ${CMAKE_CURRENT_BINARY_DIR}/setup --frames 3
+        --screenshot ${CMAKE_CURRENT_BINARY_DIR}/setup.bmp)
+set_tests_properties(smoke_setup PROPERTIES
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
+    TIMEOUT 30)
+
 # Imports the user's own ROM. Only registered where one is available.
 set(GD_TEST_ROM "${PROJECT_SOURCE_DIR}/../resources/Goonies II, The (USA).nes"
     CACHE FILEPATH "ROM used by the import test")

@@ -3,9 +3,11 @@
 #include "assets/asset_pack.hpp"
 #include "rom.hpp"
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Turns the data of the supported ROM into the internal format. Addresses and encodings are
@@ -29,6 +31,9 @@ struct ConvertResult {
     std::string error;
 };
 
-[[nodiscard]] ConvertResult convert(const Rom &rom);
+// Told what is about to be done, in words for the user.
+using Progress = std::function<void(std::string_view)>;
+
+[[nodiscard]] ConvertResult convert(const Rom &rom, const Progress &progress = {});
 
 } // namespace gd::import

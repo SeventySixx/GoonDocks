@@ -9,7 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(GD_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(GD_BUILD_TESTS "Build unit tests" ON)
 
-find_package(SDL3 3.2 REQUIRED CONFIG)
+find_package(SDL3 3.4 REQUIRED CONFIG) # 3.4 reads PNG.
 
 # Shared compile settings for all first-party targets.
 add_library(gd_options INTERFACE)

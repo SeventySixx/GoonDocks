@@ -1529,9 +1529,15 @@ assets::Tile decode_tile(std::span<const std::uint8_t, 16> planes) {
     return tile;
 }
 
-ConvertResult convert(const Rom &rom) {
+ConvertResult convert(const Rom &rom, const Progress &progress) {
+    const auto tell = [&progress](std::string_view what) {
+        if (progress) {
+            progress(what);
+        }
+    };
     assets::AssetPack pack;
     pack.source_hash = rom.hash;
+    tell("Unpacking the graphics");
     for (int index = 0; index < kSetCount; ++index) {
         auto set = convert_set(rom.prg, index);
         if (!set) {
@@ -1539,18 +1545,23 @@ ConvertResult convert(const Rom &rom) {
         }
         pack.graphics_sets.push_back(std::move(*set));
     }
+    tell("Mixing the colors");
     if (!convert_palettes(rom.prg, pack.palettes)) {
         return fail("invalid palette data");
     }
+    tell("Drawing the map of the caves");
     if (!convert_themes(rom.prg, pack.themes) || !convert_areas(rom.prg, pack.areas)) {
         return fail("invalid room data");
     }
+    tell("Opening the doors of the houses");
     if (!convert_interiors(rom.prg, pack)) {
         return fail("invalid first-person room data");
     }
+    tell("Waking up the creatures");
     if (!convert_animations(rom.prg, pack) || !convert_lone_sprites(rom.prg, pack)) {
         return fail("invalid sprite data");
     }
+    tell("Tuning the music and the story");
     if (!convert_pictures(rom.prg, pack) || !convert_story(rom.prg, pack) ||
         !convert_sound(rom.prg, pack.sound) || !convert_ceiling(rom.prg, pack.ceiling) || !convert_demos(rom.prg, pack.demos)) {
         return fail("invalid title data");
@@ -1558,6 +1569,7 @@ ConvertResult convert(const Rom &rom) {
     if (!convert_pause(rom.prg, pack)) {
         return fail("invalid pause menu data");
     }
+    tell("Checking the treasure");
     // The loader also checks every reference between themes, areas and graphics.
     if (!assets::deserialize(assets::serialize(pack)).pack) {
         return fail("inconsistent data in the ROM");

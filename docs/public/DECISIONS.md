@@ -56,3 +56,8 @@
     `game` only lists what it wants heard each frame. The driver is checked against the original
     write by write, which the alternatives (recorded samples, or new music) would not allow. No
     6502 runs (2026-12-23).
+21. **A setup program beside the command line importer:** `goondocks-setup` is a window that takes
+    the ROM by drag and drop or a file browser, shows the steps of the import and starts the game.
+    It and `goondocks-import` share one import routine, so the game itself still knows nothing of
+    the ROM. Its drawings are its own (and the project's logo), its text SDL's built-in font, so
+    there is no new dependency; SDL 3.4 is now the minimum, to read the logo (2026-12-24).

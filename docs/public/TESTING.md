@@ -259,3 +259,9 @@ they part:
 
 `--compare-only` compares the traces already made, after a change to the port. A difference is a
 lead, not a verdict: the port does not get everything the original had in memory when it starts.
+
+## The setup window
+`goondocks-setup [ROM] --output DIR --frames N --screenshot FILE` imports at once (if given a ROM),
+runs N frames counted as sixtieths of a second and saves the last one. With
+`SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software` no window opens (test `smoke_setup`).
+Drag and drop, the file browser and PLAY can only be tried by hand.
