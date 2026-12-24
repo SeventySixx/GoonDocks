@@ -55,6 +55,12 @@ InstallResult fail(std::string message) {
     return result;
 }
 
+InstallResult refuse(std::string message) {
+    InstallResult result = fail(std::move(message));
+    result.rom_refused = true;
+    return result;
+}
+
 } // namespace
 
 fs::path from_utf8(std::string_view text) {
@@ -76,11 +82,11 @@ InstallResult install(const fs::path &rom_path, const fs::path &directory,
     tell("Reading the cartridge");
     const auto file = read_file(rom_path);
     if (!file) {
-        return fail("cannot read " + to_utf8(rom_path));
+        return refuse("cannot read " + to_utf8(rom_path));
     }
     const RomResult rom = identify_rom(*file);
     if (!rom.rom) {
-        return fail(rom.error);
+        return refuse(rom.error);
     }
     const ConvertResult converted = convert(*rom.rom, progress);
     if (!converted.pack) {

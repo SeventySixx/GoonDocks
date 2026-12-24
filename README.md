@@ -18,7 +18,7 @@ original frame by frame and has been tried by hand; a few small timing differenc
 Runs on Windows and Linux.
 
 ## Playing on Windows
-Take `GoonDocks-<version>-windows-x64.zip` from the
+Take `GoonDocks-v<version>-Windows-x64.zip` from the
 [releases](https://github.com/SeventySixx/GoonDocks/releases), unpack it anywhere and run
 `goondocks.exe`. The first time it opens the setup window: drop your ROM on it (or click to browse
 for the file) and press **PLAY**.

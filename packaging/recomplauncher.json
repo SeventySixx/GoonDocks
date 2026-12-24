@@ -1,0 +1,29 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "GoonDocks",
+  "repo": "SeventySixx/GoonDocks",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your NES ROM of The Goonies II (.nes), the USA release",
+      "formats": [{ "type": "file", "extensions": ["nes"] }],
+      "dumps": [
+        { "name": "USA (No-Intro)", "size": 131088, "crc32": "3d5b7b5e" },
+        { "name": "USA (iNES header)", "size": 131088, "crc32": "aa9ca482" }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": ["goondocks-import.exe"],
+    "args": ["--output", "{data}", "{input:game}"],
+    "label": "Reading your cartridge",
+    "done": ["{data}/goondocks.assets"]
+  },
+  "start": {
+    "program": ["goondocks.exe"],
+    "args": ["--assets", "{data}"]
+  },
+  "saves": ["{install}/settings.ini"],
+  "mods": false
+}

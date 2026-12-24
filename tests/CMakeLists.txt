@@ -103,6 +103,14 @@ set_tests_properties(smoke_filters PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
     TIMEOUT 30)
 
+# A file that is not the ROM, as RecompLauncher would hear of it.
+add_test(NAME import_refused
+    COMMAND goondocks-import ${PROJECT_SOURCE_DIR}/LICENSE --output ${CMAKE_CURRENT_BINARY_DIR}/refused)
+set_tests_properties(import_refused PROPERTIES
+    ENVIRONMENT "RECOMPLAUNCHER=1"
+    PASS_REGULAR_EXPRESSION "wrong-input game "
+    TIMEOUT 30)
+
 # Imports the user's own ROM. Only registered where one is available.
 set(GD_TEST_ROM "${PROJECT_SOURCE_DIR}/../resources/Goonies II, The (USA).nes"
     CACHE FILEPATH "ROM used by the import test")

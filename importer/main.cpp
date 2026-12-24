@@ -6,6 +6,7 @@
 #include <SDL3/SDL_main.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <optional>
 #include <string_view>
@@ -32,8 +33,9 @@ int main(int argc, char *argv[]) {
     }
 
     const char *base = SDL_GetBasePath();
-    const std::unique_ptr<char, decltype(&SDL_free)> user(SDL_GetPrefPath("", "GoonDocks"),
-                                                          &SDL_free);
+    // Asking for the user directory creates it: not when the output is given.
+    const std::unique_ptr<char, decltype(&SDL_free)> user(
+        requested_output ? nullptr : SDL_GetPrefPath("", "GoonDocks"), &SDL_free);
     if (!requested_output && (base == nullptr || !user)) {
         std::fprintf(stderr, "Error: cannot determine where to write; use --output\n");
         return 1;
@@ -42,6 +44,10 @@ int main(int argc, char *argv[]) {
         requested_output, from_utf8(base ? base : ""), from_utf8(user ? user.get() : ""));
     const gd::import::InstallResult result = gd::import::install(*rom_path, directory);
     if (!result.error.empty()) {
+        // RecompLauncher reads this from a preparation step, and asks for another file.
+        if (result.rom_refused && std::getenv("RECOMPLAUNCHER") != nullptr) {
+            std::printf("wrong-input game %s\n", result.error.c_str());
+        }
         std::fprintf(stderr, "Error: %s\n", result.error.c_str());
         return 1;
     }

@@ -12,6 +12,7 @@ struct InstallResult {
     std::filesystem::path pack; // What was written.
     std::string summary;        // What it holds.
     std::string error;          // Empty when all went well; then nothing was written otherwise.
+    bool rom_refused = false;   // The error is with the file given: another one may do.
 };
 
 [[nodiscard]] InstallResult install(const std::filesystem::path &rom_path,

@@ -9,10 +9,12 @@ if(WIN32)
     set_target_properties(goondocks PROPERTIES WIN32_EXECUTABLE "$<CONFIG:Release>")
     install(FILES $<TARGET_RUNTIME_DLLS:goondocks> DESTINATION .)
     set(CPACK_GENERATOR ZIP)
-    set(GD_PACKAGE_SYSTEM windows-x64)
+    set(GD_PACKAGE_SYSTEM Windows-x64)
+    # What RecompLauncher reads; it names the Windows programs.
+    install(FILES ${CMAKE_CURRENT_LIST_DIR}/recomplauncher.json DESTINATION .)
 else()
     set(CPACK_GENERATOR TGZ)
-    set(GD_PACKAGE_SYSTEM linux-x64)
+    set(GD_PACKAGE_SYSTEM Linux-x64)
 endif()
 
 install(TARGETS goondocks goondocks-setup goondocks-import RUNTIME DESTINATION .)
@@ -26,7 +28,7 @@ install(FILES
 
 set(CPACK_PACKAGE_NAME GoonDocks)
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
-set(CPACK_PACKAGE_FILE_NAME GoonDocks-${PROJECT_VERSION}-${GD_PACKAGE_SYSTEM})
+set(CPACK_PACKAGE_FILE_NAME GoonDocks-v${PROJECT_VERSION}-${GD_PACKAGE_SYSTEM})
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
 set(CPACK_STRIP_FILES ON)
 include(CPack)
