@@ -47,4 +47,16 @@ GamepadState read_gamepad(SDL_Gamepad *gamepad) {
     return state;
 }
 
+bool PressEcho::repeats(SDL_JoystickID which, int button, Uint64 nanoseconds) {
+    if (button < 0 || button >= SDL_GAMEPAD_BUTTON_COUNT) {
+        return false;
+    }
+    Press &last = taken_[static_cast<std::size_t>(button)];
+    if (last.which != 0 && last.which != which && nanoseconds - last.at < kWindow) {
+        return true;
+    }
+    last = {which, nanoseconds};
+    return false;
+}
+
 } // namespace gd

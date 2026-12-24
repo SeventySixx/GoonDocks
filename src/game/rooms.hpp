@@ -82,4 +82,7 @@ void look_at(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
 void step_room(Visit &visit, const assets::AssetPack &pack, Inventory &inventory, InputFrame held,
                InputFrame pressed);
 
+// The number of the sound the room's music is, or 0 for none.
+[[nodiscard]] std::uint8_t room_tune(const Visit &visit);
+
 } // namespace gd::game

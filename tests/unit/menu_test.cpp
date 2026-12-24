@@ -28,6 +28,15 @@ TEST_CASE("the menu walks its tabs and rows and says what was chosen") {
     menu.open();
     CHECK(menu.handle(Command::Accept, settings) == Action::Close);
     CHECK(menu.handle(Command::Down, settings) == Action::None);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Save);
+    CHECK(menu.handle(Command::Down, settings) == Action::None);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Load);
+    CHECK(menu.handle(Command::Down, settings) == Action::None);
+    CHECK(menu.handle(Command::Left, settings) == Action::Changed); // Round to the last slot.
+    CHECK(settings.save_slot == gd::kSaveSlots);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(settings.save_slot == 1);
+    CHECK(menu.handle(Command::Down, settings) == Action::None);
     CHECK(menu.handle(Command::Accept, settings) == Action::Title);
     CHECK(menu.handle(Command::Down, settings) == Action::None);
     CHECK(menu.handle(Command::Accept, settings) == Action::Quit);

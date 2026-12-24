@@ -7,6 +7,17 @@
 #include <cstdlib>
 
 namespace gd::game {
+constexpr int kFinaleTune = 3;
+
+std::uint8_t room_tune(const Visit &visit) {
+    constexpr std::uint8_t kFirstTune = 0x3E;
+    constexpr std::uint8_t kSecondTune = 0x41;
+    return visit.tune == kFinaleTune ? static_cast<std::uint8_t>(Sound::Finale)
+           : visit.tune == 2         ? kSecondTune
+           : visit.tune == 1         ? kFirstTune
+                                     : 0;
+}
+
 namespace {
 
 constexpr int kFramesPerCharacter = 6;
@@ -409,9 +420,6 @@ void step_hit(Visit &visit, const assets::AssetPack &pack, Inventory &inventory,
 
 // The rooms have two tunes, and the finale its own: a change of view starts another one.
 void tune_in(Visit &visit, const assets::AssetPack &pack) {
-    constexpr std::uint8_t kFirstTune = 0x3E;
-    constexpr std::uint8_t kSecondTune = 0x41;
-    constexpr int kFinaleTune = 3;
     const auto &second = pack.sound.second_tune_views;
     const bool other = std::find(second.begin(), second.end(), visit.character) != second.end();
     const int tune = visit.character == assets::kFinaleView ? kFinaleTune : other ? 2 : 1;
@@ -420,9 +428,7 @@ void tune_in(Visit &visit, const assets::AssetPack &pack) {
     }
     visit.tune = tune;
     visit.sounds.play(Sound::Silence);
-    visit.sounds.play(tune == kFinaleTune ? static_cast<std::uint8_t>(Sound::Finale)
-                      : tune == 2         ? kSecondTune
-                                          : kFirstTune);
+    visit.sounds.play(room_tune(visit));
 }
 
 } // namespace

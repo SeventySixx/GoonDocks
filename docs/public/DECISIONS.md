@@ -71,3 +71,12 @@
     MIT, with only permissive shaders inside; GPL ones, if any, go in a separate set. Without a
     capable GPU the game draws as before. librashader, which runs RetroArch's presets as they are,
     was the alternative: it does not fit SDL's renderer (2026-12-24).
+
+24. **Quick saves name every value (approved):** a `save` module writes the whole `GameState` as
+    `name=value` text, with a format version, the ROM's hash and a checksum; an area goes by its
+    layer and number, not by its place in the pack. A missing value keeps its default and an
+    unknown one is passed over, so saves outlive rebuilds, compilers, systems and added fields.
+    Every structure is taken apart with a structured binding, so that a new member stops the build
+    until it is decided how to save it. The sound driver's state is not saved: the tune starts
+    again. A dump of the memory would have been shorter and tied to one build. The names are now
+    part of the format: a change of meaning needs a new version and a conversion (2026-12-24).

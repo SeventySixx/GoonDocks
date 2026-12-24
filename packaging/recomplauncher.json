@@ -24,6 +24,12 @@
     "program": ["goondocks.exe", "GoonDocks-x86_64.AppImage", "goondocks"],
     "args": ["--assets", "{data}"]
   },
-  "saves": ["{data}/settings.ini"],
+  "saves": [
+    "{data}/settings.ini",
+    "{data}/save1.sav",
+    "{data}/save2.sav",
+    "{data}/save3.sav",
+    "{data}/save4.sav"
+  ],
   "mods": false
 }

@@ -201,14 +201,19 @@ std::array<std::string, 2> line(Menu::Tab tab, int row, const Settings &settings
     const auto at = static_cast<std::size_t>(row);
     switch (tab) {
     case Menu::Tab::General:
-        return {std::array<std::string, 3>{"Resume game", "Return to title", "Quit GoonDocks"}[at],
+        if (row == Menu::kSlot) {
+            return {"Save slot  < " + std::to_string(settings.save_slot) + " >", ""};
+        }
+        return {std::array<std::string, Menu::kQuit + 1>{"Resume game", "Save game (F5)",
+                                                         "Load game (F9)", "", "Return to title",
+                                                         "Quit GoonDocks"}[at],
                 ""};
     case Menu::Tab::Video:
         if (row == 0) {
             return {"Window size", std::to_string(settings.window_scale) + "x"};
         }
         if (row == 1) {
-            return {"Fullscreen", settings.fullscreen ? "On" : "Off"};
+            return {"Fullscreen (Alt+Enter)", settings.fullscreen ? "On" : "Off"};
         }
         return {"Pixel shape", settings.pixel_aspect == PixelAspect::Ntsc ? "NTSC TV" : "Square"};
     case Menu::Tab::Sound:
@@ -283,6 +288,15 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
     }
     text(renderer, 256, kFrame.y + kFrame.h + 6, 1, kBone,
          menu.waiting() ? "Esc: cancel" : "Arrows and Enter, or the mouse.  F1, Esc or L3+R3: close");
+}
+
+void draw_notice(SDL_Renderer *renderer, std::string_view words) {
+    using namespace ui;
+    // As a small sheet of the menu, with the letters of its options.
+    const float width = static_cast<float>(words.size()) * 8 + 64;
+    const SDL_FRect area{256 - width / 2, 340, width, 44};
+    frame(renderer, area, false);
+    text(renderer, 256, area.y + 18, 1, kInk, words);
 }
 
 MenuHit menu_hit(const Menu &menu, SDL_FPoint at) {

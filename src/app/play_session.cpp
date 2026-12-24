@@ -91,6 +91,17 @@ void PlaySession::step(InputFrame input) {
     } else {
         game::step(state_, pack_, input);
     }
+    if (retune_) {
+        retune_ = false;
+        // Nothing of a life being lost is taken up: its jingle has begun.
+        const int tune = state_.ending  ? static_cast<int>(game::Sound::Finale)
+                         : state_.visit ? game::room_tune(*state_.visit)
+                                        : state_.music;
+        if (tune > 0 && !state_.death) {
+            auto &requests = state_.sounds.requests;
+            requests.insert(requests.begin(), {static_cast<std::uint8_t>(tune), false});
+        }
+    }
 }
 
 bool PlaySession::start_demo(std::size_t demo) {
@@ -100,6 +111,15 @@ bool PlaySession::start_demo(std::size_t demo) {
     }
     demo_ = run;
     return true;
+}
+
+void PlaySession::restore(const save::Snapshot &snapshot) {
+    state_ = snapshot.game;
+    start_area_ = snapshot.start_area;
+    screen_ = snapshot.screen;
+    leaving_ = snapshot.leaving;
+    demo_.reset();
+    retune_ = true;
 }
 
 void PlaySession::resume(const game::Inventory &inventory) {

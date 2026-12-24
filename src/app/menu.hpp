@@ -11,8 +11,10 @@ public:
     enum class Tab { General, Controls, Video, Sound, Mods };
     static constexpr int kTabs = 5;
     enum class Command { Up, Down, Left, Right, Accept, Back, NextTab, PreviousTab };
-    enum class Action { None, Close, Title, Quit, Changed };
+    enum class Action { None, Close, Title, Quit, Changed, Save, Load };
 
+    // Rows of the General tab.
+    enum GeneralRow { kResume, kSave, kLoad, kSlot, kTitle, kQuit };
     // Rows of the Controls tab: the buttons, then the way back to the defaults.
     static constexpr int kResetRow = kButtonCount;
     // Columns of a filter's row in the Mods tab.

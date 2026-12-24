@@ -38,4 +38,21 @@ struct GamepadState {
 
 [[nodiscard]] GamepadState read_gamepad(SDL_Gamepad *gamepad);
 
+// One pad can reach the program twice, as itself and as the virtual one a remapper makes of it:
+// each press then comes from two gamepads at almost the same time. Holding is not affected (the
+// pads are added up), but a press counted as an event would act twice.
+class PressEcho {
+public:
+    // True if this press of a button repeats the one just taken from another gamepad.
+    [[nodiscard]] bool repeats(SDL_JoystickID which, int button, Uint64 nanoseconds);
+
+private:
+    static constexpr Uint64 kWindow = 60'000'000;
+    struct Press {
+        SDL_JoystickID which = 0;
+        Uint64 at = 0;
+    };
+    std::array<Press, SDL_GAMEPAD_BUTTON_COUNT> taken_{};
+};
+
 } // namespace gd

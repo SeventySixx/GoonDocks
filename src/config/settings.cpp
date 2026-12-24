@@ -33,6 +33,8 @@ void set(Settings &settings, std::string_view name, std::string_view value) {
         }
     } else if (name == "volume") {
         settings.volume = number(value, 0, 100).value_or(settings.volume);
+    } else if (name == "save_slot") {
+        settings.save_slot = number(value, 1, kSaveSlots).value_or(settings.save_slot);
     } else if (name == "see_through") {
         settings.see_through = value == "1";
     } else if (name == "filters") {
@@ -80,6 +82,7 @@ std::string write_settings(const Settings &settings) {
     line("volume", settings.volume);
     line("muted", settings.muted ? 1 : 0);
     line("see_through", settings.see_through ? 1 : 0);
+    line("save_slot", settings.save_slot);
     text += "filters=" + settings.filters.write() + '\n';
     for (std::size_t i = 0; i < kNames.size(); ++i) {
         line("key_" + std::string(kNames[i]), settings.keys[i]);

@@ -16,7 +16,7 @@ void Menu::open() {
 int Menu::rows() const {
     switch (tab_) {
     case Tab::General:
-        return 3; // Resume, title screen, quit.
+        return kQuit + 1;
     case Tab::Controls:
         return kResetRow + 1;
     case Tab::Video:
@@ -45,7 +45,9 @@ void Menu::point(int row, int column) {
 
 Menu::Action Menu::change(int by, Settings &settings) const {
     const Settings before = settings;
-    if (tab_ == Tab::Video && row_ == 0) {
+    if (tab_ == Tab::General && row_ == kSlot) { // Round and round.
+        settings.save_slot = (settings.save_slot - 1 + by + kSaveSlots) % kSaveSlots + 1;
+    } else if (tab_ == Tab::Video && row_ == 0) {
         settings.window_scale =
             std::clamp(settings.window_scale + by, kSmallestScale, kLargestScale);
     } else if (tab_ == Tab::Video && row_ == 1) {
@@ -105,8 +107,9 @@ Menu::Action Menu::handle(Command command, Settings &settings) {
     case Command::Accept:
         if (row_ < 0) {
             row_ = 0;
-        } else if (tab_ == Tab::General) {
-            constexpr Action kActions[]{Action::Close, Action::Title, Action::Quit};
+        } else if (tab_ == Tab::General && row_ != kSlot) {
+            constexpr Action kActions[]{Action::Close, Action::Save,  Action::Load,
+                                        Action::None,  Action::Title, Action::Quit};
             return kActions[row_];
         } else if (tab_ == Tab::Controls && row_ == kResetRow) {
             const Settings defaults;

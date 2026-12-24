@@ -60,6 +60,7 @@ struct GameState {
     bool demo = false;   // The demo of play draws its random numbers from the frame counter.
     // Music, chosen when an area is come into.
     int theme = -1; // Whose tune plays, or none.
+    int music = -1; // The tune last asked for in the open, or none: a saved game takes it up.
     bool intro_played = false;
     bool area_entered = false;
     Sounds sounds; // Of the last frame.

@@ -81,8 +81,10 @@ void choose_music(GameState &state, const assets::AssetPack &pack) {
         state.intro_played = true;
         state.sounds.play(Sound::Silence);
         state.sounds.play(Sound::Intro);
+        state.music = static_cast<int>(Sound::Intro);
     } else if (theme != before && static_cast<std::size_t>(theme) < pack.sound.theme_music.size()) {
         const std::uint8_t tune = pack.sound.theme_music[static_cast<std::size_t>(theme)];
+        state.music = tune;
         if (before < 0) { // Leaving a room, its door is heard first.
             state.sounds.play_later(Sound::Silence);
             state.sounds.play_later(tune);

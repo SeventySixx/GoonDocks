@@ -71,6 +71,10 @@ itself.
 | Start | Enter | Start |
 | Select | Right Shift | Back |
 | GoonDocks menu | F1 | L3 + R3 |
+| Window / full screen | Alt + Enter | |
+| Quick save | F5 | L3 + R1 |
+| Quick load | F9 | L3 + L1 |
+| Previous / next save slot | F6 / F7 | (in the menu) |
 
 Keyboard and gamepad bindings can be changed in the GoonDocks menu. The menu is driven by the arrow
 keys or the D-pad, by the mouse, and on a gamepad also by the shoulder buttons, which change tab.
@@ -86,10 +90,20 @@ The menu provides access to:
 - Display aspect ratio
 - Audio volume
 - Retro display filters
+- Saving, loading and choosing the save slot
 - Return to title screen
 - Quit game
 
 Settings are stored in `settings.ini`, either alongside the executable or in the user data directory.
+
+### Quick saves
+
+A game can be saved at any moment into one of four slots, and taken up again from that exact
+frame; only the music starts over. The original passwords keep working as before.
+
+Saves (`save1.sav` to `save4.sav`) lie next to `settings.ini`, and the one a new save replaces is
+kept as `.bak`. They do not depend on how GoonDocks was built: a save made on one system or by an
+older version can be loaded on another.
 
 ### Display filters
 

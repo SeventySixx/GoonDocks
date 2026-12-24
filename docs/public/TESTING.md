@@ -8,6 +8,11 @@
 - `import_rom`: imports the real ROM; registered only if `GD_TEST_ROM` exists (default
   `../resources/`). Unit tests use synthetic data only.
 
+`tests/data/save_v1.sav` is a save of synthetic data written by the first version of the save
+format; the unit tests check it is still read. Do not regenerate or edit it (its checksum covers
+the exact bytes): when the format gets a new version, add another file beside it. New members of
+a saved structure go in `full_snapshot` of `tests/unit/save_test.cpp` as well.
+
 Run on both systems before closing a milestone. Regression tests go in `tests/regression` once
 there is game behaviour to protect. Tests needing ROM data must skip when it is absent.
 

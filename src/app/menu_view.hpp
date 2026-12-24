@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 
 #include <optional>
+#include <string_view>
 
 namespace gd {
 
@@ -15,6 +16,9 @@ namespace gd {
 // why.
 void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
                const Settings &settings, bool filters_available);
+
+// A short line near the bottom of the same canvas, over the game.
+void draw_notice(SDL_Renderer *renderer, std::string_view words);
 
 // What of the menu is under a point of that canvas.
 struct MenuHit {

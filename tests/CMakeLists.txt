@@ -19,7 +19,8 @@ add_executable(gd_tests
     unit/asset_location_test.cpp
     unit/importer_test.cpp
     unit/level_test.cpp
-    unit/player_test.cpp unit/damage_test.cpp unit/yoyo_test.cpp unit/objects_test.cpp
+    unit/player_test.cpp unit/damage_test.cpp unit/save_test.cpp
+    unit/yoyo_test.cpp unit/objects_test.cpp
     unit/play_test.cpp
     unit/program_test.cpp
     unit/weapons_test.cpp
@@ -35,7 +36,8 @@ add_executable(gd_tests
     ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp
     ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp
     ${PROJECT_SOURCE_DIR}/src/app/program.cpp)
-target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render gd_audio
+target_compile_definitions(gd_tests PRIVATE GD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render gd_audio gd_save
     doctest::doctest)
 gd_copy_runtime_dlls(gd_tests)
 add_test(NAME unit COMMAND gd_tests)
@@ -63,7 +65,7 @@ add_executable(gd_demo replay/demo_check.cpp)
 target_link_libraries(gd_demo PRIVATE gd_game)
 # Plays a traced game's buttons beside its trace, rooms and menus too (tools/emu/explore.py).
 add_executable(gd_lockstep replay/lockstep.cpp ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp)
-target_link_libraries(gd_lockstep PRIVATE gd_render)
+target_link_libraries(gd_lockstep PRIVATE gd_render gd_save)
 gd_copy_runtime_dlls(gd_lockstep)
 add_executable(gd_sound replay/sound_log.cpp)
 target_link_libraries(gd_sound PRIVATE gd_audio)

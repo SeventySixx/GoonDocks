@@ -5,6 +5,7 @@
 #include "game/demo.hpp"
 #include "game/state.hpp"
 #include "render/room_image.hpp"
+#include "save/save_state.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -29,6 +30,10 @@ public:
     [[nodiscard]] bool demo_over() const { return demo_ && demo_->over; }
     // The dark frames with which a game begins.
     void load() { state_.loading = game::kLoadFrames - 1; }
+    // The game as it stands, to be kept, and as it was kept, to go on from; the music starts
+    // again on the next step.
+    [[nodiscard]] save::Snapshot snapshot() const { return {state_, start_area_, screen_, leaving_}; }
+    void restore(const save::Snapshot &snapshot);
     // Takes up a game from what a password says, at the place already selected.
     void resume(const game::Inventory &inventory);
     // Whether the player has given the game up, after the last life.
@@ -54,6 +59,7 @@ private:
     game::GameState state_;
     std::optional<game::DemoRun> demo_;
     std::optional<game::Visit> leaving_; // The view of a room as it was before the last step.
+    bool retune_ = false;                // A game just restored has its music to ask for.
 };
 
 // Where to put a player entering a screen: standing near its middle, low rather than high. Not

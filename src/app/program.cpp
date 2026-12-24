@@ -50,6 +50,21 @@ bool Program::start_game() {
     return true;
 }
 
+std::optional<save::Snapshot> Program::snapshot() const {
+    if (mode_ != Mode::Playing || !session_) {
+        return std::nullopt;
+    }
+    return session_->snapshot();
+}
+
+void Program::restore(const save::Snapshot &snapshot) {
+    session_.emplace(pack_);
+    session_->restore(snapshot);
+    change(Mode::Playing);
+    previous_ = snapshot.game.previous;
+    sounds_ = {};
+}
+
 void Program::read_password() {
     const auto inventory = game::decode_password(entry_.symbols, pack_.story.password_marks);
     if (inventory && start_game()) {

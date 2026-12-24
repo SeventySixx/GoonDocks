@@ -13,6 +13,7 @@ namespace gd {
 inline constexpr int kSmallestScale = 2;
 inline constexpr int kLargestScale = 6;
 inline constexpr int kVolumeStep = 10;
+inline constexpr int kSaveSlots = 4; // Of quick saves.
 
 // What the player may change in the menu and finds again next time.
 struct Settings {
@@ -26,6 +27,7 @@ struct Settings {
     // Indexed by Button, in SDL's numbers for keys (scancodes) and for gamepad buttons.
     std::array<int, kButtonCount> keys{82, 81, 80, 79, 27, 29, 229, 40};
     std::array<int, kButtonCount> pad{11, 12, 13, 14, 0, 2, 4, 6};
+    int save_slot = 1; // Which one is saved to and loaded from, 1 to kSaveSlots.
 
     friend bool operator==(const Settings &, const Settings &) = default;
 };

@@ -27,6 +27,14 @@ public:
         return *this;
     }
 
+    // As a number, for what keeps a game.
+    [[nodiscard]] constexpr std::uint8_t bits() const { return bits_; }
+    [[nodiscard]] static constexpr InputFrame from_bits(std::uint8_t bits) {
+        InputFrame result;
+        result.bits_ = bits;
+        return result;
+    }
+
     friend constexpr bool operator==(InputFrame, InputFrame) = default;
 
 private:

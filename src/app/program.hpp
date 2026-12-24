@@ -35,6 +35,9 @@ public:
     // Goes straight into the game, as a development aid does.
     [[nodiscard]] bool play_now();
     void step(InputFrame input);
+    // The game under way, if there is one to keep; and one kept, gone on with from any mode.
+    [[nodiscard]] std::optional<save::Snapshot> snapshot() const;
+    void restore(const save::Snapshot &snapshot);
 
     [[nodiscard]] Mode mode() const { return mode_; }
     [[nodiscard]] IndexedImage image() const;

@@ -12,6 +12,7 @@
 #include "input/input_mapping.hpp"
 #include "platform/process.hpp"
 #include "render/renderer.hpp"
+#include "save/save_state.hpp"
 #include "ui/art.hpp"
 
 #include <SDL3/SDL.h>
@@ -24,6 +25,7 @@
 #include <system_error>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -182,6 +184,68 @@ bool menu_chord(const SDL_Event &event) {
                                         ? SDL_GAMEPAD_BUTTON_RIGHT_STICK
                                         : SDL_GAMEPAD_BUTTON_LEFT_STICK;
     return SDL_GetGamepadButton(SDL_GetGamepadFromID(event.gbutton.which), other);
+}
+
+// The gamepad's quick save and load: the left stick held, and a shoulder button pressed.
+std::optional<gd::Menu::Action> quick_chord(const SDL_Event &event) {
+    using Action = gd::Menu::Action;
+    if (event.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+        !SDL_GetGamepadButton(SDL_GetGamepadFromID(event.gbutton.which),
+                              SDL_GAMEPAD_BUTTON_LEFT_STICK)) {
+        return std::nullopt;
+    }
+    if (event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+        return Action::Save;
+    }
+    if (event.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {
+        return Action::Load;
+    }
+    return std::nullopt;
+}
+
+// Quick saves lie with the settings.
+std::filesystem::path slot_file(const SettingsFile &file, int slot) {
+    return file.write.parent_path() / ("save" + std::to_string(slot) + ".sav");
+}
+
+// Both return what to tell the player.
+std::string save_game(const std::filesystem::path &path, const gd::Program &session,
+                      const gd::assets::AssetPack &pack, int slot) {
+    const std::string name = "Slot " + std::to_string(slot);
+    const auto snapshot = session.snapshot();
+    if (!snapshot) {
+        return "No game to save";
+    }
+    if (!gd::save::write_file(path, gd::save::write(*snapshot, pack))) {
+        std::fprintf(stderr, "Cannot write %s\n", to_utf8(path).c_str());
+        return name + ": cannot save";
+    }
+    return name + " saved";
+}
+
+// `loaded` says whether the game has changed.
+std::string load_game(const std::filesystem::path &path, gd::Program &session,
+                      const gd::assets::AssetPack &pack, int slot, bool &loaded) {
+    const std::string name = "Slot " + std::to_string(slot);
+    loaded = false;
+    const auto text = gd::save::read_file(path);
+    if (!text) {
+        return name + " is empty";
+    }
+    const gd::save::ReadResult read = gd::save::read(*text, pack);
+    if (!read.snapshot) {
+        std::fprintf(stderr, "Cannot load %s: %s\n", to_utf8(path).c_str(), read.error.c_str());
+        return name + ": cannot load"; // Why is said on the error output.
+    }
+    session.restore(*read.snapshot);
+    loaded = true;
+    return name + " loaded";
+}
+
+// Alt+Enter: between the window and the full screen, anywhere in the program.
+bool fullscreen_chord(const SDL_Event &event) {
+    return event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) != 0 &&
+           (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER);
 }
 
 // Returns false when the user asks to quit.
@@ -358,8 +422,17 @@ int main(int argc, char *argv[]) {
     }
     // After the menu, the game takes no button until all have been let go.
     bool releasing = false;
+    // What was done last with a quick save, and for how many more frames it is shown.
+    constexpr int kNoticeFrames = 120;
+    std::string notice;
+    int notice_frames = 0;
+    const auto tell = [&](std::string words) {
+        notice = std::move(words);
+        notice_frames = kNoticeFrames;
+    };
 
     Gamepads gamepads;
+    gd::PressEcho echo;
     gd::FixedTimestep timestep;
     gd::InputFrame input;
     int simulated_steps = 0;
@@ -371,9 +444,46 @@ int main(int argc, char *argv[]) {
         for (const SDL_Event &event : events) {
             using Action = gd::Menu::Action;
             Action action = Action::None;
+            if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+                echo.repeats(event.gbutton.which, event.gbutton.button, event.gbutton.timestamp)) {
+                continue;
+            }
+            if (fullscreen_chord(event)) {
+                if (!event.key.repeat) {
+                    settings.fullscreen = !settings.fullscreen;
+                    renderer.set_window(settings.window_scale, settings.pixel_aspect,
+                                        settings.fullscreen);
+                    if (live_input) {
+                        save_settings(file, settings);
+                    }
+                    releasing = true; // Its Enter is not the game's Start.
+                }
+                continue;
+            }
             const bool f1 = event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F1 &&
                             !event.key.repeat;
-            if ((f1 || menu_chord(event)) && !menu.waiting()) {
+            // The keys of the quick saves; rebinding keeps them to itself.
+            const SDL_Keycode pressed_key =
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !menu.waiting()
+                    ? event.key.key
+                    : SDLK_UNKNOWN;
+            if (pressed_key == SDLK_F6 || pressed_key == SDLK_F7) {
+                const int by = pressed_key == SDLK_F7 ? 1 : gd::kSaveSlots - 1;
+                settings.save_slot = (settings.save_slot - 1 + by) % gd::kSaveSlots + 1;
+                if (live_input) {
+                    save_settings(file, settings);
+                }
+                tell("Save slot " + std::to_string(settings.save_slot));
+                continue;
+            }
+            const auto quick = menu.is_open() ? std::nullopt : quick_chord(event);
+            if (pressed_key == SDLK_F5) {
+                action = Action::Save;
+            } else if (pressed_key == SDLK_F9) {
+                action = Action::Load;
+            } else if (quick) {
+                action = *quick;
+            } else if ((f1 || menu_chord(event)) && !menu.waiting()) {
                 if (menu.is_open()) {
                     action = Action::Close;
                 } else {
@@ -405,7 +515,23 @@ int main(int argc, char *argv[]) {
                 audio.reset();
                 start_audio();
             }
-            if (action == Action::Close || action == Action::Title) {
+            const bool quick_save = action == Action::Save || action == Action::Load;
+            // A reproducible run has no saves of its own.
+            if (quick_save && live_input && session) {
+                const auto path = slot_file(file, settings.save_slot);
+                if (action == Action::Save) {
+                    tell(save_game(path, *session, *assets.pack, settings.save_slot));
+                } else {
+                    bool loaded = false;
+                    tell(load_game(path, *session, *assets.pack, settings.save_slot, loaded));
+                    if (loaded) { // Nothing of what was being heard goes on.
+                        audio.reset();
+                        start_audio();
+                    }
+                }
+            }
+            if (action == Action::Close || action == Action::Title ||
+                (quick_save && menu.is_open())) {
                 menu.close();
                 releasing = true;
             }
@@ -443,6 +569,7 @@ int main(int argc, char *argv[]) {
                 }
             }
             ++simulated_steps;
+            notice_frames = notice_frames > 0 ? notice_frames - 1 : 0;
         }
 
         renderer.begin_frame({16, 16, 32});
@@ -456,7 +583,8 @@ int main(int argc, char *argv[]) {
 
         const bool last_frame = options.frame_limit && simulated_steps >= *options.frame_limit;
         // Without the menu or filters the picture is the logical frame; with them, the window.
-        const bool whole_window = menu.is_open() || settings.filters.active();
+        const bool whole_window =
+            menu.is_open() || notice_frames > 0 || settings.filters.active();
         const auto screenshot = [&] {
             if (last_frame && !options.screenshot_path.empty() &&
                 !renderer.save_screenshot(options.screenshot_path)) {
@@ -472,6 +600,9 @@ int main(int argc, char *argv[]) {
             renderer.compose(gd::ui::kWidth, gd::ui::kHeight, [&](SDL_Renderer *target) {
                 gd::draw_menu(target, logo.get(), menu, settings, renderer.filters_available());
             }, !gd::see_through(menu, settings));
+        } else if (notice_frames > 0) {
+            renderer.compose(gd::ui::kWidth, gd::ui::kHeight,
+                             [&](SDL_Renderer *target) { gd::draw_notice(target, notice); }, false);
         } else {
             renderer.compose();
         }

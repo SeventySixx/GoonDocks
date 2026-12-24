@@ -7,7 +7,7 @@
     input      keyboard/gamepad -> InputFrame
     config     launch options (later: settings file)
     audio      sound driver and chip: sound requests in, samples out
-    save       (M8) save files
+    save       quick saves: the game under way to a named-value text and back (decision 24)
     game       state and step: level queries, collision, movement, area links, objects, damage
     assets     internal resource format: serialization and validation
     core       screen constants, InputFrame, fixed timestep, viewport (later: fixed-point, RNG)

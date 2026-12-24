@@ -17,6 +17,9 @@ Keys (gamepad)
   Enter (Start)             pause menu
   Right Shift (Back)        select
   F1 (L3+R3 together)       GoonDocks menu: controls, video, sound, screen filters
+  Alt+Enter                 window / full screen
+  F5 / F9 (L3+R1 / L3+L1)   quick save / quick load
+  F6 / F7                   previous / next save slot (four of them)
 
 Screen filters need a graphics card with Vulkan or Direct3D 12.
 

@@ -2,3 +2,5 @@
 # Run by Linux: keep their line endings whatever the machine.
 packaging/appimage/* text eol=lf
 *.sh text eol=lf
+# Saved games carry a checksum of their exact bytes.
+tests/data/*.sav -text
