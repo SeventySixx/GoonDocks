@@ -20,9 +20,10 @@ if(MSVC)
 else()
     target_compile_options(gd_options INTERFACE -Wall -Wextra -Wpedantic -Wconversion -Wshadow
         $<$<BOOL:${GD_WARNINGS_AS_ERRORS}>:-Werror>)
-    # GCC before 13 warns wrongly about the insides of std::optional when optimising.
+    # GCC before 13 warns wrongly about the insides of std::optional and std::string when
+    # optimising: there a warning does not stop the build.
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 13)
-        target_compile_options(gd_options INTERFACE -Wno-maybe-uninitialized)
+        target_compile_options(gd_options INTERFACE -Wno-error)
     endif()
 endif()
 
