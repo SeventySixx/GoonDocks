@@ -15,6 +15,11 @@ if(WIN32)
 else()
     set(CPACK_GENERATOR TGZ)
     set(GD_PACKAGE_SYSTEM Linux-x64)
+    # SDL travels with the programs, which look for it beside themselves: few systems have it.
+    set_target_properties(goondocks goondocks-setup goondocks-import PROPERTIES
+        INSTALL_RPATH "$ORIGIN")
+    install(FILES "$<TARGET_FILE:SDL3::SDL3>" DESTINATION .
+        RENAME "$<TARGET_SONAME_FILE_NAME:SDL3::SDL3>")
 endif()
 
 install(TARGETS goondocks goondocks-setup goondocks-import RUNTIME DESTINATION .)

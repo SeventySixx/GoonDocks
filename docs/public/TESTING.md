@@ -284,6 +284,12 @@ machine that has them, start it with `USERPROFILE` pointing to an empty folder (
 With `RECOMPLAUNCHER` set, a ROM that is refused is reported as `wrong-input game <reason>`, which
 makes the launcher ask for another (test `import_refused`).
 
+`.github/workflows/ci.yml` builds and tests both systems on every push and pull request and keeps
+the packages as artifacts; a `v*` tag also drafts a GitHub release with them. Linux is built on
+Ubuntu 22.04 with SDL from source, so that the package runs on older systems too. The tests that
+need the ROM are not registered there. Toolchain and SDL versions and their SHA-256 are written in
+the workflow: change them together with the ones used locally.
+
 `images/icon.ico` is made from `images/icon.png` (Pillow: save as ICO at 16 to 256).
 
 ## The F1 menu
