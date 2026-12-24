@@ -4,6 +4,7 @@
 #include "assets/asset_pack.hpp"
 #include "config/asset_location.hpp"
 #include "install.hpp"
+#include "platform/process.hpp"
 #include "platform/sdl_handles.hpp"
 #include "ui/art.hpp"
 
@@ -176,14 +177,7 @@ bool start_game(const Setup &setup, const fs::path &base) {
 #else
     const std::string game = to_utf8(base / "goondocks");
 #endif
-    const std::string assets = to_utf8(setup.directory);
-    const char *const arguments[]{game.c_str(), "--assets", assets.c_str(), nullptr};
-    SDL_Process *process = SDL_CreateProcess(arguments, false);
-    if (process == nullptr) {
-        return false;
-    }
-    SDL_DestroyProcess(process); // The game goes on by itself.
-    return true;
+    return gd::continue_as({game, "--assets", to_utf8(setup.directory)});
 }
 
 } // namespace

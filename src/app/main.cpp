@@ -10,6 +10,7 @@
 #include "core/fixed_timestep.hpp"
 #include "core/screen.hpp"
 #include "input/input_mapping.hpp"
+#include "platform/process.hpp"
 #include "render/renderer.hpp"
 #include "ui/art.hpp"
 
@@ -259,10 +260,7 @@ bool start_setup() {
     constexpr std::string_view kSetup = "goondocks-setup";
 #endif
     const std::string program = to_utf8(from_utf8(SDL_GetBasePath()) / kSetup);
-    const char *const arguments[]{program.c_str(), nullptr};
-    SDL_Process *process = SDL_CreateProcess(arguments, false);
-    SDL_DestroyProcess(process); // It runs on; only our handle goes.
-    return process != nullptr;
+    return gd::continue_as({program});
 }
 
 int main(int argc, char *argv[]) {
