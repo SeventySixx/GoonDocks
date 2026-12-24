@@ -266,6 +266,17 @@ runs N frames counted as sixtieths of a second and saves the last one. With
 `SDL_VIDEODRIVER=dummy` and `SDL_RENDER_DRIVER=software` no window opens (test `smoke_setup`).
 Drag and drop, the file browser and PLAY can only be tried by hand.
 
+## Packages
+`cmake --build --preset local-release --target package` makes
+`build/local-release/GoonDocks-<version>-windows-x64.zip` (rules in `packaging/`; `local-release`
+is the release twin of the `local` preset). The release tree has the tests too:
+`ctest --preset local-release`. Unpack the zip elsewhere and run it from there to check that
+nothing is missing. Started without assets the game opens `goondocks-setup`; to see that on a
+machine that has them, start it with `USERPROFILE` pointing to an empty folder (with an
+`AppData\Roaming` inside).
+
+`images/icon.ico` is made from `images/icon.png` (Pillow: save as ICO at 16 to 256).
+
 ## The F1 menu
 `goondocks --menu N --frames 3 --screenshot FILE` draws the game with the menu open on tab N (0-4);
 like every frame-limited run it neither reads nor writes `settings.ini` (test `smoke_menu`).

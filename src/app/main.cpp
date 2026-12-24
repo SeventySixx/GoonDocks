@@ -160,6 +160,21 @@ gd::Menu::Action menu_event(const SDL_Event &event, gd::Menu &menu, gd::Settings
     return Action::None;
 }
 
+// Both sticks pressed at once: the gamepad's F1. True on the press that completes the pair.
+bool menu_chord(const SDL_Event &event) {
+    if (event.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        return false;
+    }
+    const auto button = static_cast<SDL_GamepadButton>(event.gbutton.button);
+    if (button != SDL_GAMEPAD_BUTTON_LEFT_STICK && button != SDL_GAMEPAD_BUTTON_RIGHT_STICK) {
+        return false;
+    }
+    const SDL_GamepadButton other = button == SDL_GAMEPAD_BUTTON_LEFT_STICK
+                                        ? SDL_GAMEPAD_BUTTON_RIGHT_STICK
+                                        : SDL_GAMEPAD_BUTTON_LEFT_STICK;
+    return SDL_GetGamepadButton(SDL_GetGamepadFromID(event.gbutton.which), other);
+}
+
 // Returns false when the user asks to quit.
 bool process_events(Gamepads &gamepads, std::vector<SDL_Event> &events) {
     events.clear();
@@ -228,6 +243,20 @@ void draw_test_screen(gd::Renderer &renderer, gd::InputFrame input) {
 
 } // namespace
 
+// Starts the setup window that lies next to the game. False if there is none or it cannot run.
+bool start_setup() {
+#ifdef _WIN32
+    constexpr std::string_view kSetup = "goondocks-setup.exe";
+#else
+    constexpr std::string_view kSetup = "goondocks-setup";
+#endif
+    const std::string program = to_utf8(from_utf8(SDL_GetBasePath()) / kSetup);
+    const char *const arguments[]{program.c_str(), nullptr};
+    SDL_Process *process = SDL_CreateProcess(arguments, false);
+    SDL_DestroyProcess(process); // It runs on; only our handle goes.
+    return process != nullptr;
+}
+
 int main(int argc, char *argv[]) {
     const std::vector<std::string_view> arguments(argv + std::min(argc, 1), argv + argc);
     const gd::ParseResult parsed = gd::parse_command_line(arguments);
@@ -265,6 +294,10 @@ int main(int argc, char *argv[]) {
     }
 
     const gd::LoadedAssets assets = gd::load_assets(options.assets_directory);
+    // A player without (usable) assets is taken to the setup window, which starts the game again.
+    if (!assets.pack && live_input && options.assets_directory.empty() && start_setup()) {
+        return 0;
+    }
     if (!assets.error.empty()) {
         std::fprintf(stderr, "%s\n", assets.error.c_str());
         // Without an explicit directory, a missing pack only disables the room viewer.
@@ -332,8 +365,9 @@ int main(int argc, char *argv[]) {
         for (const SDL_Event &event : events) {
             using Action = gd::Menu::Action;
             Action action = Action::None;
-            if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F1 &&
-                !event.key.repeat && !menu.waiting()) {
+            const bool f1 = event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F1 &&
+                            !event.key.repeat;
+            if ((f1 || menu_chord(event)) && !menu.waiting()) {
                 if (menu.is_open()) {
                     action = Action::Close;
                 } else {

@@ -1,0 +1,32 @@
+# The package a player downloads: the programs side by side with what they need, in one folder.
+# `cmake --build <release tree> --target package` makes it.
+if(WIN32)
+    enable_language(RC)
+    foreach(program goondocks goondocks-setup)
+        target_sources(${program} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/icon.rc)
+    endforeach()
+    # A released game opens no console window.
+    set_target_properties(goondocks PROPERTIES WIN32_EXECUTABLE "$<CONFIG:Release>")
+    install(FILES $<TARGET_RUNTIME_DLLS:goondocks> DESTINATION .)
+    set(CPACK_GENERATOR ZIP)
+    set(GD_PACKAGE_SYSTEM windows-x64)
+else()
+    set(CPACK_GENERATOR TGZ)
+    set(GD_PACKAGE_SYSTEM linux-x64)
+endif()
+
+install(TARGETS goondocks goondocks-setup goondocks-import RUNTIME DESTINATION .)
+install(FILES
+    ${PROJECT_SOURCE_DIR}/images/logo.png
+    ${PROJECT_SOURCE_DIR}/images/icon.png
+    ${PROJECT_SOURCE_DIR}/LICENSE
+    ${CMAKE_CURRENT_LIST_DIR}/README.txt
+    ${CMAKE_CURRENT_LIST_DIR}/THIRD-PARTY.txt
+    DESTINATION .)
+
+set(CPACK_PACKAGE_NAME GoonDocks)
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_FILE_NAME GoonDocks-${PROJECT_VERSION}-${GD_PACKAGE_SYSTEM})
+set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+set(CPACK_STRIP_FILES ON)
+include(CPack)

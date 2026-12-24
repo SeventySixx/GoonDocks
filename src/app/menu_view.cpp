@@ -282,7 +282,7 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
         }
     }
     text(renderer, 256, kFrame.y + kFrame.h + 6, 1, kBone,
-         menu.waiting() ? "Esc: cancel" : "Arrows and Enter, or the mouse.  F1 or Esc: close");
+         menu.waiting() ? "Esc: cancel" : "Arrows and Enter, or the mouse.  F1, Esc or L3+R3: close");
 }
 
 MenuHit menu_hit(const Menu &menu, SDL_FPoint at) {

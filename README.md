@@ -13,13 +13,19 @@ USA cartridge.
 ## Status
 The whole game is there, from the title to the ending: world, rooms, items, enemies, weapons,
 sound, the demo of play and the original's passwords (they work both ways). It is compared with the
-original frame by frame, but it has **not yet been played through from start to finish by hand**,
-and a few small timing differences remain. There are no ready-made packages yet: for now you build
-it yourself.
+original frame by frame and has been tried by hand; a few small timing differences remain.
 
 Runs on Windows and Linux.
 
-## Getting started
+## Playing on Windows
+Take `GoonDocks-<version>-windows-x64.zip` from the
+[releases](https://github.com/SeventySixx/GoonDocks/releases), unpack it anywhere and run
+`goondocks.exe`. The first time it opens the setup window: drop your ROM on it (or click to browse
+for the file) and press **PLAY**.
+
+There is no ready-made package for Linux yet: build it as below.
+
+## Building
 You need CMake 3.25+, Ninja, Git, a C++20 compiler (Clang from llvm-mingw on Windows, GCC or Clang
 on Linux) and the SDL 3.4+ development files (Ubuntu 26.04: `libsdl3-dev`).
 
@@ -52,7 +58,7 @@ Play:
 | Start      | Enter       | Start        |
 | Select     | Right Shift | Back         |
 
-**F1** opens the menu, which pauses the game: return to the title or quit, change the keys and
+**F1** (on a gamepad, both sticks pressed together: L3+R3) opens the menu, which pauses the game: return to the title or quit, change the keys and
 gamepad buttons, the window's size, fullscreen and the pixel shape, the volume. What you change is
 saved in `settings.ini`, beside the program or in your user data directory.
 
@@ -85,6 +91,11 @@ Free the six Goonies, then Annie.
 
 ## Development
 Tests: `ctest --preset windows-debug` (those that need the ROM run only where it is available).
+
+The Windows package:
+
+    cmake --preset windows-release -DCMAKE_PREFIX_PATH=<SDL3 install dir>
+    cmake --build --preset windows-release --target package
 
 - [Architecture](docs/public/ARCHITECTURE.md)
 - [Testing and tools](docs/public/TESTING.md)

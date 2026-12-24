@@ -4,6 +4,7 @@ FetchContent_Declare(doctest
     GIT_TAG v2.4.12
     GIT_SHALLOW TRUE
     SYSTEM)
+set(DOCTEST_NO_INSTALL ON) # Nothing of the tests goes into the package.
 FetchContent_MakeAvailable(doctest)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
