@@ -23,14 +23,24 @@ The game is fully playable from the title screen to the ending.
 - Keyboard and gamepad support
 - Configurable display and audio settings
 - Retro display filters
-- Quick saves in four slots, usable across builds and systems, with a picture of each
-- An autosave on coming into an area
-- Rewinding up to ten seconds
+- Quick saves in four slots, usable across builds and systems
 - Switching between window and full screen with Alt+Enter
 - The ROM can be given inside an archive (zip, rar, 7z, tar.gz and others)
 - Native Windows and Linux support
 
 Accuracy is checked through frame-by-frame comparisons with the original game and manual playtesting. Minor timing differences remain.
+
+### Incoming in 0.6.0
+
+These are in the source already, and will be in the downloads with the next release:
+
+- Rewind through the last ten seconds, with the look and sound of a video tape
+- An autosave on coming into another area
+- A picture, the area, the date and the time of each save slot
+- Four screen filters: phosphor persistence, CRT masks, chromatic aberration and a curved screen
+- Keys and gamepad buttons of your choice for quick save, quick load and rewind
+- A pause while the window is not the active one
+- A gamepad vibration when you are hit
 
 ## Getting started
 
@@ -83,14 +93,14 @@ itself.
 | Quick save | F5 | L3 + R1 |
 | Quick load | F9 | L3 + L1 |
 | Previous / next save slot | F6 / F7 | (in the menu) |
-| Rewind (hold) | Backspace | L2 (left trigger) |
+| Rewind (hold), *incoming* | Backspace | L2 (left trigger) |
 
-Keyboard and gamepad bindings can be changed in the GoonDocks menu, those of quick save, quick load
-and rewind included. The menu is driven by the arrow
+Keyboard and gamepad bindings can be changed in the GoonDocks menu. The menu is driven by the arrow
 keys or the D-pad, by the mouse, and on a gamepad also by the shoulder buttons, which change tab.
 
-The game pauses while its window is not the active one, and a gamepad that can vibrates when the
-player is hit; the vibration can be turned off in the Controls tab.
+*Incoming in 0.6.0:* quick save, quick load and rewind can be bound too. The game pauses while its
+window is not the active one, and a gamepad that can vibrates when the player is hit; the vibration
+can be turned off in the Controls tab.
 
 ## Settings
 
@@ -118,11 +128,12 @@ Saves (`save1.sav` to `save4.sav`) lie next to `settings.ini`, and the one a new
 kept as `.bak`. They do not depend on how GoonDocks was built: a save made on one system or by an
 older version can be loaded on another.
 
-Besides the four slots there is an autosave, written by the game each time it comes into another area
-(`autosave.sav`); it can be turned off in the General tab. It is chosen like a slot, to be loaded. For the slot in use the menu shows the
-screen the game was saved on, the area and the time.
+*Incoming in 0.6.0:* besides the four slots there is an autosave, written by the game each time it
+comes into another area (`autosave.sav`); it can be turned off in the General tab, and is chosen like
+a slot, to be loaded. For the slot in use the menu shows the screen the game was saved on, the area,
+the date and the time.
 
-### Rewind
+### Rewind (incoming in 0.6.0)
 
 Holding Backspace or the left trigger takes the game back, at twice its speed, through its last ten
 seconds, with the look and sound of a video tape wound back (the look needs the same graphics card
@@ -134,14 +145,13 @@ The **Mods** tab includes a selection of filters inspired by classic display har
 
 - Edge smoothing
 - Composite video
-- Phosphor persistence
-- CRT masks (aperture grille, slots, dots)
-- Chromatic aberration
-- Curved screen with a frame
 - Sharp bilinear
 - Scanlines
 - Handheld LCD
 - CRT
+
+*Incoming in 0.6.0:* phosphor persistence, CRT masks (aperture grille, slots, dots), chromatic
+aberration and a curved screen with a frame.
 
 Multiple filters can be enabled, combined, reordered and configured individually. Filters are applied from top to bottom.
 
@@ -327,3 +337,12 @@ The setup window and the command-line importer read archives with
 The filters taken from others are sharp bilinear (Themaister), lcd3x (Gigaherz) and CRT (Timothy
 Lottes), from [libretro slang-shaders](https://github.com/libretro/slang-shaders). The licences of the
 software inside the packages are in [THIRD-PARTY.txt](packaging/THIRD-PARTY.txt).
+
+
+<p align="center">
+  <a href="https://recomplauncher.com/game/goondocks"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="42"></picture></a>
+<a href="https://quiverlauncher.com/apps/the-goonies-ii-goondocks">
+  <img src="https://quiverlauncher.com/badges/available-on-quiver-compact.png" alt="Available on Quiver Launcher" height="42" />
+</a>
+
+</p>
