@@ -28,9 +28,6 @@ The game is fully playable from the title screen to the ending.
 - The ROM can be given inside an archive (zip, rar, 7z, tar.gz and others)
 - Native Windows and Linux support
 
-Quick saves, Alt+Enter and archives are newer than version 0.1.0: they come with the next release, or by
-building from source.
-
 Accuracy is checked through frame-by-frame comparisons with the original game and manual playtesting. Minor timing differences remain.
 
 ## Getting started
