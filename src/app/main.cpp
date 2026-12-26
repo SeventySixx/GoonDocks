@@ -628,7 +628,7 @@ int main(int argc, char *argv[]) {
                     if (news.hit && settings.rumble) {
                         rumble(gamepads);
                     }
-                    if (news.new_area) { // Said only if it fails, on the error output.
+                    if (news.new_area && settings.autosave) { // Said only if it fails, on the error output.
                         (void)gd::save_game(gd::slot_file(saves, gd::kAutoSlot), *session,
                                             *assets.pack, gd::kAutoSlot);
                         card_slot = -1;

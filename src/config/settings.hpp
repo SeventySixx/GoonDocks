@@ -33,6 +33,7 @@ struct Settings {
     // The slot after the one in use, or before it: round the autosave and the others.
     void turn_slot(int by) { save_slot = (save_slot + by + kSaveSlots + 1) % (kSaveSlots + 1); }
 
+    bool autosave = true; // The game saves by itself on coming into an area.
     bool rumble = true; // A gamepad vibrates when the player is hit.
 
     friend bool operator==(const Settings &, const Settings &) = default;

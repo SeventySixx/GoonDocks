@@ -118,7 +118,7 @@ kept as `.bak`. They do not depend on how GoonDocks was built: a save made on on
 older version can be loaded on another.
 
 Besides the four slots there is an autosave, written by the game each time it comes into another area
-(`autosave.sav`). It is chosen like a slot, to be loaded. For the slot in use the menu shows the
+(`autosave.sav`); it can be turned off in the General tab. It is chosen like a slot, to be loaded. For the slot in use the menu shows the
 screen the game was saved on, the area and the time.
 
 ### Rewind

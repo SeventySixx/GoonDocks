@@ -41,6 +41,12 @@ TEST_CASE("the menu walks its tabs and rows and says what was chosen") {
     CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
     CHECK(settings.save_slot == 1);
     CHECK(menu.handle(Command::Down, settings) == Action::None);
+    CHECK(settings.autosave); // On until turned off.
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK_FALSE(gd::parse_settings(gd::write_settings(settings)).autosave);
+    CHECK(menu.handle(Command::Left, settings) == Action::Changed);
+    CHECK(settings.autosave);
+    CHECK(menu.handle(Command::Down, settings) == Action::None);
     CHECK(menu.handle(Command::Accept, settings) == Action::Title);
     CHECK(menu.handle(Command::Down, settings) == Action::None);
     CHECK(menu.handle(Command::Accept, settings) == Action::Quit);

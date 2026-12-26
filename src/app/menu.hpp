@@ -14,7 +14,7 @@ public:
     enum class Action { None, Close, Title, Quit, Changed, Save, Load };
 
     // Rows of the General tab.
-    enum GeneralRow { kResume, kSave, kLoad, kSlot, kTitle, kQuit };
+    enum GeneralRow { kResume, kSave, kLoad, kSlot, kAutosave, kTitle, kQuit };
     // Rows of the Controls tab: the buttons, the vibration, then the way back to the defaults.
     static constexpr int kRumbleRow = kButtonCount;
     static constexpr int kResetRow = kRumbleRow + 1;

@@ -47,6 +47,8 @@ Menu::Action Menu::change(int by, Settings &settings) const {
     const Settings before = settings;
     if (tab_ == Tab::General && row_ == kSlot) { // Round and round.
         settings.turn_slot(by);
+    } else if (tab_ == Tab::General && row_ == kAutosave) {
+        settings.autosave = !settings.autosave;
     } else if (tab_ == Tab::Controls && row_ == kRumbleRow) {
         settings.rumble = !settings.rumble;
     } else if (tab_ == Tab::Video && row_ == 0) {
@@ -109,9 +111,10 @@ Menu::Action Menu::handle(Command command, Settings &settings) {
     case Command::Accept:
         if (row_ < 0) {
             row_ = 0;
-        } else if (tab_ == Tab::General && row_ != kSlot) {
+        } else if (tab_ == Tab::General && row_ != kSlot && row_ != kAutosave) {
             constexpr Action kActions[]{Action::Close, Action::Save,  Action::Load,
-                                        Action::None,  Action::Title, Action::Quit};
+                                        Action::None,  Action::None,  Action::Title,
+                                        Action::Quit};
             return kActions[row_];
         } else if (tab_ == Tab::Controls && row_ == kResetRow) {
             const Settings defaults;

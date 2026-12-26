@@ -248,8 +248,11 @@ std::array<std::string, 2> line(Menu::Tab tab, int row, const Settings &settings
         if (row == Menu::kSlot) {
             return {"< " + slot_name(settings.save_slot) + " >", ""};
         }
+        if (row == Menu::kAutosave) {
+            return {settings.autosave ? "Autosave < On >" : "Autosave < Off >", ""};
+        }
         return {std::array<std::string, Menu::kQuit + 1>{"Resume game", "Save game (F5)",
-                                                         "Load game (F9)", "", "Return to title",
+                                                         "Load game (F9)", "", "", "Return to title",
                                                          "Quit GoonDocks"}[at],
                 ""};
     case Menu::Tab::Video:
