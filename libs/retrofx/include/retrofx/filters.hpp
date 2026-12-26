@@ -5,6 +5,8 @@
 #include <SDL3/SDL.h>
 
 #include <memory>
+#include <span>
+#include <string_view>
 
 namespace retrofx {
 
@@ -24,6 +26,14 @@ public:
     // next call; draw it over the whole of that area. The render target is left as it was.
     [[nodiscard]] SDL_Texture *apply(SDL_Texture *source, int shown_width, int shown_height,
                                      const Chain &chain);
+
+    // Runs one of the effects a game starts by itself, which are not in the player's chain nor in
+    // its menu ("vhs": see shaders/vhs_rewind.hlsl), over a picture, to the size shown. The
+    // parameters are the shader's, up to kMaxParameters. Unchanged and as the source otherwise,
+    // as apply(). Call it after apply(), on what that gave back.
+    [[nodiscard]] SDL_Texture *apply_effect(std::string_view id, SDL_Texture *source,
+                                            int shown_width, int shown_height,
+                                            std::span<const float> parameters);
 
 private:
     struct State;

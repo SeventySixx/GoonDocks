@@ -3,6 +3,7 @@
 #include "app/save_slots.hpp"
 #include "app/watch.hpp"
 #include "config/settings.hpp"
+#include "rewindfx/tape.hpp"
 
 #include <doctest/doctest.h>
 
@@ -120,4 +121,25 @@ TEST_CASE("a save shows the screen it was made on and where that is") {
     CHECK(preview->place == "Area 0-3");
     CHECK(preview->image.size() == static_cast<std::size_t>(kScreenWidth) * kScreenHeight);
     CHECK_FALSE(preview_save("not a save", pack));
+}
+
+TEST_CASE("the tape gives back what it kept, latest first, as long as a frame") {
+    rewindfx::Tape tape(3, 2, {.hiss = 0.0F, .level = 1.0F, .wobble = 0.0F});
+    CHECK(tape.rewind().empty()); // Nothing was ever heard.
+    for (float value = 1; value <= 5; ++value) {
+        const float frame[]{value, value + 0.5F};
+        tape.record(frame);
+    }
+    CHECK(tape.size() == 3); // The newest.
+    auto heard = tape.rewind(); // Frames 5 and 4, backwards, every other sample.
+    REQUIRE(heard.size() == 2);
+    CHECK(heard[0] == 5.5F);
+    CHECK(heard[1] == 4.5F);
+    heard = tape.rewind(); // Frame 3, the last there is.
+    CHECK(heard[0] == 3.5F);
+    heard = tape.rewind();
+    REQUIRE(heard.size() == 2);
+    CHECK(heard[0] == 0.0F); // Only the hiss, which is off here.
+    tape.clear();
+    CHECK(tape.rewind().empty());
 }

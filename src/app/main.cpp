@@ -28,8 +28,10 @@
 #include <system_error>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -189,18 +191,39 @@ bool menu_chord(const SDL_Event &event) {
     return SDL_GetGamepadButton(SDL_GetGamepadFromID(event.gbutton.which), other);
 }
 
-// The gamepad's quick save and load: the left stick held, and a shoulder button pressed.
-std::optional<gd::Menu::Action> quick_chord(const SDL_Event &event) {
+// What a key or gamepad code is the shortcut of, if it is one of saving or loading.
+std::optional<gd::Menu::Action> shortcut(int code,
+                                         const std::array<int, gd::kShortcuts> &codes) {
+    if (code == codes[static_cast<std::size_t>(gd::Shortcut::Save)]) {
+        return gd::Menu::Action::Save;
+    }
+    if (code == codes[static_cast<std::size_t>(gd::Shortcut::Load)]) {
+        return gd::Menu::Action::Load;
+    }
+    return std::nullopt;
+}
+
+// The gamepad's quick save and load: their own buttons, or with none the left stick held and a
+// shoulder button pressed.
+std::optional<gd::Menu::Action> quick_action(const SDL_Event &event, const gd::Settings &settings) {
     using Action = gd::Menu::Action;
-    if (event.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
-        !SDL_GetGamepadButton(SDL_GetGamepadFromID(event.gbutton.which),
+    if (event.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        return std::nullopt;
+    }
+    if (const auto own = shortcut(event.gbutton.button, settings.shortcut_pad)) {
+        return own;
+    }
+    if (!SDL_GetGamepadButton(SDL_GetGamepadFromID(event.gbutton.which),
                               SDL_GAMEPAD_BUTTON_LEFT_STICK)) {
         return std::nullopt;
     }
-    if (event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+    const auto &pad = settings.shortcut_pad;
+    if (event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER &&
+        pad[static_cast<std::size_t>(gd::Shortcut::Save)] == gd::kNoButton) {
         return Action::Save;
     }
-    if (event.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {
+    if (event.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER &&
+        pad[static_cast<std::size_t>(gd::Shortcut::Load)] == gd::kNoButton) {
         return Action::Load;
     }
     return std::nullopt;
@@ -212,8 +235,30 @@ bool fullscreen_chord(const SDL_Event &event) {
            (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER);
 }
 
+// The triggers held, by gamepad and code.
+using Triggers = std::set<std::pair<SDL_JoystickID, int>>;
+
+// A trigger pulled is told as a gamepad button pressed, once: everything after takes it so.
+void trigger_press(const SDL_Event &event, Triggers &triggers, std::vector<SDL_Event> &events) {
+    const int code = gd::trigger_code(event.gaxis.axis);
+    if (code == gd::kNoButton) {
+        return;
+    }
+    const std::pair held{event.gaxis.which, code};
+    if (!gd::trigger_held(event.gaxis.value)) {
+        triggers.erase(held);
+    } else if (triggers.insert(held).second) {
+        SDL_Event press{};
+        press.gbutton.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        press.gbutton.timestamp = event.gaxis.timestamp;
+        press.gbutton.which = event.gaxis.which;
+        press.gbutton.button = static_cast<Uint8>(code);
+        events.push_back(press);
+    }
+}
+
 // Returns false when the user asks to quit.
-bool process_events(Gamepads &gamepads, std::vector<SDL_Event> &events) {
+bool process_events(Gamepads &gamepads, Triggers &triggers, std::vector<SDL_Event> &events) {
     events.clear();
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -221,6 +266,9 @@ bool process_events(Gamepads &gamepads, std::vector<SDL_Event> &events) {
             return false;
         }
         events.push_back(event);
+        if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+            trigger_press(event, triggers, events);
+        }
         if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
             if (SDL_Gamepad *gamepad = SDL_OpenGamepad(event.gdevice.which)) {
                 gamepads.emplace_back(gamepad);
@@ -246,18 +294,19 @@ gd::InputFrame read_input(const Gamepads &gamepads, const gd::Settings &settings
     return frame;
 }
 
-// Going back in time is held, not pressed: Backspace, unless it has been given to a button of
-// the game, or a gamepad's left trigger.
+// Going back in time is held, not pressed.
 bool rewind_held(const Gamepads &gamepads, const gd::Settings &settings) {
-    if (SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_BACKSPACE] &&
-        std::ranges::find(settings.keys, static_cast<int>(SDL_SCANCODE_BACKSPACE)) ==
-            settings.keys.end()) {
+    constexpr auto kRewind = static_cast<std::size_t>(gd::Shortcut::Rewind);
+    int key_count = 0;
+    const bool *keys = SDL_GetKeyboardState(&key_count);
+    const int key = settings.shortcut_keys[kRewind];
+    if (key > 0 && key < key_count && keys[key]) {
         return true;
     }
-    return std::ranges::any_of(gamepads, [](const auto &gamepad) {
-        return SDL_GetGamepadAxis(gamepad.get(), SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >
-               SDL_JOYSTICK_AXIS_MAX / 2;
-    });
+    const int button = settings.shortcut_pad[kRewind];
+    return button != gd::kNoButton && std::ranges::any_of(gamepads, [button](const auto &gamepad) {
+               return gd::read_gamepad(gamepad.get()).buttons[static_cast<std::size_t>(button)];
+           });
 }
 
 // A hit, felt. A gamepad without motors takes no notice.
@@ -449,6 +498,7 @@ int main(int argc, char *argv[]) {
     gd::Rewind rewind;
     gd::Watch watch;
     bool rewound = false; // The game is being taken back.
+    int wound = 0;        // Steps for which it has been, without a break.
     bool away = false;    // Another window has the focus: the game waits.
     // The game has been put where it was not going: nothing before is to be compared with it.
     const auto start_over = [&] {
@@ -464,8 +514,9 @@ int main(int argc, char *argv[]) {
     Uint64 previous = SDL_GetTicksNS();
 
     std::vector<SDL_Event> events;
+    Triggers triggers;
     bool running = true;
-    while (running && process_events(gamepads, events)) {
+    while (running && process_events(gamepads, triggers, events)) {
         for (const SDL_Event &event : events) {
             using Action = gd::Menu::Action;
             Action action = Action::None;
@@ -494,10 +545,9 @@ int main(int argc, char *argv[]) {
             const bool f1 = event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F1 &&
                             !event.key.repeat;
             // The keys of the quick saves; rebinding keeps them to itself.
-            const SDL_Keycode pressed_key =
-                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !menu.waiting()
-                    ? event.key.key
-                    : SDLK_UNKNOWN;
+            const bool new_key =
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && !menu.waiting();
+            const SDL_Keycode pressed_key = new_key ? event.key.key : SDLK_UNKNOWN;
             if (pressed_key == SDLK_F6 || pressed_key == SDLK_F7) {
                 settings.turn_slot(pressed_key == SDLK_F7 ? 1 : -1);
                 if (live_input) {
@@ -507,11 +557,14 @@ int main(int argc, char *argv[]) {
                 slot_notice = true;
                 continue;
             }
-            const auto quick = menu.is_open() ? std::nullopt : quick_chord(event);
-            if (pressed_key == SDLK_F5) {
-                action = Action::Save;
-            } else if (pressed_key == SDLK_F9) {
-                action = Action::Load;
+            const auto quick =
+                menu.is_open() ? std::nullopt : quick_action(event, settings);
+            // In the menu its own keys come first.
+            const auto key_action = new_key && !(menu.is_open() && menu_command(event))
+                                        ? shortcut(event.key.scancode, settings.shortcut_keys)
+                                        : std::nullopt;
+            if (key_action) {
+                action = *key_action;
             } else if (quick) {
                 action = *quick;
             } else if ((f1 || menu_chord(event)) && !menu.waiting()) {
@@ -607,11 +660,16 @@ int main(int argc, char *argv[]) {
                     session->restore(*earlier);
                     rewound = true;
                 }
+                if (audio) {
+                    audio->rewind();
+                }
+                ++wound;
             } else if (session) {
                 if (rewound) { // The music starts again from where the game now is.
                     rewound = false;
-                    audio.reset();
-                    start_audio();
+                    if (audio) {
+                        audio->restart();
+                    }
                     watch.reset();
                 }
                 session->step(input);
@@ -639,6 +697,13 @@ int main(int argc, char *argv[]) {
             notice_frames = notice_frames > 0 ? notice_frames - 1 : 0;
         }
 
+        const bool winding = rewinding && !menu.is_open() && !away && session &&
+                             session->playing_state() != nullptr;
+        if (!winding) {
+            wound = 0;
+        }
+        renderer.set_rewinding(winding ? std::optional(static_cast<float>(wound) / 60.0F)
+                                       : std::nullopt);
         renderer.begin_frame({16, 16, 32});
         if (viewer) {
             renderer.draw_image(viewer->image());
@@ -651,7 +716,7 @@ int main(int argc, char *argv[]) {
         const bool last_frame = options.frame_limit && simulated_steps >= *options.frame_limit;
         // Without the menu or filters the picture is the logical frame; with them, the window.
         const bool whole_window =
-            menu.is_open() || away || notice_frames > 0 || settings.filters.active();
+            menu.is_open() || away || winding || notice_frames > 0 || settings.filters.active();
         const auto screenshot = [&] {
             if (last_frame && !options.screenshot_path.empty() &&
                 !renderer.save_screenshot(options.screenshot_path)) {

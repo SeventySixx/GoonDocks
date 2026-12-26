@@ -14,7 +14,8 @@ constexpr int kMostQueuedBytes = kSampleRate / 10 * static_cast<int>(sizeof(floa
 
 } // namespace
 
-AudioOutput::AudioOutput(const assets::SoundData &data) : driver_(data), apu_(kSampleRate) {
+AudioOutput::AudioOutput(const assets::SoundData &data) : data_(data), apu_(kSampleRate) {
+    driver_.emplace(data_);
     const SDL_AudioSpec spec{SDL_AUDIO_F32, 1, kSampleRate};
     stream_.reset(
         SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr));
@@ -32,16 +33,16 @@ void AudioOutput::set_volume(int percent) {
 
 void AudioOutput::step(const game::Sounds &sounds, bool paused, bool restricted) {
     writes_.clear();
-    driver_.set_restricted(restricted);
-    driver_.set_paused(paused);
+    driver_->set_restricted(restricted);
+    driver_->set_paused(paused);
     for (const game::Request &request : sounds.requests) {
         if (request.later) {
-            driver_.play_after_effects(request.id);
+            driver_->play_after_effects(request.id);
         } else {
-            driver_.play(request.id, writes_);
+            driver_->play(request.id, writes_);
         }
     }
-    driver_.tick(writes_);
+    driver_->tick(writes_);
     for (const audio::RegisterWrite &write : writes_) {
         apu_.write(write.reg, write.value);
     }
@@ -49,9 +50,26 @@ void AudioOutput::step(const game::Sounds &sounds, bool paused, bool restricted)
     samples_.resize(static_cast<std::size_t>(owed_));
     owed_ -= static_cast<double>(samples_.size());
     apu_.render(samples_);
-    if (stream_ && SDL_GetAudioStreamQueued(stream_.get()) < kMostQueuedBytes) {
-        SDL_PutAudioStreamData(stream_.get(), samples_.data(),
-                               static_cast<int>(samples_.size() * sizeof(float)));
+    if (!paused) { // A pause is passed over, as by the game's rewind.
+        tape_.record(samples_);
+    }
+    queue(samples_);
+}
+
+void AudioOutput::rewind() {
+    queue(tape_.rewind());
+}
+
+void AudioOutput::restart() {
+    driver_.emplace(data_);
+    apu_ = audio::Apu(kSampleRate);
+}
+
+void AudioOutput::queue(std::span<const float> samples) {
+    if (stream_ && !samples.empty() &&
+        SDL_GetAudioStreamQueued(stream_.get()) < kMostQueuedBytes) {
+        SDL_PutAudioStreamData(stream_.get(), samples.data(),
+                               static_cast<int>(samples.size() * sizeof(float)));
     }
 }
 

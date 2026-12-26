@@ -1,9 +1,9 @@
 #pragma once
 
+#include "rewindfx/history.hpp"
 #include "save/save_state.hpp"
 
 #include <cstddef>
-#include <deque>
 #include <optional>
 
 namespace gd {
@@ -18,12 +18,12 @@ public:
     // going back passes over it.
     void record(const save::Snapshot &snapshot);
     // The game a step earlier, which is then forgotten; nothing when there is no more.
-    [[nodiscard]] std::optional<save::Snapshot> back();
+    [[nodiscard]] std::optional<save::Snapshot> back() { return frames_.back(); }
     void clear() { frames_.clear(); }
     [[nodiscard]] std::size_t size() const { return frames_.size(); }
 
 private:
-    std::deque<save::Snapshot> frames_;
+    rewindfx::History<save::Snapshot> frames_{kFrames, kSpeed};
 };
 
 } // namespace gd

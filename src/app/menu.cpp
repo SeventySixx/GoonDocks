@@ -120,6 +120,8 @@ Menu::Action Menu::handle(Command command, Settings &settings) {
             const Settings defaults;
             settings.keys = defaults.keys;
             settings.pad = defaults.pad;
+            settings.shortcut_keys = defaults.shortcut_keys;
+            settings.shortcut_pad = defaults.shortcut_pad;
             settings.rumble = defaults.rumble;
             return Action::Changed;
         } else if (tab_ == Tab::Controls && row_ != kRumbleRow) {
@@ -203,15 +205,27 @@ Menu::Action Menu::mods(Command command, Settings &settings) {
 }
 
 Menu::Action Menu::assign(int code, Settings &settings) {
-    if (!waiting_ || row_ < 0 || row_ >= kButtonCount) {
+    if (!waiting_ || row_ < 0 || row_ >= kRumbleRow) {
         return Action::None;
     }
     waiting_ = false;
-    auto &codes = column_ == 1 ? settings.pad : settings.keys;
-    const int old = codes[static_cast<std::size_t>(row_)];
-    std::replace(codes.begin(), codes.end(), code, old);
-    codes[static_cast<std::size_t>(row_)] = code;
-    return old == code ? Action::None : Action::Changed;
+    const bool pad = column_ == 1;
+    const int old = settings.binding(row_, pad);
+    if (old == code) {
+        return Action::None;
+    }
+    // Whoever had it takes the old one. A button of the game is never left without: it keeps its
+    // own against a shortcut that has none to give in exchange.
+    for (int other = 0; other < kRumbleRow; ++other) {
+        if (settings.binding(other, pad) == code) {
+            if (old == kNoButton && other < kButtonCount) {
+                return Action::None;
+            }
+            settings.binding(other, pad) = old;
+        }
+    }
+    settings.binding(row_, pad) = code;
+    return Action::Changed;
 }
 
 } // namespace gd

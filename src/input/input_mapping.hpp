@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config/settings.hpp"
 #include "core/input_frame.hpp"
 
 #include <SDL3/SDL.h>
@@ -22,7 +23,7 @@ struct Bindings {
 };
 
 struct GamepadState {
-    std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> buttons{};
+    std::array<bool, kPadCodes> buttons{}; // SDL's, then the triggers.
     Sint16 stick_x = 0;
     Sint16 stick_y = 0;
 };
@@ -38,6 +39,11 @@ struct GamepadState {
 
 [[nodiscard]] GamepadState read_gamepad(SDL_Gamepad *gamepad);
 
+// The code of a trigger's axis, and nothing for another axis.
+[[nodiscard]] int trigger_code(int axis);
+// Whether a trigger pulled this far counts as a button held.
+[[nodiscard]] bool trigger_held(Sint16 value);
+
 // One pad can reach the program twice, as itself and as the virtual one a remapper makes of it:
 // each press then comes from two gamepads at almost the same time. Holding is not affected (the
 // pads are added up), but a press counted as an event would act twice.
@@ -52,7 +58,7 @@ private:
         SDL_JoystickID which = 0;
         Uint64 at = 0;
     };
-    std::array<Press, SDL_GAMEPAD_BUTTON_COUNT> taken_{};
+    std::array<Press, kPadCodes> taken_{};
 };
 
 } // namespace gd

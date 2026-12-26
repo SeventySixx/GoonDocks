@@ -74,10 +74,10 @@ itself.
 | NES | Keyboard | Gamepad |
 | --- | --- | --- |
 | D-pad | Arrow keys | D-pad |
-| A (Jump) | X | South button |
-| B (Attack) | Z | West button |
+| A (Jump) | X | A button |
+| B (Attack) | Z | X button |
 | Start | Enter | Start |
-| Select | Right Shift | Back |
+| Select | Right Shift | Select |
 | GoonDocks menu | F1 | L3 + R3 |
 | Window / full screen | Alt + Enter | |
 | Quick save | F5 | L3 + R1 |
@@ -85,7 +85,8 @@ itself.
 | Previous / next save slot | F6 / F7 | (in the menu) |
 | Rewind (hold) | Backspace | L2 (left trigger) |
 
-Keyboard and gamepad bindings can be changed in the GoonDocks menu. The menu is driven by the arrow
+Keyboard and gamepad bindings can be changed in the GoonDocks menu, those of quick save, quick load
+and rewind included. The menu is driven by the arrow
 keys or the D-pad, by the mouse, and on a gamepad also by the shoulder buttons, which change tab.
 
 The game pauses while its window is not the active one, and a gamepad that can vibrates when the
@@ -124,7 +125,8 @@ screen the game was saved on, the area and the time.
 ### Rewind
 
 Holding Backspace or the left trigger takes the game back, at twice its speed, through its last ten
-seconds. It goes on from where the key is let go.
+seconds, with the look and sound of a video tape wound back (the look needs the same graphics card
+as the display filters). It goes on from where the key is let go.
 
 ### Display filters
 

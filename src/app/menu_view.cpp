@@ -20,8 +20,9 @@ constexpr float kKeyColumn = 262; // Centres of the two columns of Controls.
 constexpr float kPadColumn = 384;
 constexpr std::array<std::string_view, Menu::kTabs> kTabNames{"General", "Controls", "Video",
                                                               "Sound", "Mods"};
-constexpr std::array<std::string_view, kButtonCount> kButtonNames{
-    "Up", "Down", "Left", "Right", "A (jump)", "B (yo-yo)", "Select", "Start"};
+constexpr std::array<std::string_view, Menu::kRumbleRow> kButtonNames{
+    "Up",     "Down",  "Left",       "Right",      "A (jump)", "B (yo-yo)",
+    "Select", "Start", "Quick save", "Quick load", "Rewind"};
 
 SDL_FRect tab_area(int index) {
     return {63 + static_cast<float>(index) * (kTabWidth + 4), kTabTop, kTabWidth, 22};
@@ -31,12 +32,18 @@ SDL_FRect row_area(int row) {
     return {62, kRowTop + static_cast<float>(row) * kRowHeight, 388, kRowHeight - 2};
 }
 
+// The Controls tab has more rows than the others, closer together.
+constexpr float kBindingHeight = 16;
+
 // The General tab's rows leave room on their right for the picture of the save slot.
 SDL_FRect row_area(Menu::Tab tab, int row) {
     SDL_FRect area = row_area(row);
     if (tab == Menu::Tab::General) {
         area.x = 172;
         area.w = 168;
+    } else if (tab == Menu::Tab::Controls) {
+        area.y = kRowTop + static_cast<float>(row) * kBindingHeight;
+        area.h = kBindingHeight;
     }
     return area;
 }
@@ -170,16 +177,22 @@ std::string key_name(int scancode) {
 }
 
 std::string pad_name(int button) {
-    // The four face buttons by where they are: their letters differ from pad to pad.
+    if (button == kPadLeftTrigger) {
+        return "L trigger";
+    }
+    if (button == kPadRightTrigger) {
+        return "R trigger";
+    }
+    // The four face buttons by the letters of an Xbox pad, whatever pad it is.
     switch (button) {
     case SDL_GAMEPAD_BUTTON_SOUTH:
-        return "South";
+        return "A";
     case SDL_GAMEPAD_BUTTON_EAST:
-        return "East";
+        return "B";
     case SDL_GAMEPAD_BUTTON_WEST:
-        return "West";
+        return "X";
     case SDL_GAMEPAD_BUTTON_NORTH:
-        return "North";
+        return "Y";
     case SDL_GAMEPAD_BUTTON_DPAD_UP:
         return "D-pad up";
     case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
@@ -193,7 +206,7 @@ std::string pad_name(int button) {
     }
     switch (button) {
     case SDL_GAMEPAD_BUTTON_BACK:
-        return "Back";
+        return "Select";
     case SDL_GAMEPAD_BUTTON_START:
         return "Start";
     case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
@@ -237,7 +250,29 @@ void menu_slot_card(SDL_Renderer *renderer, const SlotCard &card) {
     const SDL_FRect row = row_area(Menu::kSlot);
     const float top = row.y + row.h / 2 - kPictureHeight / 2;
     slot_picture(renderer, kCentre - kPictureWidth / 2, top, card);
+    // A line from the slot's words, "< name >", to the picture: the two belong together.
+    const float from = 256 + static_cast<float>(card.name.size() + 4) * 4 + 8;
+    const float to = kCentre - kPictureWidth / 2 - 2;
+    fill(renderer, from, row.y + row.h / 2 - 1, to - from, 2, kInk);
+    fill(renderer, from, row.y + row.h / 2 - 3, 2, 6, kInk);
     slot_words(renderer, kCentre, top + kPictureHeight + 10, card);
+}
+
+// The gamepad's button of a row of Controls; with none, what does its work.
+std::string bound_pad(int row, int button) {
+    if (button != kNoButton) {
+        return pad_name(button);
+    }
+    if (row == kButtonCount) {
+        return "L3+R1";
+    }
+    return row == kButtonCount + 1 ? "L3+L1" : "None";
+}
+
+// A shortcut's words in the General tab, with its key if the name is short enough to fit.
+std::string with_key(std::string words, int scancode) {
+    const std::string key = key_name(scancode);
+    return key.size() <= 6 ? words + " (" + key + ")" : words;
 }
 
 // The rows of the tabs that are a label and perhaps a value.
@@ -251,9 +286,14 @@ std::array<std::string, 2> line(Menu::Tab tab, int row, const Settings &settings
         if (row == Menu::kAutosave) {
             return {settings.autosave ? "Autosave < On >" : "Autosave < Off >", ""};
         }
-        return {std::array<std::string, Menu::kQuit + 1>{"Resume game", "Save game (F5)",
-                                                         "Load game (F9)", "", "", "Return to title",
-                                                         "Quit GoonDocks"}[at],
+        if (row == Menu::kSave) {
+            return {with_key("Save game", settings.shortcut_keys[0]), ""};
+        }
+        if (row == Menu::kLoad) {
+            return {with_key("Load game", settings.shortcut_keys[1]), ""};
+        }
+        return {std::array<std::string, Menu::kQuit + 1>{"Resume game", "", "", "", "",
+                                                         "Return to title", "Quit GoonDocks"}[at],
                 ""};
     case Menu::Tab::Video:
         if (row == 0) {
@@ -307,11 +347,11 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
     for (int row = 0; !mods && row < menu.rows(); ++row) {
         const SDL_FRect area = row_area(menu.tab(), row);
         const bool current = menu.row() == row;
-        const bool binding = controls && row < kButtonCount;
+        const bool binding = controls && row < Menu::kRumbleRow;
         if (current && !binding) {
             fill(renderer, area.x, area.y, area.w, area.h, {168, 40, 24, 56});
         }
-        const float y = area.y + 5;
+        const float y = area.y + (controls ? 4 : 5);
         if (binding) {
             const auto at = static_cast<std::size_t>(row);
             if (current) {
@@ -321,9 +361,15 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
             text(renderer, 116, y, 1, kInk, kButtonNames[at]);
             const bool waiting = current && menu.waiting();
             text(renderer, kKeyColumn, y, 1, kInk,
-                 waiting && menu.column() == 0 ? "press a key" : key_name(settings.keys[at]));
+                 waiting && menu.column() == 0 ? "press a key" : key_name(row < kButtonCount
+                                                                      ? settings.keys[at]
+                                                                      : settings.shortcut_keys
+                                                                            [at - kButtonCount]));
             text(renderer, kPadColumn, y, 1, kInk,
-                 waiting && menu.column() == 1 ? "press one" : pad_name(settings.pad[at]));
+                 waiting && menu.column() == 1 ? "press one" : bound_pad(row, row < kButtonCount
+                                                            ? settings.pad[at]
+                                                            : settings.shortcut_pad
+                                                                  [at - kButtonCount]));
         } else if (controls && row == Menu::kRumbleRow) {
             text(renderer, 116, y, 1, kInk, "Vibration");
             text(renderer, kPadColumn, y, 1, kInk, settings.rumble ? "< On >" : "< Off >");

@@ -31,6 +31,18 @@ changes their values: a menu can be built from these alone, without naming any f
 | Handheld LCD (lcd3x) | Gigaherz, via libretro slang-shaders | public domain |
 | CRT | Timothy Lottes, via libretro slang-shaders | public domain |
 
+## Effects a game starts by itself
+Not part of the player's chain or menu, run over the picture when the game wants them:
+
+    const float parameters[]{seconds, strength, lines_of_the_game_screen};
+    picture = filters.apply_effect("vhs", picture, shown_width, shown_height, parameters);
+
+| Effect | What | Parameters |
+|---|---|---|
+| `vhs` | A video tape wound back: torn lines, static, parted colours, the two arrows (`vhs_rewind.hlsl`, written here, MIT) | seconds since it began, strength 0 to 1, lines of the game's screen |
+
+To add one: the shader, then its entry in `kEvents` in `src/filters.cpp`, then compile as below.
+
 ## Adding a filter
 1. Write `shaders/name.hlsl`, including `common.hlsli`.
 2. Add its entry to `kEffects` in `src/chain.cpp` (up to 8 parameters) and to `kCode` in

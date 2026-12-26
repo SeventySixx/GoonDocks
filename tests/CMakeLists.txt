@@ -43,7 +43,7 @@ add_executable(gd_tests
 target_compile_definitions(gd_tests PRIVATE GD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data"
     GD_LIBARCHIVE_TESTS="${libarchive_SOURCE_DIR}/libarchive/test")
 target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render gd_audio gd_save
-    gd_libarchive doctest::doctest)
+    gd_libarchive rewindfx doctest::doctest)
 gd_copy_runtime_dlls(gd_tests)
 add_test(NAME unit COMMAND gd_tests)
 

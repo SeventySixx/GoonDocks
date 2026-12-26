@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace gd {
@@ -43,6 +44,9 @@ public:
     // The screen filters compose() applies to the game's picture.
     void set_filters(const retrofx::Chain &chain) { chain_ = chain; }
     [[nodiscard]] bool filters_available() const { return filters_ && filters_->available(); }
+    // While the game is taken back, compose() shows it as a tape being wound, so many seconds
+    // into the winding. Nothing of this without filters_available().
+    void set_rewinding(std::optional<float> seconds) { rewinding_ = seconds; }
     // A point of the window in the units of the overlay's canvas.
     [[nodiscard]] SDL_FPoint overlay_point(float x, float y, int width, int height) const;
 
@@ -54,6 +58,7 @@ private:
     SdlPtr<SDL_Texture> image_; // Streaming texture for draw_image.
     std::unique_ptr<retrofx::Filters> filters_; // Destroyed before the renderer it draws with.
     retrofx::Chain chain_;
+    std::optional<float> rewinding_;
     bool vsync_ = false;
 };
 

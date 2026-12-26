@@ -8,6 +8,18 @@ constexpr int kStickThreshold = 16384;
 
 } // namespace
 
+static_assert(SDL_GAMEPAD_BUTTON_COUNT <= kPadLeftTrigger);
+
+int trigger_code(int axis) {
+    return axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER    ? kPadLeftTrigger
+           : axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER ? kPadRightTrigger
+                                                    : kNoButton;
+}
+
+bool trigger_held(Sint16 value) {
+    return value > kStickThreshold;
+}
+
 InputFrame map_keyboard(std::span<const bool> keys, const Bindings &bindings) {
     InputFrame frame;
     for (int i = 0; i < kButtonCount; ++i) {
@@ -39,8 +51,12 @@ InputFrame map_gamepad(const GamepadState &state, const Bindings &bindings) {
 
 GamepadState read_gamepad(SDL_Gamepad *gamepad) {
     GamepadState state;
-    for (std::size_t i = 0; i < state.buttons.size(); ++i) {
+    for (std::size_t i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i) {
         state.buttons[i] = SDL_GetGamepadButton(gamepad, static_cast<SDL_GamepadButton>(i));
+    }
+    for (const auto axis : {SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}) {
+        state.buttons[static_cast<std::size_t>(trigger_code(axis))] =
+            trigger_held(SDL_GetGamepadAxis(gamepad, axis));
     }
     state.stick_x = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX);
     state.stick_y = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY);
@@ -48,7 +64,7 @@ GamepadState read_gamepad(SDL_Gamepad *gamepad) {
 }
 
 bool PressEcho::repeats(SDL_JoystickID which, int button, Uint64 nanoseconds) {
-    if (button < 0 || button >= SDL_GAMEPAD_BUTTON_COUNT) {
+    if (button < 0 || button >= kPadCodes) {
         return false;
     }
     Press &last = taken_[static_cast<std::size_t>(button)];

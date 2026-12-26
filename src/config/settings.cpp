@@ -8,8 +8,8 @@ namespace {
 
 constexpr std::array<std::string_view, kButtonCount> kNames{"up", "down", "left",   "right",
                                                             "a",  "b",    "select", "start"};
+constexpr std::array<std::string_view, kShortcuts> kShortcutNames{"save", "load", "rewind"};
 constexpr int kKeyLimit = 512;
-constexpr int kPadLimit = 32;
 
 std::optional<int> number(std::string_view text, int lowest, int highest) {
     int value = 0;
@@ -50,7 +50,16 @@ void set(Settings &settings, std::string_view name, std::string_view value) {
             if (name == "key_" + std::string(kNames[i])) {
                 settings.keys[i] = number(value, 1, kKeyLimit - 1).value_or(settings.keys[i]);
             } else if (name == "pad_" + std::string(kNames[i])) {
-                settings.pad[i] = number(value, 0, kPadLimit - 1).value_or(settings.pad[i]);
+                settings.pad[i] = number(value, 0, kPadCodes - 1).value_or(settings.pad[i]);
+            }
+        }
+        for (std::size_t i = 0; i < kShortcutNames.size(); ++i) {
+            if (name == "key_" + std::string(kShortcutNames[i])) {
+                settings.shortcut_keys[i] =
+                    number(value, 1, kKeyLimit - 1).value_or(settings.shortcut_keys[i]);
+            } else if (name == "pad_" + std::string(kShortcutNames[i])) {
+                settings.shortcut_pad[i] =
+                    number(value, kNoButton, kPadCodes - 1).value_or(settings.shortcut_pad[i]);
             }
         }
     }
@@ -93,6 +102,10 @@ std::string write_settings(const Settings &settings) {
     for (std::size_t i = 0; i < kNames.size(); ++i) {
         line("key_" + std::string(kNames[i]), settings.keys[i]);
         line("pad_" + std::string(kNames[i]), settings.pad[i]);
+    }
+    for (std::size_t i = 0; i < kShortcutNames.size(); ++i) {
+        line("key_" + std::string(kShortcutNames[i]), settings.shortcut_keys[i]);
+        line("pad_" + std::string(kShortcutNames[i]), settings.shortcut_pad[i]);
     }
     return text;
 }

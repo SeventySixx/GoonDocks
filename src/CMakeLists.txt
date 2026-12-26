@@ -10,7 +10,7 @@ add_library(gd_config STATIC config/command_line.cpp config/asset_location.cpp c
 target_link_libraries(gd_config PUBLIC gd_core retrofx_chain)
 
 add_library(gd_input STATIC input/input_mapping.cpp)
-target_link_libraries(gd_input PUBLIC gd_core SDL3::SDL3)
+target_link_libraries(gd_input PUBLIC gd_config gd_core SDL3::SDL3)
 
 add_library(gd_game STATIC game/level.cpp game/collision.cpp game/player.cpp
     game/world.cpp game/animation.cpp game/damage.cpp game/enemies.cpp game/yoyo.cpp game/door.cpp game/demo.cpp game/weapons.cpp game/objects.cpp
@@ -39,7 +39,7 @@ target_link_libraries(gd_ui PUBLIC gd_options SDL3::SDL3)
 add_executable(goondocks app/main.cpp app/menu.cpp app/menu_view.cpp app/asset_loader.cpp app/room_viewer.cpp
     app/play_session.cpp
     app/program.cpp app/audio_output.cpp app/rewind.cpp app/watch.cpp app/save_slots.cpp)
-target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render gd_audio gd_ui gd_save)
+target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render gd_audio gd_ui gd_save rewindfx)
 
 gd_copy_runtime_dlls(goondocks)
 foreach(picture logo.png)

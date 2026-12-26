@@ -19,6 +19,8 @@ struct Code {
 const Code kCode[]{RETROFX_CODE("scale2x", scale2x),        RETROFX_CODE("composite", composite),
                    RETROFX_CODE("sharp", sharp_bilinear),   RETROFX_CODE("scanlines", scanlines),
                    RETROFX_CODE("lcd", lcd),                RETROFX_CODE("crt", crt_lottes)};
+// Those a game starts by itself.
+const Code kEvents[]{RETROFX_CODE("vhs", vhs_rewind)};
 #undef RETROFX_CODE
 
 // The layout of the shaders' constants.
@@ -48,6 +50,8 @@ struct Filters::State {
     SDL_GPUDevice *device = nullptr;
     std::vector<Shader> shaders; // By effect; empty state where one could not be made.
     std::vector<Target> targets; // By pass.
+    std::vector<Shader> events;  // As kEvents.
+    Target event_target;
 
     Shader load(const Code &code) const {
         Shader result;
@@ -81,7 +85,10 @@ struct Filters::State {
         if (targets.size() <= pass) {
             targets.resize(pass + 1);
         }
-        Target &target = targets[pass];
+        return sized(targets[pass], width, height);
+    }
+
+    SDL_Texture *sized(Target &target, int width, int height) const {
         if (target.width != width || target.height != height) {
             SDL_DestroyTexture(target.texture);
             target = {SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
@@ -111,16 +118,26 @@ Filters::Filters(SDL_Renderer *renderer) : state_(std::make_unique<State>()) {
         }
         state_->shaders.push_back(shader);
     }
+    for (const Code &code : kEvents) {
+        state_->events.push_back(state_->load(code));
+        if (state_->events.back().state == nullptr) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "retrofx: no %s effect: %s", code.id,
+                        SDL_GetError());
+        }
+    }
 }
 
 Filters::~Filters() {
     for (const Target &target : state_->targets) {
         SDL_DestroyTexture(target.texture);
     }
-    for (const Shader &shader : state_->shaders) {
-        SDL_DestroyGPURenderState(shader.state);
-        if (shader.shader != nullptr) {
-            SDL_ReleaseGPUShader(state_->device, shader.shader);
+    SDL_DestroyTexture(state_->event_target.texture);
+    for (const auto *shaders : {&state_->shaders, &state_->events}) {
+        for (const Shader &shader : *shaders) {
+            SDL_DestroyGPURenderState(shader.state);
+            if (shader.shader != nullptr) {
+                SDL_ReleaseGPUShader(state_->device, shader.shader);
+            }
         }
     }
 }
@@ -189,6 +206,48 @@ SDL_Texture *Filters::apply(SDL_Texture *source, int shown_width, int shown_heig
     }
     SDL_SetRenderTarget(renderer, previous);
     return picture;
+}
+
+SDL_Texture *Filters::apply_effect(std::string_view id, SDL_Texture *source, int shown_width,
+                                   int shown_height, std::span<const float> parameters) {
+    if (shown_width <= 0 || shown_height <= 0) {
+        return source;
+    }
+    for (std::size_t i = 0; i < state_->events.size(); ++i) {
+        const Shader &shader = state_->events[i];
+        if (id != kEvents[i].id || shader.state == nullptr) {
+            continue;
+        }
+        SDL_Texture *target = state_->sized(state_->event_target, shown_width, shown_height);
+        if (target == nullptr) {
+            break;
+        }
+        float width = 0;
+        float height = 0;
+        SDL_GetTextureSize(source, &width, &height);
+        Uniforms uniforms{{width, height},
+                          {width, height},
+                          {static_cast<float>(shown_width), static_cast<float>(shown_height)},
+                          {},
+                          {}};
+        std::copy_n(parameters.begin(),
+                    std::min(parameters.size(), static_cast<std::size_t>(kMaxParameters)),
+                    uniforms.parameters);
+        SDL_Renderer *renderer = state_->renderer;
+        SDL_Texture *const previous = SDL_GetRenderTarget(renderer);
+        SDL_ScaleMode mode = SDL_SCALEMODE_NEAREST;
+        SDL_GetTextureScaleMode(source, &mode);
+        SDL_SetRenderTarget(renderer, target);
+        SDL_SetTextureScaleMode(source, SDL_SCALEMODE_NEAREST);
+        SDL_SetGPURenderStateFragmentUniforms(shader.state, 0, &uniforms, sizeof uniforms);
+        SDL_SetGPURenderState(renderer, shader.state);
+        SDL_RenderTexture(renderer, source, nullptr, nullptr);
+        SDL_SetGPURenderState(renderer, nullptr);
+        SDL_SetTextureScaleMode(source, mode);
+        SDL_SetRenderTarget(renderer, previous);
+        return target;
+    }
+    return source;
 }
 
 } // namespace retrofx

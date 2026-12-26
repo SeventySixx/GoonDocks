@@ -13,6 +13,7 @@
     core       screen constants, InputFrame, fixed timestep, viewport (later: fixed-point, RNG)
     platform   RAII wrappers for SDL
     retrofx    screen filters (top-level `libs/retrofx`, MIT, knows nothing of the game)
+    rewindfx   history and tape sound of the rewind (`libs/rewindfx`, likewise; see PORTABLE.md)
     importer   separate executable `goondocks-import` (top-level directory): ROM, or an archive
                of it (libarchive, `cmake/archive.cmake`) -> asset pack
 

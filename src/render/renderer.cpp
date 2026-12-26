@@ -118,6 +118,11 @@ void Renderer::compose(int overlay_width, int overlay_height,
     SDL_Texture *picture = canvas_.get();
     if (filters_) {
         picture = filters_->apply(picture, view.width, view.height, chain_);
+        if (rewinding_) {
+            const float parameters[]{*rewinding_, 1.0F, static_cast<float>(kScreenHeight)};
+            picture =
+                filters_->apply_effect("vhs", picture, view.width, view.height, parameters);
+        }
     }
     SDL_RenderTexture(renderer_.get(), picture, nullptr, &target);
     if (overlay) {

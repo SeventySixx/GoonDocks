@@ -168,3 +168,30 @@ TEST_CASE("the vibration is switched in the Controls tab, and reset with the but
     CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
     CHECK(settings.rumble);
 }
+
+TEST_CASE("saving, loading and rewinding have bindings of their own") {
+    gd::Settings settings;
+    Menu menu;
+    menu.open();
+    menu.show(Menu::Tab::Controls);
+    const int save = gd::kButtonCount;
+
+    menu.point(save, 0);
+    CHECK(menu.handle(Command::Accept, settings) == Action::None);
+    CHECK(menu.assign(settings.keys[4], settings) == Action::Changed); // A's key: they swap.
+    CHECK(settings.shortcut_keys[0] == gd::Settings{}.keys[4]);
+    CHECK(settings.keys[4] == gd::Settings{}.shortcut_keys[0]);
+
+    menu.point(save, 1); // Saving has no button to give A in exchange for its own.
+    CHECK(menu.handle(Command::Accept, settings) == Action::None);
+    CHECK(menu.assign(settings.pad[4], settings) == Action::None);
+    CHECK(settings.shortcut_pad[0] == gd::kNoButton);
+    CHECK(menu.handle(Command::Accept, settings) == Action::None);
+    CHECK(menu.assign(gd::kPadRightTrigger, settings) == Action::Changed);
+    CHECK(gd::parse_settings(gd::write_settings(settings)) == settings);
+
+    menu.point(Menu::kResetRow, 0);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(settings.shortcut_keys == gd::Settings{}.shortcut_keys);
+    CHECK(settings.shortcut_pad == gd::Settings{}.shortcut_pad);
+}

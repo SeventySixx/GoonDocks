@@ -15,8 +15,9 @@ public:
 
     // Rows of the General tab.
     enum GeneralRow { kResume, kSave, kLoad, kSlot, kAutosave, kTitle, kQuit };
-    // Rows of the Controls tab: the buttons, the vibration, then the way back to the defaults.
-    static constexpr int kRumbleRow = kButtonCount;
+    // Rows of the Controls tab: the buttons, the shortcuts, the vibration, then the way back to
+    // the defaults.
+    static constexpr int kRumbleRow = kButtonCount + kShortcuts;
     static constexpr int kResetRow = kRumbleRow + 1;
     // Columns of a filter's row in the Mods tab.
     enum ModColumn { kSwitch, kEarlier, kLater, kOptions };

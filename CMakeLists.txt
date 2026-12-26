@@ -45,6 +45,7 @@ endfunction()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
 
 add_subdirectory(libs/retrofx) # Screen filters, usable by other games.
+add_subdirectory(libs/rewindfx) # The history and the sound of a rewind, likewise.
 add_subdirectory(src)
 include(cmake/archive.cmake) # For the importers only.
 add_subdirectory(importer)

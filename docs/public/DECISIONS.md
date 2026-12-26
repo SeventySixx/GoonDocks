@@ -94,3 +94,9 @@
     like the others, in a slot of its own that only the game writes. A slot's picture is not
     stored: it is drawn from the save when shown, and its time is the file's, so the format did not
     change and saves made before have their picture too (2026-12-26).
+
+27. **The rewind's reusable parts are apart (asked for):** `libs/rewindfx` holds the history of
+    states and the tape's sound, with no dependencies; its picture is a shader in `retrofx`, which
+    now also runs effects a game starts by itself. The sound is the real one played backwards, not
+    a synthesised imitation: it costs a few megabytes. Parts that can be taken to other projects
+    are listed in `PORTABLE.md` (2026-12-26).
