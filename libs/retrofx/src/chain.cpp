@@ -15,6 +15,17 @@ constexpr Parameter kScanlines[]{{"darkness", "Darkness", 0.0F, 1.0F, 0.05F, 0.5
                                  {"brightness", "Brightness", 0.8F, 2.0F, 0.05F, 1.25F}};
 constexpr Parameter kLcd[]{{"lines", "Line brightness", 1.0F, 32.0F, 1.0F, 16.0F},
                            {"stripes", "Stripe brightness", 1.0F, 12.0F, 0.5F, 4.0F}};
+constexpr Parameter kPersistence[]{{"trail", "Trail (ms)", 10.0F, 200.0F, 10.0F, 40.0F}};
+constexpr const char *kMaskKinds[]{"Grille", "Slots", "Dots"};
+constexpr Parameter kMask[]{{"kind", "Kind", 0.0F, 2.0F, 1.0F, 0.0F, kMaskKinds},
+                            {"strength", "Strength", 0.0F, 1.0F, 0.05F, 0.35F},
+                            {"size", "Size", 1.0F, 4.0F, 1.0F, 1.0F},
+                            {"brightness", "Brightness", 0.8F, 2.0F, 0.05F, 1.25F}};
+constexpr Parameter kAberration[]{{"offset", "Offset", 0.0F, 3.0F, 0.25F, 0.75F},
+                                  {"edges", "Towards edges", 0.0F, 1.0F, 0.1F, 0.7F}};
+constexpr Parameter kCurved[]{{"curve", "Curvature", 0.0F, 0.25F, 0.01F, 0.08F},
+                              {"frame", "Frame width", 0.0F, 0.12F, 0.01F, 0.05F},
+                              {"reflection", "Reflection", 0.0F, 1.0F, 0.05F, 0.35F}};
 // The order is the shader's.
 constexpr Parameter kCrt[]{{"curve", "Curvature", 0.0F, 0.125F, 0.005F, 0.03F},
                            {"scan", "Scanline hardness", -20.0F, 0.0F, 1.0F, -8.0F},
@@ -28,10 +39,14 @@ constexpr Parameter kCrt[]{{"curve", "Curvature", 0.0F, 0.125F, 0.005F, 0.03F},
 constexpr Effect kEffects[]{
     {"scale2x", "Smooth edges (Scale2x)", {}, 2, false},
     {"composite", "Composite video", kComposite, 4, true},
+    {"persistence", "Phosphor persistence", kPersistence, 1, false},
     {"sharp", "Sharp bilinear", {}, 0, true},
     {"scanlines", "Scanlines", kScanlines, 0, false},
     {"lcd", "Handheld LCD", kLcd, 0, false},
     {"crt", "CRT (Lottes)", kCrt, 0, false},
+    {"mask", "CRT mask", kMask, 0, false},
+    {"aberration", "Chromatic aberration", kAberration, 0, true},
+    {"curved", "Curved screen", kCurved, 0, true},
 };
 
 Item fresh(int effect) {

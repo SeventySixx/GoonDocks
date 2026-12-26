@@ -21,6 +21,8 @@ picture comes back as it was.
 `effects()` lists the filters with their parameters, and `Chain` turns them on, orders them and
 changes their values: a menu can be built from these alone, without naming any filter.
 
+A parameter with `names` is a choice: show the name of its value instead of the number.
+
 ## Filters
 | Filter | From | Licence |
 |---|---|---|
@@ -30,6 +32,10 @@ changes their values: a menu can be built from these alone, without naming any f
 | Scanlines | written here | MIT |
 | Handheld LCD (lcd3x) | Gigaherz, via libretro slang-shaders | public domain |
 | CRT | Timothy Lottes, via libretro slang-shaders | public domain |
+| Phosphor persistence | written here: no shader, the picture is blended into the last ones | MIT |
+| CRT mask (grille, slots, dots) | written here | MIT |
+| Chromatic aberration | written here | MIT |
+| Curved screen with frame | written here | MIT |
 
 ## Effects a game starts by itself
 Not part of the player's chain or menu, run over the picture when the game wants them:

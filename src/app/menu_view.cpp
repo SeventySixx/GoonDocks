@@ -116,9 +116,9 @@ void draw_mods(SDL_Renderer *renderer, const Menu &menu, const Settings &setting
     using namespace ui;
     constexpr SDL_Color kMark{168, 40, 24, 56};
     const bool edged = settings.see_through;
-    if (!available) {
-        label(renderer, 256, kRowTop + 130, kBlood,
-             "Filters need a graphics card with Vulkan or Direct3D 12.", edged);
+    if (!available) { // In the place of the heading.
+        label(renderer, 256, kRowTop - 16, kBlood,
+             "Filters need Vulkan or Direct3D 12.", edged);
     }
     const auto &items = settings.filters.items();
     if (menu.editing() >= 0) {
@@ -133,11 +133,16 @@ void draw_mods(SDL_Renderer *renderer, const Menu &menu, const Settings &setting
             }
             const float y = area.y + 5;
             if (row < count) {
+                const auto &parameter = effect.parameters[static_cast<std::size_t>(row)];
+                const float number = item.values[static_cast<std::size_t>(row)];
+                const auto at = static_cast<std::size_t>(number - parameter.lowest);
                 char value[32];
-                std::snprintf(value, sizeof value, "< %g >",
-                              static_cast<double>(item.values[static_cast<std::size_t>(row)]));
-                label(renderer, 170, y, kInk,
-                     effect.parameters[static_cast<std::size_t>(row)].name, edged);
+                if (at < parameter.names.size()) {
+                    std::snprintf(value, sizeof value, "< %s >", parameter.names[at]);
+                } else {
+                    std::snprintf(value, sizeof value, "< %g >", static_cast<double>(number));
+                }
+                label(renderer, 170, y, kInk, parameter.name, edged);
                 label(renderer, 350, y, kInk, value, edged);
             } else {
                 label(renderer, 256, y, kInk, row == count ? "Reset to defaults" : "Back", edged);
@@ -146,7 +151,10 @@ void draw_mods(SDL_Renderer *renderer, const Menu &menu, const Settings &setting
         see_through_row(renderer, menu, settings);
         return;
     }
-    label(renderer, 256, kRowTop - 16, kFadedInk, "Screen filters, applied from the top down", edged);
+    if (available) {
+        label(renderer, 256, kRowTop - 16, kFadedInk, "Screen filters, applied from the top down",
+              edged);
+    }
     for (int row = 0; row < static_cast<int>(items.size()); ++row) {
         const auto &item = items[static_cast<std::size_t>(row)];
         const auto &effect = retrofx::effects()[static_cast<std::size_t>(item.effect)];

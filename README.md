@@ -134,6 +134,10 @@ The **Mods** tab includes a selection of filters inspired by classic display har
 
 - Edge smoothing
 - Composite video
+- Phosphor persistence
+- CRT masks (aperture grille, slots, dots)
+- Chromatic aberration
+- Curved screen with a frame
 - Sharp bilinear
 - Scanlines
 - Handheld LCD

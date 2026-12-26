@@ -6,7 +6,7 @@ it and link it. They are meant to stay so: nothing of the game goes into them.
 
 | Folder | What | Needs | Read |
 |---|---|---|---|
-| `libs/retrofx` | Screen filters (shaders): CRT, scanlines, LCD, composite and others, a chain the player orders, settings as one line of text; effects a game starts by itself (`vhs`). | SDL 3.4; C++20. The list of filters alone (`retrofx_chain`) needs no SDL. | [README](../../libs/retrofx/README.md) |
+| `libs/retrofx` | Screen filters (shaders): CRT and its masks, scanlines, LCD, composite, phosphor persistence, curved screen and others, a chain the player orders, settings as one line of text; effects a game starts by itself (`vhs`). | SDL 3.4; C++20. The list of filters alone (`retrofx_chain`) needs no SDL. | [README](../../libs/retrofx/README.md) |
 | `libs/rewindfx` | Hold to rewind: history of states, sound played backwards. | C++20 only. The VHS picture is retrofx's. | [README](../../libs/rewindfx/README.md) |
 
 ## Taking the rewind with its picture

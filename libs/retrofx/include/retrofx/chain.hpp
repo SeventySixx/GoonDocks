@@ -19,6 +19,7 @@ struct Parameter {
     float highest;
     float step;
     float preset; // Its value until changed.
+    std::span<const char *const> names{}; // Of its values, from the lowest up; or none.
 };
 
 struct Effect {

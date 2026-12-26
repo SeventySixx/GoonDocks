@@ -3,6 +3,7 @@
 #include "shaders.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <vector>
 
@@ -18,10 +19,15 @@ struct Code {
 #define RETROFX_CODE(id, file) {id, code::file##_dxil, code::file##_spirv}
 const Code kCode[]{RETROFX_CODE("scale2x", scale2x),        RETROFX_CODE("composite", composite),
                    RETROFX_CODE("sharp", sharp_bilinear),   RETROFX_CODE("scanlines", scanlines),
-                   RETROFX_CODE("lcd", lcd),                RETROFX_CODE("crt", crt_lottes)};
+                   RETROFX_CODE("lcd", lcd),                RETROFX_CODE("crt", crt_lottes),
+                   RETROFX_CODE("mask", crt_mask),          RETROFX_CODE("aberration", aberration),
+                   RETROFX_CODE("curved", curved_screen)};
 // Those a game starts by itself.
 const Code kEvents[]{RETROFX_CODE("vhs", vhs_rewind)};
 #undef RETROFX_CODE
+
+// The one filter that is no shader: it keeps a picture of its own and blends into it.
+constexpr const char *kTrail = "persistence";
 
 // The layout of the shaders' constants.
 struct Uniforms {
@@ -52,6 +58,8 @@ struct Filters::State {
     std::vector<Target> targets; // By pass.
     std::vector<Shader> events;  // As kEvents.
     Target event_target;
+    Target trail;           // What still glows.
+    Uint64 trail_at = 0;    // When it was last drawn.
 
     Shader load(const Code &code) const {
         Shader result;
@@ -97,6 +105,46 @@ struct Filters::State {
         }
         return target.texture;
     }
+
+    // What was there fades by half every `half_life` milliseconds, whatever the display's rate,
+    // and the new picture is laid over it, the brighter of the two winning. Null if the renderer
+    // cannot blend so.
+    SDL_Texture *persist(SDL_Texture *picture, int width, int height, float half_life) {
+        const bool fresh = trail.width != width || trail.height != height;
+        if (sized(trail, width, height) == nullptr) {
+            return nullptr;
+        }
+        const SDL_BlendMode take_away = SDL_ComposeCustomBlendMode(
+            SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_REV_SUBTRACT,
+            SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
+        const SDL_BlendMode brighter = SDL_ComposeCustomBlendMode(
+            SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_MAXIMUM,
+            SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_MAXIMUM);
+        const Uint64 now = SDL_GetTicksNS();
+        const float passed = static_cast<float>(now - trail_at) / 1.0e6F;
+        trail_at = now;
+        const float left = fresh ? 0.0F : std::exp2(-passed / std::max(half_life, 1.0F));
+
+        SDL_SetRenderTarget(renderer, trail.texture);
+        SDL_BlendMode draw_before = SDL_BLENDMODE_NONE;
+        SDL_GetRenderDrawBlendMode(renderer, &draw_before);
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_MOD);
+        SDL_SetRenderDrawColorFloat(renderer, left, left, left, 1.0F);
+        SDL_RenderFillRect(renderer, nullptr);
+        // One step more, or rounding would leave the faintest ghosts for ever.
+        bool able = SDL_SetRenderDrawBlendMode(renderer, take_away);
+        SDL_SetRenderDrawColor(renderer, 1, 1, 1, SDL_ALPHA_OPAQUE);
+        SDL_RenderFillRect(renderer, nullptr);
+        SDL_SetRenderDrawBlendMode(renderer, draw_before);
+
+        SDL_BlendMode before = SDL_BLENDMODE_NONE;
+        SDL_GetTextureBlendMode(picture, &before);
+        able = SDL_SetTextureBlendMode(picture, brighter) && able;
+        SDL_SetTextureScaleMode(picture, SDL_SCALEMODE_NEAREST);
+        SDL_RenderTexture(renderer, picture, nullptr, nullptr);
+        SDL_SetTextureBlendMode(picture, before);
+        return able ? trail.texture : nullptr;
+    }
 };
 
 Filters::Filters(SDL_Renderer *renderer) : state_(std::make_unique<State>()) {
@@ -112,7 +160,7 @@ Filters::Filters(SDL_Renderer *renderer) : state_(std::make_unique<State>()) {
                 shader = state_->load(code);
             }
         }
-        if (shader.state == nullptr) {
+        if (shader.state == nullptr && std::strcmp(effect.id, kTrail) != 0) {
             SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "retrofx: no %s filter: %s", effect.id,
                         SDL_GetError());
         }
@@ -132,6 +180,7 @@ Filters::~Filters() {
         SDL_DestroyTexture(target.texture);
     }
     SDL_DestroyTexture(state_->event_target.texture);
+    SDL_DestroyTexture(state_->trail.texture);
     for (const auto *shaders : {&state_->shaders, &state_->events}) {
         for (const Shader &shader : *shaders) {
             SDL_DestroyGPURenderState(shader.state);
@@ -168,7 +217,8 @@ SDL_Texture *Filters::apply(SDL_Texture *source, int shown_width, int shown_heig
     for (const Item &item : chain.items()) {
         const Effect &effect = effects()[static_cast<std::size_t>(item.effect)];
         const Shader &shader = state_->shaders[static_cast<std::size_t>(item.effect)];
-        if (!item.enabled || shader.state == nullptr) {
+        const bool trail = std::strcmp(effect.id, kTrail) == 0;
+        if (!item.enabled || (!trail && shader.state == nullptr)) {
             continue;
         }
         shown_size = shown_size || effect.scale == 0;
@@ -178,6 +228,15 @@ SDL_Texture *Filters::apply(SDL_Texture *source, int shown_width, int shown_heig
         const int next_height = shown_size ? shown_height
                                            : std::max(height, static_cast<int>(native_height) *
                                                                   effect.scale);
+        if (trail) {
+            if (SDL_Texture *glow =
+                    state_->persist(picture, next_width, next_height, item.values[0])) {
+                picture = glow;
+                width = next_width;
+                height = next_height;
+            }
+            continue;
+        }
         SDL_Texture *target = state_->target(pass++, next_width, next_height);
         if (target == nullptr) {
             break;
