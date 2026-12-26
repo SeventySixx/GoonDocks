@@ -98,5 +98,5 @@
 27. **The rewind's reusable parts are apart (asked for):** `libs/rewindfx` holds the history of
     states and the tape's sound, with no dependencies; its picture is a shader in `retrofx`, which
     now also runs effects a game starts by itself. The sound is the real one played backwards, not
-    a synthesised imitation: it costs a few megabytes. Parts that can be taken to other projects
-    are listed in `PORTABLE.md` (2026-12-26).
+    a synthesised imitation: it costs a few megabytes. Each part that can be taken to
+    another project has its own README (2026-12-26).
