@@ -34,11 +34,13 @@ void set(Settings &settings, std::string_view name, std::string_view value) {
     } else if (name == "volume") {
         settings.volume = number(value, 0, 100).value_or(settings.volume);
     } else if (name == "save_slot") {
-        settings.save_slot = number(value, 1, kSaveSlots).value_or(settings.save_slot);
+        settings.save_slot = number(value, kAutoSlot, kSaveSlots).value_or(settings.save_slot);
     } else if (name == "see_through") {
         settings.see_through = value == "1";
     } else if (name == "filters") {
         settings.filters = retrofx::Chain::parse(value);
+    } else if (name == "rumble") {
+        settings.rumble = number(value, 0, 1).value_or(settings.rumble) != 0;
     } else if (name == "muted") {
         settings.muted = number(value, 0, 1).value_or(settings.muted) != 0;
     } else {
@@ -81,6 +83,7 @@ std::string write_settings(const Settings &settings) {
     line("ntsc_aspect", settings.pixel_aspect == PixelAspect::Ntsc ? 1 : 0);
     line("volume", settings.volume);
     line("muted", settings.muted ? 1 : 0);
+    line("rumble", settings.rumble ? 1 : 0);
     line("see_through", settings.see_through ? 1 : 0);
     line("save_slot", settings.save_slot);
     text += "filters=" + settings.filters.write() + '\n';

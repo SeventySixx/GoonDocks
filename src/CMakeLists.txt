@@ -38,7 +38,7 @@ target_link_libraries(gd_ui PUBLIC gd_options SDL3::SDL3)
 
 add_executable(goondocks app/main.cpp app/menu.cpp app/menu_view.cpp app/asset_loader.cpp app/room_viewer.cpp
     app/play_session.cpp
-    app/program.cpp app/audio_output.cpp)
+    app/program.cpp app/audio_output.cpp app/rewind.cpp app/watch.cpp app/save_slots.cpp)
 target_link_libraries(goondocks PRIVATE gd_config gd_input gd_render gd_audio gd_ui gd_save)
 
 gd_copy_runtime_dlls(goondocks)

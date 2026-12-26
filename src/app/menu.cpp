@@ -46,7 +46,9 @@ void Menu::point(int row, int column) {
 Menu::Action Menu::change(int by, Settings &settings) const {
     const Settings before = settings;
     if (tab_ == Tab::General && row_ == kSlot) { // Round and round.
-        settings.save_slot = (settings.save_slot - 1 + by + kSaveSlots) % kSaveSlots + 1;
+        settings.turn_slot(by);
+    } else if (tab_ == Tab::Controls && row_ == kRumbleRow) {
+        settings.rumble = !settings.rumble;
     } else if (tab_ == Tab::Video && row_ == 0) {
         settings.window_scale =
             std::clamp(settings.window_scale + by, kSmallestScale, kLargestScale);
@@ -97,7 +99,7 @@ Menu::Action Menu::handle(Command command, Settings &settings) {
         const int by = command == Command::Right ? 1 : -1;
         if (row_ < 0) {
             show(static_cast<Tab>((tab + by + kTabs) % kTabs));
-        } else if (tab_ == Tab::Controls) {
+        } else if (tab_ == Tab::Controls && row_ != kRumbleRow) {
             column_ = command == Command::Right ? 1 : 0;
         } else {
             return change(by, settings);
@@ -115,8 +117,9 @@ Menu::Action Menu::handle(Command command, Settings &settings) {
             const Settings defaults;
             settings.keys = defaults.keys;
             settings.pad = defaults.pad;
+            settings.rumble = defaults.rumble;
             return Action::Changed;
-        } else if (tab_ == Tab::Controls) {
+        } else if (tab_ == Tab::Controls && row_ != kRumbleRow) {
             waiting_ = true;
         } else if (tab_ == Tab::Video && row_ == 0) {
             // Round to the smallest after the largest.

@@ -27,6 +27,8 @@ public:
     void fill_rect(int x, int y, int width, int height, Color color);
     // Covers the whole logical screen.
     void draw_image(const IndexedImage &image);
+    // A texture of a logical screen, to be drawn smaller than it is.
+    [[nodiscard]] SdlPtr<SDL_Texture> picture(const IndexedImage &image) const;
     // Saves the logical frame being drawn. Call between begin_frame and present.
     [[nodiscard]] bool save_screenshot(const std::string &path);
     // Draws the frame to the window, then what goes over it on a canvas of the given size, which

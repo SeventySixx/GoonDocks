@@ -58,7 +58,9 @@ std::optional<save::Snapshot> Program::snapshot() const {
 }
 
 void Program::restore(const save::Snapshot &snapshot) {
-    session_.emplace(pack_);
+    if (mode_ != Mode::Playing || !session_) { // Going back, frame by frame, keeps its own.
+        session_.emplace(pack_);
+    }
     session_->restore(snapshot);
     change(Mode::Playing);
     previous_ = snapshot.game.previous;

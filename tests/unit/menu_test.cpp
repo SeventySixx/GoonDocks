@@ -32,8 +32,12 @@ TEST_CASE("the menu walks its tabs and rows and says what was chosen") {
     CHECK(menu.handle(Command::Down, settings) == Action::None);
     CHECK(menu.handle(Command::Accept, settings) == Action::Load);
     CHECK(menu.handle(Command::Down, settings) == Action::None);
-    CHECK(menu.handle(Command::Left, settings) == Action::Changed); // Round to the last slot.
+    CHECK(menu.handle(Command::Left, settings) == Action::Changed); // Before the first: the
+    CHECK(settings.save_slot == gd::kAutoSlot);                    // autosave, and before it
+    CHECK(menu.handle(Command::Left, settings) == Action::Changed); // the last.
     CHECK(settings.save_slot == gd::kSaveSlots);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(settings.save_slot == gd::kAutoSlot);
     CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
     CHECK(settings.save_slot == 1);
     CHECK(menu.handle(Command::Down, settings) == Action::None);
@@ -139,4 +143,22 @@ TEST_CASE("a saved chain that misses filters or has nonsense keeps what it can")
     CHECK(crt.values[1] == doctest::Approx(-4));
     CHECK_FALSE(chain.items()[1].enabled);
     CHECK(chain.items()[1].values[0] == doctest::Approx(0.2));
+}
+
+TEST_CASE("the vibration is switched in the Controls tab, and reset with the buttons") {
+    gd::Settings settings;
+    Menu menu;
+    menu.open();
+    menu.show(Menu::Tab::Controls);
+    menu.point(Menu::kRumbleRow, 0);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK_FALSE(settings.rumble);
+    CHECK_FALSE(menu.waiting());
+    CHECK_FALSE(gd::parse_settings(gd::write_settings(settings)).rumble);
+    CHECK(menu.handle(Command::Right, settings) == Action::Changed);
+    CHECK(settings.rumble);
+    CHECK(menu.handle(Command::Left, settings) == Action::Changed);
+    menu.point(Menu::kResetRow, 0);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(settings.rumble);
 }

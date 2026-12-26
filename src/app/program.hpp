@@ -7,6 +7,7 @@
 #include "render/room_image.hpp"
 
 #include <optional>
+#include <utility>
 
 namespace gd {
 
@@ -38,6 +39,10 @@ public:
     // The game under way, if there is one to keep; and one kept, gone on with from any mode.
     [[nodiscard]] std::optional<save::Snapshot> snapshot() const;
     void restore(const save::Snapshot &snapshot);
+    // The same game, to look at; null when there is none.
+    [[nodiscard]] const game::GameState *playing_state() const {
+        return mode_ == Mode::Playing && session_ ? &std::as_const(*session_).state() : nullptr;
+    }
 
     [[nodiscard]] Mode mode() const { return mode_; }
     [[nodiscard]] IndexedImage image() const;

@@ -1,5 +1,6 @@
 #include "app/menu_view.hpp"
 
+#include "app/save_slots.hpp"
 #include "ui/art.hpp"
 
 #include <array>
@@ -28,6 +29,16 @@ SDL_FRect tab_area(int index) {
 
 SDL_FRect row_area(int row) {
     return {62, kRowTop + static_cast<float>(row) * kRowHeight, 388, kRowHeight - 2};
+}
+
+// The General tab's rows leave room on their right for the picture of the save slot.
+SDL_FRect row_area(Menu::Tab tab, int row) {
+    SDL_FRect area = row_area(row);
+    if (tab == Menu::Tab::General) {
+        area.x = 172;
+        area.w = 168;
+    }
+    return area;
 }
 
 // Where the columns of a filter's row are: its switch, the arrows and its options.
@@ -196,13 +207,46 @@ std::string pad_name(int button) {
     return name != nullptr ? name : "button " + std::to_string(button);
 }
 
+constexpr float kPictureWidth = 85; // A third of the screen.
+constexpr float kPictureHeight = 80;
+
+// The picture of a save from x, y; dark where there is none.
+void slot_picture(SDL_Renderer *renderer, float x, float y, const SlotCard &card) {
+    ui::fill(renderer, x - 2, y - 2, kPictureWidth + 4, kPictureHeight + 4, ui::kInk);
+    if (card.picture != nullptr) {
+        const SDL_FRect area{x, y, kPictureWidth, kPictureHeight};
+        SDL_RenderTexture(renderer, card.picture, nullptr, &area);
+    }
+}
+
+// Where a save is, and the day and hour it was made: three lines from y, centred on x.
+void slot_words(SDL_Renderer *renderer, float x, float y, const SlotCard &card) {
+    const std::string_view when = card.when;
+    const auto space = when.find(' ');
+    ui::text(renderer, x, y, 1, ui::kInk, card.place);
+    if (space != when.npos) {
+        ui::text(renderer, x, y + 14, 1, ui::kFadedInk, when.substr(0, space));
+        ui::text(renderer, x, y + 28, 1, ui::kFadedInk, when.substr(space + 1));
+    }
+}
+
+// In the General tab: beside the rows, level with the slot's, with its words under it.
+void menu_slot_card(SDL_Renderer *renderer, const SlotCard &card) {
+    using namespace ui;
+    constexpr float kCentre = 390;
+    const SDL_FRect row = row_area(Menu::kSlot);
+    const float top = row.y + row.h / 2 - kPictureHeight / 2;
+    slot_picture(renderer, kCentre - kPictureWidth / 2, top, card);
+    slot_words(renderer, kCentre, top + kPictureHeight + 10, card);
+}
+
 // The rows of the tabs that are a label and perhaps a value.
 std::array<std::string, 2> line(Menu::Tab tab, int row, const Settings &settings) {
     const auto at = static_cast<std::size_t>(row);
     switch (tab) {
     case Menu::Tab::General:
         if (row == Menu::kSlot) {
-            return {"Save slot  < " + std::to_string(settings.save_slot) + " >", ""};
+            return {"< " + slot_name(settings.save_slot) + " >", ""};
         }
         return {std::array<std::string, Menu::kQuit + 1>{"Resume game", "Save game (F5)",
                                                          "Load game (F9)", "", "Return to title",
@@ -235,7 +279,7 @@ bool see_through(const Menu &menu, const Settings &settings) {
 }
 
 void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
-               const Settings &settings, bool filters_available) {
+               const Settings &settings, bool filters_available, const SlotCard *card) {
     using namespace ui;
     const bool thin = see_through(menu, settings);
     if (!thin) { // The logo would be in the way of the picture.
@@ -258,7 +302,7 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
         draw_mods(renderer, menu, settings, filters_available);
     }
     for (int row = 0; !mods && row < menu.rows(); ++row) {
-        const SDL_FRect area = row_area(row);
+        const SDL_FRect area = row_area(menu.tab(), row);
         const bool current = menu.row() == row;
         const bool binding = controls && row < kButtonCount;
         if (current && !binding) {
@@ -277,6 +321,9 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
                  waiting && menu.column() == 0 ? "press a key" : key_name(settings.keys[at]));
             text(renderer, kPadColumn, y, 1, kInk,
                  waiting && menu.column() == 1 ? "press one" : pad_name(settings.pad[at]));
+        } else if (controls && row == Menu::kRumbleRow) {
+            text(renderer, 116, y, 1, kInk, "Vibration");
+            text(renderer, kPadColumn, y, 1, kInk, settings.rumble ? "< On >" : "< Off >");
         } else if (controls) {
             text(renderer, 256, y, 1, kInk, "Reset to defaults");
         } else if (const auto [label, value] = line(menu.tab(), row, settings); value.empty()) {
@@ -285,6 +332,9 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
             text(renderer, 160, y, 1, kInk, label);
             text(renderer, 350, y, 1, kInk, "< " + value + " >");
         }
+    }
+    if (menu.tab() == Menu::Tab::General && card != nullptr) {
+        menu_slot_card(renderer, *card);
     }
     text(renderer, 256, kFrame.y + kFrame.h + 6, 1, kBone,
          menu.waiting() ? "Esc: cancel" : "Arrows and Enter, or the mouse.  F1, Esc or L3+R3: close");
@@ -299,6 +349,15 @@ void draw_notice(SDL_Renderer *renderer, std::string_view words) {
     text(renderer, 256, area.y + 20, 1, kInk, words);
 }
 
+void draw_slot_notice(SDL_Renderer *renderer, const SlotCard &card) {
+    const SDL_FRect area{72, 260, 368, 128};
+    ui::scrap(renderer, area);
+    slot_picture(renderer, area.x + 34, area.y + (area.h - kPictureHeight) / 2, card);
+    const float centre = area.x + 244;
+    ui::text(renderer, centre, area.y + 33, 1, ui::kBlood, card.name);
+    slot_words(renderer, centre, area.y + 55, card);
+}
+
 MenuHit menu_hit(const Menu &menu, SDL_FPoint at) {
     MenuHit hit;
     for (int i = 0; i < Menu::kTabs; ++i) {
@@ -308,7 +367,7 @@ MenuHit menu_hit(const Menu &menu, SDL_FPoint at) {
         }
     }
     for (int row = 0; row < menu.rows(); ++row) {
-        const SDL_FRect area = row_area(row);
+        const SDL_FRect area = row_area(menu.tab(), row);
         if (!SDL_PointInRectFloat(&at, &area)) {
             continue;
         }

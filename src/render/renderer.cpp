@@ -49,6 +49,22 @@ void Renderer::draw_image(const IndexedImage &image) {
     SDL_RenderTexture(renderer_.get(), image_.get(), nullptr, nullptr);
 }
 
+SdlPtr<SDL_Texture> Renderer::picture(const IndexedImage &image) const {
+    std::vector<std::uint32_t> pixels(image.size());
+    for (std::size_t i = 0; i < image.size(); ++i) {
+        pixels[i] = kNesPalette[image[i] % kNesPalette.size()];
+    }
+    SdlPtr<SDL_Texture> texture{SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_XRGB8888,
+                                                  SDL_TEXTUREACCESS_STATIC, kScreenWidth,
+                                                  kScreenHeight)};
+    if (texture) {
+        SDL_SetTextureScaleMode(texture.get(), SDL_SCALEMODE_LINEAR);
+        SDL_UpdateTexture(texture.get(), nullptr, pixels.data(),
+                          kScreenWidth * static_cast<int>(sizeof(std::uint32_t)));
+    }
+    return texture;
+}
+
 void Renderer::begin_frame(Color clear) {
     SDL_SetRenderTarget(renderer_.get(), canvas_.get());
     SDL_SetRenderDrawColor(renderer_.get(), clear.r, clear.g, clear.b, SDL_ALPHA_OPAQUE);

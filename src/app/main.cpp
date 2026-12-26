@@ -3,7 +3,10 @@
 #include "app/menu.hpp"
 #include "app/menu_view.hpp"
 #include "app/program.hpp"
+#include "app/rewind.hpp"
 #include "app/room_viewer.hpp"
+#include "app/save_slots.hpp"
+#include "app/watch.hpp"
 #include "config/asset_location.hpp"
 #include "config/command_line.hpp"
 #include "config/settings.hpp"
@@ -203,45 +206,6 @@ std::optional<gd::Menu::Action> quick_chord(const SDL_Event &event) {
     return std::nullopt;
 }
 
-// Quick saves lie with the settings.
-std::filesystem::path slot_file(const SettingsFile &file, int slot) {
-    return file.write.parent_path() / ("save" + std::to_string(slot) + ".sav");
-}
-
-// Both return what to tell the player.
-std::string save_game(const std::filesystem::path &path, const gd::Program &session,
-                      const gd::assets::AssetPack &pack, int slot) {
-    const std::string name = "Slot " + std::to_string(slot);
-    const auto snapshot = session.snapshot();
-    if (!snapshot) {
-        return "No game to save";
-    }
-    if (!gd::save::write_file(path, gd::save::write(*snapshot, pack))) {
-        std::fprintf(stderr, "Cannot write %s\n", to_utf8(path).c_str());
-        return name + ": cannot save";
-    }
-    return name + " saved";
-}
-
-// `loaded` says whether the game has changed.
-std::string load_game(const std::filesystem::path &path, gd::Program &session,
-                      const gd::assets::AssetPack &pack, int slot, bool &loaded) {
-    const std::string name = "Slot " + std::to_string(slot);
-    loaded = false;
-    const auto text = gd::save::read_file(path);
-    if (!text) {
-        return name + " is empty";
-    }
-    const gd::save::ReadResult read = gd::save::read(*text, pack);
-    if (!read.snapshot) {
-        std::fprintf(stderr, "Cannot load %s: %s\n", to_utf8(path).c_str(), read.error.c_str());
-        return name + ": cannot load"; // Why is said on the error output.
-    }
-    session.restore(*read.snapshot);
-    loaded = true;
-    return name + " loaded";
-}
-
 // Alt+Enter: between the window and the full screen, anywhere in the program.
 bool fullscreen_chord(const SDL_Event &event) {
     return event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) != 0 &&
@@ -280,6 +244,27 @@ gd::InputFrame read_input(const Gamepads &gamepads, const gd::Settings &settings
         frame |= gd::map_gamepad(gd::read_gamepad(gamepad.get()), bindings);
     }
     return frame;
+}
+
+// Going back in time is held, not pressed: Backspace, unless it has been given to a button of
+// the game, or a gamepad's left trigger.
+bool rewind_held(const Gamepads &gamepads, const gd::Settings &settings) {
+    if (SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_BACKSPACE] &&
+        std::ranges::find(settings.keys, static_cast<int>(SDL_SCANCODE_BACKSPACE)) ==
+            settings.keys.end()) {
+        return true;
+    }
+    return std::ranges::any_of(gamepads, [](const auto &gamepad) {
+        return SDL_GetGamepadAxis(gamepad.get(), SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >
+               SDL_JOYSTICK_AXIS_MAX / 2;
+    });
+}
+
+// A hit, felt. A gamepad without motors takes no notice.
+void rumble(const Gamepads &gamepads) {
+    for (const auto &gamepad : gamepads) {
+        SDL_RumbleGamepad(gamepad.get(), 0x9000, 0xC000, 220);
+    }
 }
 
 template <typename Mode> bool select_room(Mode &mode, const gd::LaunchOptions &options) {
@@ -426,9 +411,49 @@ int main(int argc, char *argv[]) {
     constexpr int kNoticeFrames = 120;
     std::string notice;
     int notice_frames = 0;
+    bool slot_notice = false; // What is shown is the card of the slot just chosen.
     const auto tell = [&](std::string words) {
         notice = std::move(words);
         notice_frames = kNoticeFrames;
+        slot_notice = false;
+    };
+
+    // The card of the slot in use, made when it is first wanted and again when it may have changed.
+    const std::filesystem::path saves = file.write.parent_path(); // Saves lie with the settings.
+    std::optional<gd::SlotCard> card;
+    gd::SdlPtr<SDL_Texture> card_picture;
+    int card_slot = -1; // None: to be made.
+    const auto slot_card = [&]() -> const gd::SlotCard * {
+        if (!live_input || !session) {
+            return nullptr;
+        }
+        if (card_slot != settings.save_slot) {
+            card_slot = settings.save_slot;
+            const auto path = gd::slot_file(saves, card_slot);
+            card = gd::SlotCard{gd::slot_name(card_slot), "Empty", {}, nullptr};
+            card_picture.reset();
+            if (const auto text = gd::save::read_file(path)) {
+                card->when = gd::written_at(path);
+                if (const auto preview = gd::preview_save(*text, *assets.pack)) {
+                    card->place = preview->place;
+                    card_picture = renderer.picture(preview->image);
+                    card->picture = card_picture.get();
+                } else {
+                    card->place = "Cannot be loaded";
+                }
+            }
+        }
+        return &*card;
+    };
+
+    gd::Rewind rewind;
+    gd::Watch watch;
+    bool rewound = false; // The game is being taken back.
+    bool away = false;    // Another window has the focus: the game waits.
+    // The game has been put where it was not going: nothing before is to be compared with it.
+    const auto start_over = [&] {
+        rewind.clear();
+        watch.reset();
     };
 
     Gamepads gamepads;
@@ -447,6 +472,12 @@ int main(int argc, char *argv[]) {
             if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
                 echo.repeats(event.gbutton.which, event.gbutton.button, event.gbutton.timestamp)) {
                 continue;
+            }
+            if (live_input && event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+                away = true;
+            } else if (live_input && event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && away) {
+                away = false;
+                releasing = true; // What brought the window back is not for the game.
             }
             if (fullscreen_chord(event)) {
                 if (!event.key.repeat) {
@@ -468,12 +499,12 @@ int main(int argc, char *argv[]) {
                     ? event.key.key
                     : SDLK_UNKNOWN;
             if (pressed_key == SDLK_F6 || pressed_key == SDLK_F7) {
-                const int by = pressed_key == SDLK_F7 ? 1 : gd::kSaveSlots - 1;
-                settings.save_slot = (settings.save_slot - 1 + by) % gd::kSaveSlots + 1;
+                settings.turn_slot(pressed_key == SDLK_F7 ? 1 : -1);
                 if (live_input) {
                     save_settings(file, settings);
                 }
-                tell("Save slot " + std::to_string(settings.save_slot));
+                tell(gd::slot_name(settings.save_slot));
+                slot_notice = true;
                 continue;
             }
             const auto quick = menu.is_open() ? std::nullopt : quick_chord(event);
@@ -488,6 +519,7 @@ int main(int argc, char *argv[]) {
                     action = Action::Close;
                 } else {
                     menu.open();
+                    card_slot = -1;
                 }
             } else if (menu.is_open()) {
                 const gd::Settings before = settings;
@@ -514,19 +546,25 @@ int main(int argc, char *argv[]) {
                 session.emplace(*assets.pack, options.layer, options.area, options.screen);
                 audio.reset();
                 start_audio();
+                start_over();
             }
             const bool quick_save = action == Action::Save || action == Action::Load;
             // A reproducible run has no saves of its own.
             if (quick_save && live_input && session) {
-                const auto path = slot_file(file, settings.save_slot);
-                if (action == Action::Save) {
-                    tell(save_game(path, *session, *assets.pack, settings.save_slot));
+                const int slot = settings.save_slot;
+                const auto path = gd::slot_file(saves, slot);
+                if (action == Action::Save && slot == gd::kAutoSlot) {
+                    tell("The game writes this one");
+                } else if (action == Action::Save) {
+                    tell(gd::save_game(path, *session, *assets.pack, slot));
+                    card_slot = -1;
                 } else {
                     bool loaded = false;
-                    tell(load_game(path, *session, *assets.pack, settings.save_slot, loaded));
+                    tell(gd::load_game(path, *session, *assets.pack, slot, loaded));
                     if (loaded) { // Nothing of what was being heard goes on.
                         audio.reset();
                         start_audio();
+                        start_over();
                     }
                 }
             }
@@ -543,6 +581,7 @@ int main(int argc, char *argv[]) {
             options.frame_limit ? 1 : timestep.advance(std::chrono::nanoseconds(now - previous));
         previous = now;
 
+        const bool rewinding = live_input && rewind_held(gamepads, settings);
         for (int i = 0; i < steps; ++i) {
             if (live_input) {
                 input = read_input(gamepads, settings);
@@ -558,14 +597,42 @@ int main(int argc, char *argv[]) {
                     }
                 }
             }
-            if (menu.is_open()) {
+            if (menu.is_open() || away) {
                 // The game waits, silent.
             } else if (viewer) {
                 viewer->step(input);
+            } else if (rewinding && session && session->playing_state() != nullptr) {
+                // Back through the last seconds, silent; at their beginning the game holds still.
+                if (const auto earlier = rewind.back()) {
+                    session->restore(*earlier);
+                    rewound = true;
+                }
             } else if (session) {
+                if (rewound) { // The music starts again from where the game now is.
+                    rewound = false;
+                    audio.reset();
+                    start_audio();
+                    watch.reset();
+                }
                 session->step(input);
                 if (audio) {
                     audio->step(session->sounds(), session->frozen(), session->restricts_sounds());
+                }
+                if (live_input) {
+                    if (const auto snapshot = session->snapshot()) {
+                        rewind.record(*snapshot);
+                    } else {
+                        rewind.clear();
+                    }
+                    const gd::Watch::News news = watch.look(session->playing_state());
+                    if (news.hit && settings.rumble) {
+                        rumble(gamepads);
+                    }
+                    if (news.new_area) { // Said only if it fails, on the error output.
+                        (void)gd::save_game(gd::slot_file(saves, gd::kAutoSlot), *session,
+                                            *assets.pack, gd::kAutoSlot);
+                        card_slot = -1;
+                    }
                 }
             }
             ++simulated_steps;
@@ -584,7 +651,7 @@ int main(int argc, char *argv[]) {
         const bool last_frame = options.frame_limit && simulated_steps >= *options.frame_limit;
         // Without the menu or filters the picture is the logical frame; with them, the window.
         const bool whole_window =
-            menu.is_open() || notice_frames > 0 || settings.filters.active();
+            menu.is_open() || away || notice_frames > 0 || settings.filters.active();
         const auto screenshot = [&] {
             if (last_frame && !options.screenshot_path.empty() &&
                 !renderer.save_screenshot(options.screenshot_path)) {
@@ -597,9 +664,20 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         if (menu.is_open()) {
+            const gd::SlotCard *shown =
+                menu.tab() == gd::Menu::Tab::General ? slot_card() : nullptr;
             renderer.compose(gd::ui::kWidth, gd::ui::kHeight, [&](SDL_Renderer *target) {
-                gd::draw_menu(target, logo.get(), menu, settings, renderer.filters_available());
+                gd::draw_menu(target, logo.get(), menu, settings, renderer.filters_available(),
+                              shown);
             }, !gd::see_through(menu, settings));
+        } else if (away) {
+            renderer.compose(gd::ui::kWidth, gd::ui::kHeight,
+                             [](SDL_Renderer *target) { gd::draw_notice(target, "Paused"); });
+        } else if (const gd::SlotCard *shown =
+                       notice_frames > 0 && slot_notice ? slot_card() : nullptr) {
+            renderer.compose(gd::ui::kWidth, gd::ui::kHeight,
+                             [&](SDL_Renderer *target) { gd::draw_slot_notice(target, *shown); },
+                             false);
         } else if (notice_frames > 0) {
             renderer.compose(gd::ui::kWidth, gd::ui::kHeight,
                              [&](SDL_Renderer *target) { gd::draw_notice(target, notice); }, false);

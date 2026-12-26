@@ -87,3 +87,10 @@
     by hash and built at configure time into a folder of their own, so nothing of the system is
     taken in and nothing but the two importers carries them. The system's `tar` was the
     alternative: not the same on every system (2026-12-26).
+
+26. **Rewind, autosave and previews are made of quick saves' snapshots:** rewinding keeps the last
+    600 `save::Snapshot`s in memory, one a frame, rather than inputs to be played again from a
+    keyframe: a few megabytes, and nothing that has to be deterministic. The autosave is a save
+    like the others, in a slot of its own that only the game writes. A slot's picture is not
+    stored: it is drawn from the save when shown, and its time is the file's, so the format did not
+    change and saves made before have their picture too (2026-12-26).

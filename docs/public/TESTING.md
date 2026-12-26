@@ -326,3 +326,11 @@ pipeline that could not be made). The tests run without a GPU, so they cover onl
 `python libs/retrofx/tools/compile_shaders.py local/tools/dxc/bin/x64/dxc.exe` compiles the shaders
 into `libs/retrofx/generated/shaders.hpp`, which is kept in the repository. DXC is Microsoft's
 DirectXShaderCompiler (release zip from GitHub); only needed when a shader changes.
+
+## Driving the window from a test
+`--frames` never reads the input devices nor the saves, so keys like F5 or a gamepad's cannot be
+tried with it. What was done instead, as a temporary patch of `src/app/main.cpp` that is not
+committed: make `live_input` true when an environment variable is set, and push `SDL_Event`s with
+`SDL_PushEvent` at chosen simulation steps before `process_events`; run with `--screen 1 --frames N
+--screenshot FILE` and `RECOMPLAUNCHER_DATA` naming a scratch folder, so that the player's settings
+and saves are not touched. Restore the file afterwards.
