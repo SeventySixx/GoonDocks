@@ -1,6 +1,7 @@
 #include "art.hpp"
 
 #include <array>
+#include <cstdint>
 #include <string>
 
 namespace gd::ui {
@@ -34,6 +35,19 @@ void planks(SDL_Renderer *renderer, const SDL_FRect &area, bool lit) {
         fill(renderer, x + at, y + 3, 18, 1, kWoodDark);
         fill(renderer, x + at + 12, y + h - 5, 22, 1, kWoodDark);
     }
+}
+
+// How deep the tear of a scrap goes, in its cells, at a place along one of its edges: a slow
+// wave, a fine one, and now and then a deeper bite. The same place always gives the same depth.
+int tear(int at, int edge) {
+    const auto noise = [edge](int step) {
+        std::uint32_t mixed = static_cast<std::uint32_t>(step * 374761393 + edge * 668265263);
+        mixed = (mixed ^ (mixed >> 13U)) * 1274126177U;
+        return static_cast<int>((mixed ^ (mixed >> 16U)) & 0xFFU);
+    };
+    const int slow = noise(at / 6) + (noise(at / 6 + 1) - noise(at / 6)) * (at % 6) / 6;
+    const int bite = noise(1000 + at / 3) > 224 ? 2 - SDL_abs(at % 3 - 1) : 0;
+    return slow * 3 / 256 + noise(2000 + at) / 128 + bite;
 }
 
 } // namespace
@@ -122,6 +136,57 @@ void frame(SDL_Renderer *renderer, const SDL_FRect &area, bool lit, Uint8 sheet)
     bolt(renderer, x + w - 4, y + 4);
     bolt(renderer, x + 4, y + h - 4);
     bolt(renderer, x + w - 4, y + h - 4);
+}
+
+void scrap(SDL_Renderer *renderer, const SDL_FRect &area) {
+    constexpr float kCell = 2;
+    const int columns = static_cast<int>(area.w / kCell);
+    const int rows = static_cast<int>(area.h / kCell);
+    const auto inside = [columns, rows](int column, int row) {
+        return column >= tear(row, 1) && column < columns - tear(row, 2) &&
+               row >= tear(column, 3) && row < rows - tear(column, 4);
+    };
+    // How many cells from the torn edge one is, up to `most`.
+    const auto depth = [&inside](int column, int row, int most) {
+        for (int far = 1; far < most; ++far) {
+            if (!inside(column - far, row) || !inside(column + far, row) ||
+                !inside(column, row - far) || !inside(column, row + far)) {
+                return far - 1;
+            }
+        }
+        return most;
+    };
+    const auto cell = [&](int column, int row, float shift, SDL_Color color) {
+        fill(renderer, area.x + static_cast<float>(column) * kCell + shift,
+             area.y + static_cast<float>(row) * kCell + shift, kCell, kCell, color);
+    };
+    for (int row = 0; row < rows; ++row) {
+        for (int column = 0; column < columns; ++column) {
+            if (inside(column, row)) {
+                cell(column, row, 4, {0, 0, 0, 96});
+            }
+        }
+    }
+    for (int row = 0; row < rows; ++row) {
+        for (int column = 0; column < columns; ++column) {
+            if (!inside(column, row)) {
+                continue;
+            }
+            const int far = depth(column, row, 5);
+            const int speck = (column * 31 + row * 17 + column * row) % 23;
+            SDL_Color color = far == 0   ? kWoodDark // Burnt,
+                              : far == 1 ? kWood     // scorched,
+                              : far < 4  ? kParchmentEdge
+                                         : kParchment;
+            // Grain and stains, worn into the colours next to each other.
+            if ((far == 2 && speck < 6) || (far == 4 && speck < 8)) {
+                color = far == 2 ? kWoodLight : kParchmentEdge;
+            } else if (far == 5 && speck == 0) {
+                color = kParchmentEdge;
+            }
+            cell(column, row, 0, color);
+        }
+    }
 }
 
 void button(SDL_Renderer *renderer, const SDL_FRect &area, bool enabled, bool lit,

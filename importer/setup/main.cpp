@@ -29,8 +29,9 @@ using namespace gd::ui;
 using gd::import::from_utf8;
 using gd::import::to_utf8;
 
-// The import takes a fraction of a second: its steps are shown at a pace that can be read.
-constexpr Uint64 kTicksPerStep = 18; // Sixtieths of a second.
+// The import takes a fraction of a second: its steps are shown at a pace that can be read, two
+// seconds and a half each.
+constexpr Uint64 kTicksPerStep = 150; // Sixtieths of a second.
 constexpr SDL_FRect kBox{72, 116, 368, 192};
 constexpr SDL_FRect kPlay{192, 315, 128, 28};
 
@@ -117,7 +118,10 @@ void draw_box(SDL_Renderer *renderer, const Setup &setup, Uint64 tick, bool lit)
             text(renderer, kMiddle, kBox.y + 44 + static_cast<float>(i) * 12, 1,
                  last ? kInk : kFadedInk, setup.steps[i]);
         }
-        const float done = static_cast<float>(shown) / static_cast<float>(setup.steps.size() + 1);
+        // The bar moves all the time, so that a step being read does not look like a halt.
+        const float done = std::min(1.0F, static_cast<float>(tick - setup.began) /
+                                              static_cast<float>(kTicksPerStep *
+                                                                 setup.steps.size()));
         fill(renderer, kBox.x + 48, kBox.y + kBox.h - 34, kBox.w - 96, 12, kInk);
         fill(renderer, kBox.x + 50, kBox.y + kBox.h - 32, kBox.w - 100, 8, kBone);
         fill(renderer, kBox.x + 50, kBox.y + kBox.h - 32, (kBox.w - 100) * done, 8, kBlood);
@@ -136,11 +140,11 @@ void draw_box(SDL_Renderer *renderer, const Setup &setup, Uint64 tick, bool lit)
     }
     const bool ready = setup.stage == Stage::Ready;
     text(renderer, kMiddle, kBox.y + 104, 1.5F, kInk,
-         !ready          ? "Drag your ROM here (.nes)"
+         !ready          ? "Drag your ROM here"
          : setup.already ? "The game is ready!"
                          : "Treasure unpacked!");
     text(renderer, kMiddle, kBox.y + 128, 1, kFadedInk,
-         ready ? "press PLAY to set off" : "or click to browse for the file");
+         ready ? "press PLAY to set off" : "or click to browse: .nes, zip, rar, 7z");
     text(renderer, kMiddle, kBox.y + 156, 1, kFadedInk,
          ready ? "drop your ROM here to import it again" : "The Goonies II - NES, USA version");
 }
@@ -203,6 +207,10 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    // Windows lets a program in the background only flash in the task bar: ask for more. And
+    // where the focus cannot be had, the click that brings it counts too.
+    SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
+    SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     const gd::SdlSession sdl(SDL_INIT_VIDEO);
     if (!sdl.ok()) {
         std::fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
@@ -279,7 +287,7 @@ int main(int argc, char *argv[]) {
             }
         }
         if (browse) {
-            static constexpr SDL_DialogFileFilter kFilters[]{{"NES ROM (.nes)", "nes"},
+            static constexpr SDL_DialogFileFilter kFilters[]{{"NES ROM or archive", "nes;zip;rar;7z;gz;tgz;bz2;xz;tar"},
                                                              {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_chosen, &chosen, window.get(), kFilters, 2, nullptr, false);
         }
@@ -300,8 +308,11 @@ int main(int argc, char *argv[]) {
             rom.reset();
         }
         if (setup.stage == Stage::Unpacking &&
-            tick - setup.began >= kTicksPerStep * (setup.steps.size() + 1)) {
+            tick - setup.began >= kTicksPerStep * setup.steps.size()) {
             setup.stage = setup.error.empty() ? Stage::Ready : Stage::Failed;
+            // The ROM was dropped or chosen from another window, which may still have the focus:
+            // take it back, so that the first Enter or click starts the game.
+            SDL_RaiseWindow(window.get());
         }
         if (play) {
             if (start_game(setup, base)) {

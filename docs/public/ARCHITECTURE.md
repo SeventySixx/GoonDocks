@@ -13,7 +13,8 @@
     core       screen constants, InputFrame, fixed timestep, viewport (later: fixed-point, RNG)
     platform   RAII wrappers for SDL
     retrofx    screen filters (top-level `libs/retrofx`, MIT, knows nothing of the game)
-    importer   separate executable `goondocks-import` (top-level directory): ROM -> asset pack
+    importer   separate executable `goondocks-import` (top-level directory): ROM, or an archive
+               of it (libarchive, `cmake/archive.cmake`) -> asset pack
 
 `render` draws a room as NES colour indices (`room_image`, no SDL, testable) and presents it
 through the RGB table in `nes_palette.hpp`; `play_image` adds scrolling and the player's sprite.

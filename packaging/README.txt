@@ -7,7 +7,8 @@ nothing taken from one.
 Start
   1. Run goondocks.exe (on Linux: ./goondocks). On first start it opens the
      setup window by itself.
-  2. Drop your ROM on the window, or click it to browse for the file.
+  2. Drop your ROM on the window, or click it to browse for the file. It may
+     be inside a zip, rar, 7z or tar.gz archive.
   3. Press PLAY. From then on goondocks goes straight to the game.
 
 Keys (gamepad)

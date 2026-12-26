@@ -13,6 +13,10 @@ format; the unit tests check it is still read. Do not regenerate or edit it (its
 the exact bytes): when the format gets a new version, add another file beside it. New members of
 a saved structure go in `full_snapshot` of `tests/unit/save_test.cpp` as well.
 
+The archive tests write their own zip, 7z and tar files; the rar ones are libarchive's samples,
+read from its fetched sources. The libraries are built once into `build/<preset>/_archive`: after
+changing their options in `cmake/archive.cmake`, delete the folder of the library concerned.
+
 Run on both systems before closing a milestone. Regression tests go in `tests/regression` once
 there is game behaviour to protect. Tests needing ROM data must skip when it is absent.
 

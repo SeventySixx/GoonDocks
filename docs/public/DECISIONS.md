@@ -80,3 +80,10 @@
     until it is decided how to save it. The sound driver's state is not saved: the tune starts
     again. A dump of the memory would have been shorter and tied to one build. The names are now
     part of the format: a change of meaning needs a new version and a conversion (2026-12-24).
+
+25. **Archives are read with libarchive (approved):** the importers take a ROM inside zip, rar, 7z
+    or tar, found by its contents and unpacked in memory. libarchive (BSD) reads them all, rar
+    included, where a library per format would not have. It, zlib, bzip2 and liblzma are fetched
+    by hash and built at configure time into a folder of their own, so nothing of the system is
+    taken in and nothing but the two importers carries them. The system's `tar` was the
+    alternative: not the same on every system (2026-12-26).

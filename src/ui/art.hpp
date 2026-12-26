@@ -27,6 +27,8 @@ void background(SDL_Renderer *renderer, Uint64 tick);
 // A wooden frame with brass bolts around a sheet of old parchment. With a sheet less than opaque
 // what is behind shows through (the renderer must blend).
 void frame(SDL_Renderer *renderer, const SDL_FRect &area, bool lit, Uint8 sheet = 255);
+// A torn scrap of an old map, with ragged and burnt edges and a shadow under it.
+void scrap(SDL_Renderer *renderer, const SDL_FRect &area);
 // The same wood without the parchment, for a button.
 void button(SDL_Renderer *renderer, const SDL_FRect &area, bool enabled, bool lit,
             std::string_view label);

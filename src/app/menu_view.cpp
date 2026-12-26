@@ -292,11 +292,11 @@ void draw_menu(SDL_Renderer *renderer, SDL_Texture *logo, const Menu &menu,
 
 void draw_notice(SDL_Renderer *renderer, std::string_view words) {
     using namespace ui;
-    // As a small sheet of the menu, with the letters of its options.
-    const float width = static_cast<float>(words.size()) * 8 + 64;
-    const SDL_FRect area{256 - width / 2, 340, width, 44};
-    frame(renderer, area, false);
-    text(renderer, 256, area.y + 18, 1, kInk, words);
+    // On a piece of treasure map, with the letters of the menu's options.
+    const float width = static_cast<float>(words.size()) * 8 + 72;
+    const SDL_FRect area{256 - width / 2, 338, width, 48};
+    scrap(renderer, area);
+    text(renderer, 256, area.y + 20, 1, kInk, words);
 }
 
 MenuHit menu_hit(const Menu &menu, SDL_FPoint at) {

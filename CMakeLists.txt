@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(GoonDocks VERSION 0.1.0 LANGUAGES CXX)
+project(GoonDocks VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,6 +46,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
 
 add_subdirectory(libs/retrofx) # Screen filters, usable by other games.
 add_subdirectory(src)
+include(cmake/archive.cmake) # For the importers only.
 add_subdirectory(importer)
 include(packaging/packaging.cmake)
 

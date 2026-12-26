@@ -17,7 +17,7 @@ add_executable(gd_tests
     unit/input_mapping_test.cpp
     unit/asset_pack_test.cpp
     unit/asset_location_test.cpp
-    unit/importer_test.cpp
+    unit/importer_test.cpp unit/archive_test.cpp
     unit/level_test.cpp
     unit/player_test.cpp unit/damage_test.cpp unit/save_test.cpp
     unit/yoyo_test.cpp unit/objects_test.cpp
@@ -36,9 +36,10 @@ add_executable(gd_tests
     ${PROJECT_SOURCE_DIR}/src/app/room_viewer.cpp
     ${PROJECT_SOURCE_DIR}/src/app/play_session.cpp
     ${PROJECT_SOURCE_DIR}/src/app/program.cpp)
-target_compile_definitions(gd_tests PRIVATE GD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_compile_definitions(gd_tests PRIVATE GD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    GD_LIBARCHIVE_TESTS="${libarchive_SOURCE_DIR}/libarchive/test")
 target_link_libraries(gd_tests PRIVATE gd_config gd_input gd_import gd_render gd_audio gd_save
-    doctest::doctest)
+    gd_libarchive doctest::doctest)
 gd_copy_runtime_dlls(gd_tests)
 add_test(NAME unit COMMAND gd_tests)
 

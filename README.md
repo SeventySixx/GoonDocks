@@ -25,9 +25,10 @@ The game is fully playable from the title screen to the ending.
 - Retro display filters
 - Quick saves in four slots, usable across builds and systems
 - Switching between window and full screen with Alt+Enter
+- The ROM can be given inside an archive (zip, rar, 7z, tar.gz and others)
 - Native Windows and Linux support
 
-Quick saves and Alt+Enter are newer than version 0.1.0: they come with the next release, or by
+Quick saves, Alt+Enter and archives are newer than version 0.1.0: they come with the next release, or by
 building from source.
 
 Accuracy is checked through frame-by-frame comparisons with the original game and manual playtesting. Minor timing differences remain.
@@ -57,6 +58,9 @@ The Linux release requires an x86-64 system with glibc 2.35 or later (Ubuntu 22.
 On first launch, GoonDocks opens the setup window.
 
 Drag and drop your *The Goonies II (USA)* ROM into the window, or browse for the file, then click **PLAY**.
+The ROM may be the `.nes` file itself or an archive holding it: zip, rar, 7z, tar (also `.tar.gz`,
+`.tar.bz2`, `.tar.xz`), or a single file compressed with gzip, bzip2 or xz. Archives protected by a
+password or split in several parts are not supported.
 
 The required game assets are extracted locally. This operation normally needs to be performed only once, unless a future release requires a new import.
 
@@ -183,6 +187,9 @@ After losing the last life, press **Start** to continue or **Select** to display
 - SDL3 development files, version 3.4 or later
   - Ubuntu 26.04: `libsdl3-dev`
 
+The first configuration downloads libarchive, zlib, bzip2 and XZ Utils (checked against fixed
+SHA-256 sums) and builds them for the importers; it takes a few minutes.
+
 ### Build
 
 ```sh
@@ -207,6 +214,8 @@ Alternatively, assets can be imported directly from the command line:
 ```sh
 build/windows-debug/bin/goondocks-import "Goonies II, The (USA).nes"
 ```
+
+The importer takes an archive holding the ROM as well.
 
 By default, assets are stored alongside the importer. If the directory is read-only, the user data directory is used instead.
 
@@ -291,6 +300,9 @@ GoonDocks is licensed under the GNU General Public License, version 3 or later (
 This software is provided without warranty. See [LICENSE](LICENSE) for the full license terms.
 
 The license applies exclusively to the original code and documentation of this project. It does not cover the original game or any data extracted from the cartridge.
+
+The setup window and the command-line importer read archives with
+[libarchive](https://libarchive.org), zlib, bzip2 and liblzma, each under its own permissive licence.
 
 [RetroFX](libs/retrofx/README.md) is licensed under the MIT License. Third-party shaders included in the module are in the public domain.
 

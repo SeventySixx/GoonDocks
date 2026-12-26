@@ -1,6 +1,9 @@
 #include "install.hpp"
 
+#include "archive.hpp"
 #include "rom.hpp"
+
+#include <array>
 
 #include <fstream>
 
@@ -25,6 +28,26 @@ std::optional<std::vector<std::uint8_t>> read_file(const fs::path &path) {
         return std::nullopt;
     }
     return data;
+}
+
+// Whether the file starts like an archive rather than a cartridge dump.
+bool packed(const fs::path &path) {
+    std::array<std::uint8_t, 512> start{};
+    std::ifstream file(path, std::ios::binary);
+    file.read(reinterpret_cast<char *>(start.data()), static_cast<std::streamsize>(start.size()));
+    return is_archive(std::span(start).first(static_cast<std::size_t>(file.gcount())));
+}
+
+// The ROM given, or the one inside the archive given.
+Unpacked read_cartridge(const fs::path &path) {
+    if (!packed(path)) {
+        auto file = read_file(path);
+        return file ? Unpacked{std::move(file), {}}
+                    : Unpacked{std::nullopt, "cannot read " + to_utf8(path)};
+    }
+    return find_in_archive(path, kMaxRomFileSize, [](std::span<const std::uint8_t> data) {
+        return identify_rom(data).error;
+    });
 }
 
 // Writes through a temporary file so that a failure never leaves a partial pack behind.
@@ -80,11 +103,11 @@ InstallResult install(const fs::path &rom_path, const fs::path &directory,
         }
     };
     tell("Reading the cartridge");
-    const auto file = read_file(rom_path);
-    if (!file) {
-        return refuse("cannot read " + to_utf8(rom_path));
+    const Unpacked file = read_cartridge(rom_path);
+    if (!file.file) {
+        return refuse(file.error);
     }
-    const RomResult rom = identify_rom(*file);
+    const RomResult rom = identify_rom(*file.file);
     if (!rom.rom) {
         return refuse(rom.error);
     }
