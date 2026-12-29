@@ -99,18 +99,22 @@ TEST_CASE("filters are switched on, reordered and adjusted from the Mods tab") {
     Menu menu;
     menu.open();
     menu.show(Menu::Tab::Mods);
-    menu.point(1, Menu::kSwitch);
-    const int second = settings.filters.items()[1].effect;
+    menu.point(2, Menu::kSwitch); // The first that can be moved.
+    const int third = settings.filters.items()[2].effect;
     CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
-    CHECK(settings.filters.items()[1].enabled);
-    menu.point(1, Menu::kEarlier);
-    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
-    CHECK(settings.filters.items()[0].effect == second);
-    CHECK(menu.row() == 0); // The cursor follows.
-    CHECK(menu.handle(Command::Accept, settings) == Action::None); // Already first.
-    menu.point(0, Menu::kOptions);
+    CHECK(settings.filters.items()[2].enabled);
+    menu.point(2, Menu::kEarlier); // Not past the fixed ones.
     CHECK(menu.handle(Command::Accept, settings) == Action::None);
-    REQUIRE(menu.editing() == 0);
+    menu.point(2, Menu::kLater);
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(settings.filters.items()[3].effect == third);
+    CHECK(menu.row() == 3); // The cursor follows.
+    CHECK(menu.handle(Command::Left, settings) == Action::None); // To the arrow up.
+    CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
+    CHECK(settings.filters.items()[2].effect == third);
+    menu.point(2, Menu::kOptions);
+    CHECK(menu.handle(Command::Accept, settings) == Action::None);
+    REQUIRE(menu.editing() == 2);
     CHECK(menu.handle(Command::Right, settings) == Action::Changed);
     menu.point(0, 0); // A click left of the value lowers it.
     CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
@@ -131,9 +135,9 @@ TEST_CASE("the last row of Mods switches the see-through menu, on both its pages
     CHECK(menu.handle(Command::Accept, settings) == Action::Changed);
     CHECK(settings.see_through);
     CHECK(gd::parse_settings(gd::write_settings(settings)) == settings);
-    menu.point(1, Menu::kOptions); // Composite video has options.
+    menu.point(2, Menu::kOptions); // Composite video has options.
     CHECK(menu.handle(Command::Accept, settings) == Action::None);
-    REQUIRE(menu.editing() == 1);
+    REQUIRE(menu.editing() == 2);
     menu.point(menu.rows() - 1, 0);
     CHECK(menu.handle(Command::Right, settings) == Action::Changed);
     CHECK_FALSE(settings.see_through);
@@ -142,13 +146,58 @@ TEST_CASE("the last row of Mods switches the see-through menu, on both its pages
 TEST_CASE("a saved chain that misses filters or has nonsense keeps what it can") {
     const retrofx::Chain chain = retrofx::Chain::parse("crt:1:9999,-4;nothing:1:;scanlines:0:0.2");
     REQUIRE(chain.items().size() == retrofx::effects().size());
-    const auto &crt = chain.items()[0];
+    const auto &crt = chain.items()[2];
     CHECK(std::string(retrofx::effects()[static_cast<std::size_t>(crt.effect)].id) == "crt");
     CHECK(crt.enabled);
     CHECK(crt.values[0] == doctest::Approx(0.03)); // Out of range: the default.
     CHECK(crt.values[1] == doctest::Approx(-4));
+    CHECK_FALSE(chain.items()[3].enabled);
+    CHECK(chain.items()[3].values[0] == doctest::Approx(0.2));
+}
+
+TEST_CASE("the edge smoothing filters stay at the head and cannot be moved") {
+    retrofx::Chain chain = retrofx::Chain::parse("crt:1:;scale2x:1:;curved:0:");
+    CHECK(chain.items()[0].effect == 0);
+    CHECK(chain.items()[0].enabled);
+    CHECK(chain.items()[1].effect == 1);
+    CHECK_FALSE(chain.can_move(0, 1));
+    CHECK_FALSE(chain.can_move(1, 1));
+    CHECK_FALSE(chain.move(2, -1));
+    CHECK(chain.move(2, 1));
+}
+
+TEST_CASE("an arrow is there only for a way the filter can go") {
+    gd::Settings settings;
+    Menu menu;
+    menu.open();
+    menu.show(Menu::Tab::Mods);
+    const int last = static_cast<int>(settings.filters.items().size()) - 1;
+    CHECK_FALSE(Menu::column_shown(settings.filters, 0, Menu::kLater));   // Fixed.
+    CHECK_FALSE(Menu::column_shown(settings.filters, 2, Menu::kEarlier)); // Under the fixed ones.
+    CHECK(Menu::column_shown(settings.filters, 2, Menu::kLater));         // Though it is off.
+    CHECK_FALSE(Menu::column_shown(settings.filters, last, Menu::kLater));
+    menu.point(0, Menu::kSwitch);
+    CHECK(menu.handle(Command::Right, settings) == Action::None);
+    CHECK(menu.column() == Menu::kOptions); // Over both.
+    menu.point(2, Menu::kEarlier);
+    CHECK(menu.handle(Command::Accept, settings) == Action::None);
+}
+
+TEST_CASE("of the two edge smoothing filters only one is on") {
+    retrofx::Chain chain;
+    chain.toggle(0); // Scale2x.
+    chain.toggle(1); // xBR.
+    CHECK_FALSE(chain.items()[0].enabled);
+    CHECK(chain.items()[1].enabled);
+    chain.toggle(0);
+    CHECK(chain.items()[0].enabled);
     CHECK_FALSE(chain.items()[1].enabled);
-    CHECK(chain.items()[1].values[0] == doctest::Approx(0.2));
+    chain.toggle(0); // Both may be off.
+    CHECK_FALSE(chain.active());
+    const retrofx::Chain both = retrofx::Chain::parse("xbr:1:;crt:1:;scale2x:1:");
+    CHECK(both.items()[0].enabled); // Scale2x, at the head whatever the line says.
+    CHECK_FALSE(both.items()[1].enabled);
+    CHECK(both.items()[2].enabled);
 }
 
 TEST_CASE("the vibration is switched in the Controls tab, and reset with the buttons") {

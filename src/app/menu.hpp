@@ -21,6 +21,8 @@ public:
     static constexpr int kResetRow = kRumbleRow + 1;
     // Columns of a filter's row in the Mods tab.
     enum ModColumn { kSwitch, kEarlier, kLater, kOptions };
+    // Whether a filter's row has this column: an arrow is there only for a way it can go.
+    [[nodiscard]] static bool column_shown(const retrofx::Chain &chain, int row, int column);
 
     void open();
     void close() { open_ = false; }

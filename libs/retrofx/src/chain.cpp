@@ -37,7 +37,8 @@ constexpr Parameter kCrt[]{{"curve", "Curvature", 0.0F, 0.125F, 0.005F, 0.03F},
                            {"boost", "Brightness", 0.5F, 2.0F, 0.05F, 1.0F}};
 
 constexpr Effect kEffects[]{
-    {"scale2x", "Smooth edges (Scale2x)", {}, 2, false},
+    {"scale2x", "Smooth edges (Scale2x)", {}, 2, false, true, "edges"},
+    {"xbr", "Smooth edges (xBR-mlv4)", {}, 0, false, true, "edges"},
     {"composite", "Composite video", kComposite, 4, true},
     {"persistence", "Phosphor persistence", kPersistence, 1, false},
     {"sharp", "Sharp bilinear", {}, 0, true},
@@ -67,6 +68,14 @@ std::string_view take(std::string_view &text, char separator) {
     return part;
 }
 
+// Whether two entries are alternatives of one another.
+bool rivals(const Item &a, const Item &b) {
+    const char *first = kEffects[a.effect].group;
+    const char *second = kEffects[b.effect].group;
+    return a.effect != b.effect && first != nullptr && second != nullptr &&
+           std::string_view(first) == second;
+}
+
 } // namespace
 
 std::span<const Effect> effects() {
@@ -86,15 +95,29 @@ bool Chain::active() const {
 void Chain::toggle(int position) {
     Item &item = items_.at(static_cast<std::size_t>(position));
     item.enabled = !item.enabled;
+    for (Item &other : items_) {
+        if (item.enabled && rivals(item, other)) {
+            other.enabled = false;
+        }
+    }
+}
+
+bool Chain::can_move(int position, int by) const {
+    const int target = position + by;
+    const int count = static_cast<int>(items_.size());
+    if (position < 0 || position >= count || target < 0 || target >= count) {
+        return false;
+    }
+    return !kEffects[items_[static_cast<std::size_t>(position)].effect].fixed &&
+           !kEffects[items_[static_cast<std::size_t>(target)].effect].fixed;
 }
 
 bool Chain::move(int position, int by) {
-    const int target = position + by;
-    if (target < 0 || target >= static_cast<int>(items_.size())) {
+    if (!can_move(position, by)) {
         return false;
     }
     std::swap(items_.at(static_cast<std::size_t>(position)),
-              items_.at(static_cast<std::size_t>(target)));
+              items_.at(static_cast<std::size_t>(position + by)));
     return true;
 }
 
@@ -173,6 +196,18 @@ Chain Chain::parse(std::string_view text) {
     for (int i = 0; i < static_cast<int>(effects().size()); ++i) {
         if (!known(i)) {
             listed.push_back(fresh(i));
+        }
+    }
+    // The fixed ones first, in their own order; the others as the line has them.
+    std::stable_sort(listed.begin(), listed.end(), [](const Item &a, const Item &b) {
+        const bool first = kEffects[a.effect].fixed;
+        const bool second = kEffects[b.effect].fixed;
+        return first != second ? first : first && a.effect < b.effect;
+    });
+    // Of alternatives the line has both on, the first stays.
+    for (std::size_t i = 0; i < listed.size(); ++i) {
+        for (std::size_t j = i + 1; j < listed.size() && listed[i].enabled; ++j) {
+            listed[j].enabled = listed[j].enabled && !rivals(listed[i], listed[j]);
         }
     }
     Chain chain;

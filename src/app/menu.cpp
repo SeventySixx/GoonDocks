@@ -146,6 +146,13 @@ void Menu::leave_options() {
     editing_ = -1;
 }
 
+bool Menu::column_shown(const retrofx::Chain &chain, int row, int column) {
+    if (column != kEarlier && column != kLater) {
+        return true;
+    }
+    return chain.can_move(row, column == kEarlier ? -1 : 1);
+}
+
 Menu::Action Menu::mods(Command command, Settings &settings) {
     retrofx::Chain &chain = settings.filters;
     const int by = command == Command::Right ? 1 : -1;
@@ -156,10 +163,16 @@ Menu::Action Menu::mods(Command command, Settings &settings) {
         leave_options();
         return Action::None;
     }
-    if (command == Command::Up) {
-        --row_; // From the first row to the tabs.
-    } else if (command == Command::Down) {
-        row_ = row_ + 1 >= rows() ? -1 : row_ + 1;
+    if (command == Command::Up || command == Command::Down) {
+        if (command == Command::Up) {
+            --row_; // From the first row to the tabs.
+        } else {
+            row_ = row_ + 1 >= rows() ? -1 : row_ + 1;
+        }
+        const bool filter = editing_ < 0 && row_ >= 0 && row_ + 1 < rows();
+        if (filter && !column_shown(chain, row_, column_)) {
+            column_ = kSwitch; // Not left on an arrow that is not there.
+        }
     } else if (row_ == rows() - 1) {
         settings.see_through = !settings.see_through;
         return Action::Changed;
@@ -180,13 +193,18 @@ Menu::Action Menu::mods(Command command, Settings &settings) {
             leave_options();
         }
     } else if (command == Command::Left || command == Command::Right) {
-        column_ = std::clamp(column_ + by, 0, static_cast<int>(kOptions));
+        // Over the arrows that are not there.
+        int next = column_ + by;
+        while (next > kSwitch && next < kOptions && !column_shown(chain, row_, next)) {
+            next += by;
+        }
+        column_ = std::clamp(next, 0, static_cast<int>(kOptions));
     } else if (column_ == kSwitch) {
         chain.toggle(row_);
         return Action::Changed;
     } else if (column_ == kEarlier || column_ == kLater) {
         const int step = column_ == kEarlier ? -1 : 1;
-        if (chain.move(row_, step)) {
+        if (column_shown(chain, row_, column_) && chain.move(row_, step)) {
             row_ += step; // The cursor goes with the filter.
             return Action::Changed;
         }

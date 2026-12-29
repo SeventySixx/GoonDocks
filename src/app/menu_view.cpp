@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace gd {
 namespace {
@@ -34,6 +35,8 @@ SDL_FRect row_area(int row) {
 
 // The Controls tab has more rows than the others, closer together.
 constexpr float kBindingHeight = 16;
+// So does the list of filters.
+constexpr float kModHeight = 18;
 
 // The General tab's rows leave room on their right for the picture of the save slot.
 SDL_FRect row_area(Menu::Tab tab, int row) {
@@ -44,6 +47,9 @@ SDL_FRect row_area(Menu::Tab tab, int row) {
     } else if (tab == Menu::Tab::Controls) {
         area.y = kRowTop + static_cast<float>(row) * kBindingHeight;
         area.h = kBindingHeight;
+    } else if (tab == Menu::Tab::Mods) {
+        area.y = kRowTop + static_cast<float>(row) * kModHeight;
+        area.h = kModHeight - 2;
     }
     return area;
 }
@@ -54,7 +60,8 @@ constexpr std::array<SDL_FRect, 4> kModColumns{{{70, 0, 236, 0}, {310, 0, 28, 0}
 
 SDL_FRect mod_area(int row, int column) {
     const SDL_FRect &across = kModColumns[static_cast<std::size_t>(column)];
-    return {across.x, row_area(row).y, across.w, row_area(row).h};
+    return {across.x, row_area(Menu::Tab::Mods, row).y, across.w,
+            row_area(Menu::Tab::Mods, row).h};
 }
 
 // On a see-through sheet the inks turn light, with a dark edge, to be read over any picture.
@@ -99,10 +106,53 @@ void label(SDL_Renderer *renderer, float x, float y, SDL_Color color, std::strin
     ui::text(renderer, x, y, 1, color, what);
 }
 
+// An open square bracket left of the switches, joining those of filters that are alternatives of
+// one another, wherever they are in the list.
+void brackets(SDL_Renderer *renderer, const std::vector<retrofx::Item> &items, bool edged) {
+    constexpr float kSpine = 64;
+    const auto group = [&items](std::size_t row) {
+        const char *name = retrofx::effects()[static_cast<std::size_t>(items[row].effect)].group;
+        return std::string_view(name != nullptr ? name : "");
+    };
+    const auto middle = [](std::size_t row) {
+        return row_area(Menu::Tab::Mods, static_cast<int>(row)).y + 8;
+    };
+    for (std::size_t first = 0; first < items.size(); ++first) {
+        std::size_t last = first;
+        bool seen = false; // Drawn already, from an earlier row.
+        for (std::size_t other = 0; other < items.size(); ++other) {
+            if (!group(first).empty() && group(other) == group(first)) {
+                seen = seen || other < first;
+                last = other > last ? other : last;
+            }
+        }
+        if (seen || last == first) {
+            continue;
+        }
+        // Twice where the sheet is see-through: the dark edge first, then the light ink over it.
+        for (const float grow : {1.0F, 0.0F}) {
+            if (grow > 0 && !edged) {
+                continue;
+            }
+            const SDL_Color ink =
+                grow > 0 ? kEdge : (edged ? over_picture(ui::kInk) : ui::kInk);
+            const auto bar = [&](float x, float y, float w, float h) {
+                ui::fill(renderer, x - grow, y - grow, w + 2 * grow, h + 2 * grow, ink);
+            };
+            bar(kSpine, middle(first) - 1, 2, middle(last) - middle(first) + 2);
+            for (std::size_t row = first; row <= last; ++row) {
+                if (group(row) == group(first)) {
+                    bar(kSpine + 2, middle(row) - 1, 8, 2);
+                }
+            }
+        }
+    }
+}
+
 // The last row of Mods, on both its pages.
 void see_through_row(SDL_Renderer *renderer, const Menu &menu, const Settings &settings) {
     using namespace ui;
-    const SDL_FRect area = row_area(menu.rows() - 1);
+    const SDL_FRect area = row_area(Menu::Tab::Mods, menu.rows() - 1);
     if (menu.row() == menu.rows() - 1) {
         fill(renderer, area.x, area.y, area.w, area.h, {168, 40, 24, 56});
     }
@@ -127,7 +177,7 @@ void draw_mods(SDL_Renderer *renderer, const Menu &menu, const Settings &setting
         label(renderer, 256, kRowTop - 16, kBlood, effect.name, edged);
         const int count = static_cast<int>(effect.parameters.size());
         for (int row = 0; row + 1 < menu.rows(); ++row) {
-            const SDL_FRect area = row_area(row);
+            const SDL_FRect area = row_area(Menu::Tab::Mods, row);
             if (menu.row() == row) {
                 fill(renderer, area.x, area.y, area.w, area.h, kMark);
             }
@@ -158,24 +208,28 @@ void draw_mods(SDL_Renderer *renderer, const Menu &menu, const Settings &setting
     for (int row = 0; row < static_cast<int>(items.size()); ++row) {
         const auto &item = items[static_cast<std::size_t>(row)];
         const auto &effect = retrofx::effects()[static_cast<std::size_t>(item.effect)];
-        if (menu.row() == row) {
+        if (menu.row() == row && Menu::column_shown(settings.filters, row, menu.column())) {
             const SDL_FRect area = mod_area(row, menu.column());
             fill(renderer, area.x, area.y, area.w, area.h, kMark);
         }
-        const float y = row_area(row).y + 5;
-        const float box = row_area(row).y + 3;
+        const float y = row_area(Menu::Tab::Mods, row).y + 5;
+        const float box = row_area(Menu::Tab::Mods, row).y + 3;
         fill(renderer, 76, box, 12, 12, kInk);
         fill(renderer, 78, box + 2, 8, 8, item.enabled ? kBlood : kBone);
         const std::string name = effect.name;
         label(renderer, 96 + static_cast<float>(name.size()) * 4, y,
               item.enabled ? kInk : kFadedInk, name, edged);
-        arrow(renderer, 324, box + 2, true, row > 0 ? kInk : kFadedInk, edged);
-        arrow(renderer, 356, box + 2, false,
-              row + 1 < static_cast<int>(items.size()) ? kInk : kFadedInk, edged);
+        if (Menu::column_shown(settings.filters, row, Menu::kEarlier)) {
+            arrow(renderer, 324, box + 2, true, kInk, edged);
+        }
+        if (Menu::column_shown(settings.filters, row, Menu::kLater)) {
+            arrow(renderer, 356, box + 2, false, kInk, edged);
+        }
         if (!effect.parameters.empty()) {
             label(renderer, 412, y, kInk, "options", edged);
         }
     }
+    brackets(renderer, items, edged);
     see_through_row(renderer, menu, settings);
 }
 

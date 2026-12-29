@@ -153,6 +153,9 @@ The **Mods** tab includes a selection of filters inspired by classic display har
 *Incoming in 0.6.0:* phosphor persistence, CRT masks (aperture grille, slots, dots), chromatic
 aberration and a curved screen with a frame.
 
+*Coming after 0.6.0:* a second edge smoothing filter, xBR-mlv4, which also follows long slopes.
+Of the two edge smoothing filters one can be on at a time, and they stay at the top of the list.
+
 Multiple filters can be enabled, combined, reordered and configured individually. Filters are applied from top to bottom.
 
 The **See-through menu** option keeps the game visible behind the settings menu, allowing changes to be previewed in real time.
@@ -332,10 +335,10 @@ The license applies exclusively to the original code and documentation of this p
 The setup window and the command-line importer read archives with
 [libarchive](https://libarchive.org), zlib, bzip2 and liblzma, each under its own permissive licence.
 
-[RetroFX](libs/retrofx/README.md) is licensed under the MIT License. Third-party shaders included in the module are in the public domain.
+[RetroFX](libs/retrofx/README.md) is licensed under the MIT License. Third-party shaders included in the module are in the public domain, or MIT (xBR).
 
 The filters taken from others are sharp bilinear (Themaister), lcd3x (Gigaherz) and CRT (Timothy
-Lottes), from [libretro slang-shaders](https://github.com/libretro/slang-shaders). The licences of the
+Lottes), and xBR-mlv4 (Hyllian, MIT), from [libretro slang-shaders](https://github.com/libretro/slang-shaders). The licences of the
 software inside the packages are in [THIRD-PARTY.txt](packaging/THIRD-PARTY.txt).
 
 

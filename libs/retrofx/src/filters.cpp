@@ -14,10 +14,18 @@ struct Code {
     const char *id;
     std::span<const unsigned char> dxil;
     std::span<const unsigned char> spirv;
+    // A filter of several passes has an entry for each, in order. All but the last make a picture
+    // this many times the one the filter began with.
+    int times = 0;
+    // The pass also reads, as its second texture, the picture the filter began with.
+    bool original = false;
 };
 
-#define RETROFX_CODE(id, file) {id, code::file##_dxil, code::file##_spirv}
+#define RETROFX_CODE(id, file, ...) {id, code::file##_dxil, code::file##_spirv, __VA_ARGS__}
 const Code kCode[]{RETROFX_CODE("scale2x", scale2x),        RETROFX_CODE("composite", composite),
+                   RETROFX_CODE("xbr", xbr_mlv4_pass1, 1), RETROFX_CODE("xbr", xbr_mlv4_pass2, 1, true),
+                   RETROFX_CODE("xbr", xbr_mlv4_pass3, 2, true),
+                   RETROFX_CODE("xbr", xbr_mlv4_pass4, 0, true),
                    RETROFX_CODE("sharp", sharp_bilinear),   RETROFX_CODE("scanlines", scanlines),
                    RETROFX_CODE("lcd", lcd),                RETROFX_CODE("crt", crt_lottes),
                    RETROFX_CODE("mask", crt_mask),          RETROFX_CODE("aberration", aberration),
@@ -41,6 +49,9 @@ struct Uniforms {
 struct Shader {
     SDL_GPUShader *shader = nullptr;
     SDL_GPURenderState *state = nullptr;
+    const Code *code = nullptr;
+    // Of a pass that reads the original: the texture its state was made with.
+    SDL_GPUTexture *bound = nullptr;
 };
 
 struct Target {
@@ -49,12 +60,20 @@ struct Target {
     int height = 0;
 };
 
+// What a pass needs to read a texture as its second one; null for one SDL keeps in another format
+// behind the scenes.
+SDL_GPUTexture *gpu_texture(SDL_Texture *texture) {
+    return static_cast<SDL_GPUTexture *>(SDL_GetPointerProperty(
+        SDL_GetTextureProperties(texture), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, nullptr));
+}
+
 } // namespace
 
 struct Filters::State {
     SDL_Renderer *renderer = nullptr;
     SDL_GPUDevice *device = nullptr;
-    std::vector<Shader> shaders; // By effect; empty state where one could not be made.
+    SDL_GPUSampler *nearest = nullptr;       // For the second texture of a pass.
+    std::vector<std::vector<Shader>> shaders; // By effect, then by pass.
     std::vector<Target> targets; // By pass.
     std::vector<Shader> events;  // As kEvents.
     Target event_target;
@@ -78,15 +97,57 @@ struct Filters::State {
         }
         info.entrypoint = "main";
         info.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
-        info.num_samplers = 1;
+        info.num_samplers = code.original ? 2 : 1;
         info.num_uniform_buffers = 1;
+        result.code = &code;
         result.shader = SDL_CreateGPUShader(device, &info);
-        if (result.shader != nullptr) {
+        // A pass that reads the original gets its state when the texture is known.
+        if (result.shader != nullptr && !code.original) {
             SDL_GPURenderStateCreateInfo state{};
             state.fragment_shader = result.shader;
             result.state = SDL_CreateGPURenderState(renderer, &state);
         }
         return result;
+    }
+
+    // The state of a pass that reads `original`. It can only be given its textures when made
+    // (SDL changes them later from 3.6 on), so it is made again when they change.
+    bool bind(Shader &pass, SDL_Texture *original) const {
+        SDL_GPUTexture *const texture = gpu_texture(original);
+        if (texture == nullptr || nearest == nullptr) {
+            return false;
+        }
+        if (pass.state != nullptr && pass.bound == texture) {
+            return true;
+        }
+        SDL_FlushRenderer(renderer); // Nothing queued may still use the old state.
+        SDL_DestroyGPURenderState(pass.state);
+        const SDL_GPUTextureSamplerBinding binding{texture, nearest};
+        SDL_GPURenderStateCreateInfo state{};
+        state.fragment_shader = pass.shader;
+        state.num_sampler_bindings = 1;
+        state.sampler_bindings = &binding;
+        pass.state = SDL_CreateGPURenderState(renderer, &state);
+        pass.bound = texture;
+        return pass.state != nullptr;
+    }
+
+    void release(const Shader &shader) const {
+        SDL_DestroyGPURenderState(shader.state);
+        if (shader.shader != nullptr) {
+            SDL_ReleaseGPUShader(device, shader.shader);
+        }
+    }
+
+    // The picture as it is, drawn into a texture of this object.
+    void copy(SDL_Texture *picture, SDL_Texture *into) const {
+        SDL_BlendMode blend = SDL_BLENDMODE_NONE;
+        SDL_GetTextureBlendMode(picture, &blend);
+        SDL_SetTextureBlendMode(picture, SDL_BLENDMODE_NONE);
+        SDL_SetTextureScaleMode(picture, SDL_SCALEMODE_NEAREST);
+        SDL_SetRenderTarget(renderer, into);
+        SDL_RenderTexture(renderer, picture, nullptr, nullptr);
+        SDL_SetTextureBlendMode(picture, blend);
     }
 
     SDL_Texture *target(std::size_t pass, int width, int height) {
@@ -153,18 +214,31 @@ Filters::Filters(SDL_Renderer *renderer) : state_(std::make_unique<State>()) {
     if (state_->device == nullptr) {
         return;
     }
+    SDL_GPUSamplerCreateInfo sampler{};
+    sampler.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sampler.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    state_->nearest = SDL_CreateGPUSampler(state_->device, &sampler); // Nearest by default.
     for (const Effect &effect : effects()) {
-        Shader shader;
+        std::vector<Shader> passes;
+        bool able = true;
         for (const Code &code : kCode) {
             if (std::strcmp(code.id, effect.id) == 0) {
-                shader = state_->load(code);
+                passes.push_back(state_->load(code));
+                const Shader &pass = passes.back();
+                able = able && pass.shader != nullptr && (code.original || pass.state != nullptr);
             }
         }
-        if (shader.state == nullptr && std::strcmp(effect.id, kTrail) != 0) {
+        if ((passes.empty() || !able) && std::strcmp(effect.id, kTrail) != 0) {
             SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "retrofx: no %s filter: %s", effect.id,
                         SDL_GetError());
         }
-        state_->shaders.push_back(shader);
+        if (!able) { // Part of a filter is no filter.
+            for (const Shader &pass : passes) {
+                state_->release(pass);
+            }
+            passes.clear();
+        }
+        state_->shaders.push_back(std::move(passes));
     }
     for (const Code &code : kEvents) {
         state_->events.push_back(state_->load(code));
@@ -181,19 +255,22 @@ Filters::~Filters() {
     }
     SDL_DestroyTexture(state_->event_target.texture);
     SDL_DestroyTexture(state_->trail.texture);
-    for (const auto *shaders : {&state_->shaders, &state_->events}) {
-        for (const Shader &shader : *shaders) {
-            SDL_DestroyGPURenderState(shader.state);
-            if (shader.shader != nullptr) {
-                SDL_ReleaseGPUShader(state_->device, shader.shader);
-            }
+    for (const auto &passes : state_->shaders) {
+        for (const Shader &pass : passes) {
+            state_->release(pass);
         }
+    }
+    for (const Shader &shader : state_->events) {
+        state_->release(shader);
+    }
+    if (state_->nearest != nullptr) {
+        SDL_ReleaseGPUSampler(state_->device, state_->nearest);
     }
 }
 
 bool Filters::available() const {
     return std::any_of(state_->shaders.begin(), state_->shaders.end(),
-                       [](const Shader &shader) { return shader.state != nullptr; });
+                       [](const auto &passes) { return !passes.empty(); });
 }
 
 SDL_Texture *Filters::apply(SDL_Texture *source, int shown_width, int shown_height,
@@ -213,12 +290,12 @@ SDL_Texture *Filters::apply(SDL_Texture *source, int shown_width, int shown_heig
     int width = static_cast<int>(native_width);
     int height = static_cast<int>(native_height);
     bool shown_size = false; // Once a pass works at the size shown, the later ones do too.
-    std::size_t pass = 0;
+    std::size_t used = 0; // Targets taken.
     for (const Item &item : chain.items()) {
         const Effect &effect = effects()[static_cast<std::size_t>(item.effect)];
-        const Shader &shader = state_->shaders[static_cast<std::size_t>(item.effect)];
+        std::vector<Shader> &passes = state_->shaders[static_cast<std::size_t>(item.effect)];
         const bool trail = std::strcmp(effect.id, kTrail) == 0;
-        if (!item.enabled || (!trail && shader.state == nullptr)) {
+        if (!item.enabled || (!trail && passes.empty())) {
             continue;
         }
         shown_size = shown_size || effect.scale == 0;
@@ -237,26 +314,58 @@ SDL_Texture *Filters::apply(SDL_Texture *source, int shown_width, int shown_heig
             }
             continue;
         }
-        SDL_Texture *target = state_->target(pass++, next_width, next_height);
-        if (target == nullptr) {
-            break;
+        // The passes of the filter: each reads the one before.
+        SDL_Texture *original = picture;
+        const bool reread = std::any_of(passes.begin(), passes.end(), [](const Shader &other) {
+            return other.code->original;
+        });
+        if (reread && gpu_texture(picture) == nullptr) {
+            if (SDL_Texture *own = state_->target(used++, width, height)) {
+                state_->copy(picture, own);
+                original = picture = own;
+            }
         }
-        Uniforms uniforms{{static_cast<float>(width), static_cast<float>(height)},
-                          {native_width, native_height},
-                          {static_cast<float>(next_width), static_cast<float>(next_height)},
-                          {},
-                          {}};
-        std::copy(item.values.begin(), item.values.end(), uniforms.parameters);
-        SDL_SetRenderTarget(renderer, target);
-        SDL_SetTextureScaleMode(picture,
-                                effect.linear ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
-        SDL_SetGPURenderStateFragmentUniforms(shader.state, 0, &uniforms, sizeof uniforms);
-        SDL_SetGPURenderState(renderer, shader.state);
-        SDL_RenderTexture(renderer, picture, nullptr, nullptr);
-        SDL_SetGPURenderState(renderer, nullptr);
-        picture = target;
-        width = next_width;
-        height = next_height;
+        const int original_width = width;
+        const int original_height = height;
+        for (Shader &shader : passes) {
+            const Code &code = *shader.code;
+            const int made_width = code.times > 0 ? original_width * code.times : next_width;
+            const int made_height = code.times > 0 ? original_height * code.times : next_height;
+            SDL_Texture *target = state_->target(used++, made_width, made_height);
+            if (target == nullptr || (code.original && !state_->bind(shader, original))) {
+                picture = original; // The filter is left out.
+                width = original_width;
+                height = original_height;
+                break;
+            }
+            // A filter of several passes is told, as native_size, the size it began with.
+            const bool several = passes.size() > 1;
+            Uniforms uniforms{
+                {static_cast<float>(width), static_cast<float>(height)},
+                {several ? static_cast<float>(original_width) : native_width,
+                 several ? static_cast<float>(original_height) : native_height},
+                {static_cast<float>(made_width), static_cast<float>(made_height)},
+                {},
+                {}};
+            std::copy(item.values.begin(), item.values.end(), uniforms.parameters);
+            // Between passes a picture holds numbers, alpha included: nothing may be blended.
+            SDL_BlendMode blend = SDL_BLENDMODE_NONE;
+            SDL_GetTextureBlendMode(picture, &blend);
+            if (several) {
+                SDL_SetTextureBlendMode(picture, SDL_BLENDMODE_NONE);
+            }
+            SDL_SetRenderTarget(renderer, target);
+            SDL_SetTextureScaleMode(picture,
+                                    effect.linear ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+            SDL_SetGPURenderStateFragmentUniforms(shader.state, 0, &uniforms, sizeof uniforms);
+            SDL_SetGPURenderState(renderer, shader.state);
+            SDL_RenderTexture(renderer, picture, nullptr, nullptr);
+            SDL_SetGPURenderState(renderer, nullptr);
+            SDL_SetTextureBlendMode(picture, blend);
+            picture = target;
+            width = made_width;
+            height = made_height;
+        }
     }
     SDL_SetTextureScaleMode(source, source_mode);
     if (picture != source) {
