@@ -9,4 +9,10 @@ void Rewind::record(const save::Snapshot &snapshot) {
     frames_.record(snapshot);
 }
 
+std::optional<save::Snapshot> Rewind::back() {
+    auto earlier = frames_.back();
+    spent_ = frames_.size() == 0;
+    return earlier;
+}
+
 } // namespace gd

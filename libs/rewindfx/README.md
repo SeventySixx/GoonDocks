@@ -21,7 +21,8 @@ C++20, no dependencies.
     if (rewind_held && in_play) {
         if (auto earlier = history.back()) {
             state = std::move(*earlier);
-        }                                    // Else the oldest is reached: the game holds still.
+        }                                    // With size() now 0 the oldest is reached: go on by
+                                             // playing, or hold still, as the game likes.
         queue_audio(tape.rewind());          // Instead of the game's sound.
     } else {
         step(state);

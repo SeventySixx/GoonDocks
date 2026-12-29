@@ -137,7 +137,7 @@ the date and the time.
 
 Holding Backspace or the left trigger takes the game back, at twice its speed, through its last ten
 seconds, with the look and sound of a video tape wound back (the look needs the same graphics card
-as the display filters). It goes on from where the key is let go.
+as the display filters). It goes on from where the key is let go. *After 0.6.0:* when the ten seconds are over, the game goes on by itself.
 
 ### Display filters
 

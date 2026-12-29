@@ -18,12 +18,17 @@ public:
     // going back passes over it.
     void record(const save::Snapshot &snapshot);
     // The game a step earlier, which is then forgotten; nothing when there is no more.
-    [[nodiscard]] std::optional<save::Snapshot> back() { return frames_.back(); }
+    [[nodiscard]] std::optional<save::Snapshot> back();
+    // Whether the last step back reached the first frame kept. The game then goes on, though the
+    // key is still held, until it is let go (release) and pressed again.
+    [[nodiscard]] bool spent() const { return spent_; }
+    void release() { spent_ = false; }
     void clear() { frames_.clear(); }
     [[nodiscard]] std::size_t size() const { return frames_.size(); }
 
 private:
     rewindfx::History<save::Snapshot> frames_{kFrames, kSpeed};
+    bool spent_ = false;
 };
 
 } // namespace gd

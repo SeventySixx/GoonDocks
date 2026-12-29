@@ -44,6 +44,21 @@ TEST_CASE("rewinding goes back through the frames kept, two at a time, and stops
     CHECK_FALSE(rewind.back());
 }
 
+TEST_CASE("a rewind that reaches the first frame is over until the key is let go") {
+    Rewind rewind;
+    for (int frame = 1; frame <= 3; ++frame) {
+        rewind.record(at_frame(frame));
+    }
+    CHECK(rewind.back());
+    CHECK_FALSE(rewind.spent());
+    CHECK(rewind.back()->game.player.x == 1);
+    CHECK(rewind.spent());
+    rewind.record(at_frame(2)); // The game goes on, the key still held.
+    CHECK(rewind.spent());
+    rewind.release();
+    CHECK_FALSE(rewind.spent());
+}
+
 TEST_CASE("rewinding keeps ten seconds, and nothing of a paused or loading game") {
     Rewind rewind;
     for (std::size_t frame = 0; frame < Rewind::kFrames + 7; ++frame) {

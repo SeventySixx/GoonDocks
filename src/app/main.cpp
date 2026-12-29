@@ -635,6 +635,9 @@ int main(int argc, char *argv[]) {
         previous = now;
 
         const bool rewinding = live_input && rewind_held(gamepads, settings);
+        if (!rewinding) {
+            rewind.release();
+        }
         for (int i = 0; i < steps; ++i) {
             if (live_input) {
                 input = read_input(gamepads, settings);
@@ -654,8 +657,9 @@ int main(int argc, char *argv[]) {
                 // The game waits, silent.
             } else if (viewer) {
                 viewer->step(input);
-            } else if (rewinding && session && session->playing_state() != nullptr) {
-                // Back through the last seconds, silent; at their beginning the game holds still.
+            } else if (rewinding && !rewind.spent() && session &&
+                       session->playing_state() != nullptr) {
+                // Back through the last seconds; at their beginning the game goes on by itself.
                 if (const auto earlier = rewind.back()) {
                     session->restore(*earlier);
                     rewound = true;
@@ -697,8 +701,8 @@ int main(int argc, char *argv[]) {
             notice_frames = notice_frames > 0 ? notice_frames - 1 : 0;
         }
 
-        const bool winding = rewinding && !menu.is_open() && !away && session &&
-                             session->playing_state() != nullptr;
+        const bool winding = rewinding && !rewind.spent() && !menu.is_open() && !away &&
+                             session && session->playing_state() != nullptr;
         if (!winding) {
             wound = 0;
         }
