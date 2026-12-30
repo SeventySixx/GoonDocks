@@ -22,6 +22,8 @@ The game is fully playable from the title screen to the ending.
 - Password compatibility with the NES version, in both directions
 - Keyboard and gamepad support
 - Configurable display and audio settings
+- An optional widescreen mode, up to 21:9
+- Eight palettes: the usual one, three worked out from the console's video signal and four made up
 - Retro display filters, with phosphor persistence, CRT masks, chromatic aberration and a curved
   screen among them
 - Rewind through the last ten seconds, with the look and sound of a video tape
@@ -105,7 +107,7 @@ The menu provides access to:
 
 - Keyboard and gamepad configuration
 - Window size and fullscreen mode
-- Display aspect ratio
+- Display aspect ratio, widescreen and palette
 - Audio volume
 - Retro display filters
 - Saving, loading and choosing the save slot
@@ -132,7 +134,25 @@ the date and the time.
 
 Holding Backspace or the left trigger takes the game back, at twice its speed, through its last ten
 seconds, with the look and sound of a video tape wound back (the look needs the same graphics card
-as the display filters). It goes on from where the key is let go. *After 0.6.0:* when the ten seconds are over, the game goes on by itself.
+as the display filters). It goes on from where the key is let go. When the ten seconds are
+over, the game goes on by itself.
+
+### Widescreen
+
+Widescreen, off by default, is turned on in the **Video** tab or with `--widescreen`. The playfield
+then takes the width of the window, up to 21:9; screens that do not scroll stay centred.
+
+It is not only a wider picture: enemies and objects appear and vanish at the new edges, enemies act
+and can be hit there, weapons reach as far, and moving platforms start as soon as they are in sight.
+A wide game therefore does not play exactly like the original. With widescreen off, nothing changes.
+
+### Palettes
+
+The **Palette** row of the **Video** tab, or `--palette`, chooses the colours:
+
+- **Standard**, the default
+- **Composite**, **Vivid** and **Soft**, worked out from the video signal of the console
+- **Pirate**, **Pocket**, **Noir** and **Neon**, made up: four shades each, by brightness alone
 
 ### Display filters
 
@@ -149,8 +169,8 @@ The **Mods** tab includes a selection of filters inspired by classic display har
 - Chromatic aberration
 - Curved screen with a frame
 
-*Coming after 0.6.0:* a second edge smoothing filter, xBR-mlv4, which also follows long slopes.
-Of the two edge smoothing filters one can be on at a time, and they stay at the top of the list.
+There are two edge smoothing filters, Scale2x and xBR-mlv4, the second of which also follows long
+slopes. Of the two edge smoothing filters one can be on at a time, and they stay at the top of the list.
 
 Multiple filters can be enabled, combined, reordered and configured individually. Filters are applied from top to bottom.
 
@@ -259,15 +279,15 @@ On Linux, replace `windows-debug` with `linux-debug` in the paths above.
 ## Command-line options
 
 ```sh
-goondocks [--scale N] [--ntsc-aspect] [--assets DIR] [--area LAYER:AREA] [--screen N] [--view]
+goondocks [--scale N] [--ntsc-aspect] [--widescreen] [--palette NAME] [--assets DIR] [--area LAYER:AREA] [--screen N] [--view]
 ```
 
 | Option | Description |
 | --- | --- |
 | `--scale N` | Set the window scale |
 | `--ntsc-aspect` | Use the original NTSC display aspect ratio |
-| `--widescreen` | Widescreen playfield (after 0.6.0; also in the Video tab) |
-| `--palette NAME` | NES palette: standard, composite, vivid, soft, pirate, pocket, noir or neon (after 0.6.0; also in the Video tab) |
+| `--widescreen` | Widescreen playfield (also in the Video tab) |
+| `--palette NAME` | NES palette: standard, composite, vivid, soft, pirate, pocket, noir or neon (also in the Video tab) |
 | `--assets DIR` | Specify a custom asset directory |
 | `--area LAYER:AREA` | Start directly in a specific area |
 | `--screen N` | Specify the starting screen |
@@ -294,7 +314,7 @@ cmake --build --preset windows-release --target package
 
 On Linux use `linux-release` in both commands, which makes a `.tar.gz` with SDL beside the programs.
 GitHub Actions builds and tests both systems on every push, and a `v*` tag drafts a release with the
-two packages.
+three packages.
 
 ### Documentation
 
