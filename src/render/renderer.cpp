@@ -1,7 +1,7 @@
 #include "render/renderer.hpp"
 
 #include "core/screen.hpp"
-#include "render/nes_palette.hpp"
+#include "core/colors.hpp"
 
 #include <vector>
 
@@ -67,12 +67,15 @@ void Renderer::draw_image(const IndexedImage &image) {
     }
     std::vector<std::uint32_t> pixels(image.size());
     for (std::size_t i = 0; i < image.size(); ++i) {
-        pixels[i] = kNesPalette[image[i] % kNesPalette.size()];
+        pixels[i] = colors_[image[i] % colors_.size()];
     }
     SDL_UpdateTexture(image_.get(), nullptr, pixels.data(),
                       width * static_cast<int>(sizeof(std::uint32_t)));
     if (width < width_) {
-        SDL_SetRenderDrawColor(renderer_.get(), 0, 0, 0, SDL_ALPHA_OPAQUE);
+        const std::uint32_t black = colors_[0x0F]; // Not all palettes have it black.
+        SDL_SetRenderDrawColor(renderer_.get(), static_cast<Uint8>(black >> 16),
+                               static_cast<Uint8>(black >> 8), static_cast<Uint8>(black),
+                               SDL_ALPHA_OPAQUE);
         SDL_RenderClear(renderer_.get());
     }
     const SDL_FRect area{static_cast<float>((width_ - width) / 2), 0,
@@ -83,7 +86,7 @@ void Renderer::draw_image(const IndexedImage &image) {
 SdlPtr<SDL_Texture> Renderer::picture(const IndexedImage &image) const {
     std::vector<std::uint32_t> pixels(image.size());
     for (std::size_t i = 0; i < image.size(); ++i) {
-        pixels[i] = kNesPalette[image[i] % kNesPalette.size()];
+        pixels[i] = colors_[image[i] % colors_.size()];
     }
     SdlPtr<SDL_Texture> texture{SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_XRGB8888,
                                                   SDL_TEXTUREACCESS_STATIC, kScreenWidth,

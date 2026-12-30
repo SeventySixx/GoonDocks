@@ -2,12 +2,16 @@
 
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 namespace gd {
 
 // RGB (0xRRGGBB) of the 64 NES colours. The console outputs a video signal, not RGB, so any table
-// is an approximation; replace it here to change the look.
-inline constexpr std::array<std::uint32_t, 64> kNesPalette{
+// is an approximation: the player chooses one.
+using Palette64 = std::array<std::uint32_t, 64>;
+
+// The table GoonDocks has always used, the standard one.
+inline constexpr Palette64 kNesPalette{
     0x666666, 0x002A88, 0x1412A7, 0x3B00A4, 0x5C007E, 0x6E0040, 0x6C0600, 0x561D00,
     0x333500, 0x0B4800, 0x005200, 0x004F08, 0x00404D, 0x000000, 0x000000, 0x000000,
     0xADADAD, 0x155FD9, 0x4240FF, 0x7527FE, 0xA01ACC, 0xB71E7B, 0xB53120, 0x994E00,
@@ -16,5 +20,16 @@ inline constexpr std::array<std::uint32_t, 64> kNesPalette{
     0xBCBE00, 0x88D800, 0x5CE430, 0x45E082, 0x48CDDE, 0x4F4F4F, 0x000000, 0x000000,
     0xFFFEFF, 0xC0DFFF, 0xD3D2FF, 0xE8C8FF, 0xFBC2FF, 0xFEC4EA, 0xFECCC5, 0xF7D8A5,
     0xE4E594, 0xCFEF96, 0xBDF4AB, 0xB3F3CC, 0xB5EBF2, 0xB8B8B8, 0x000000, 0x000000};
+
+// Composite, Vivid and Soft are worked out from the composite signal of the console. The last four
+// are made up: the standard table's brightnesses in shades of their own.
+enum class ColorSet { Standard, Composite, Vivid, Soft, Pirate, Pocket, Noir, Neon };
+inline constexpr int kColorSets = 8;
+
+[[nodiscard]] Palette64 palette_of(ColorSet set);
+
+// Its name in settings.ini and on the command line, and the way back: Standard if unknown.
+[[nodiscard]] std::string_view name_of(ColorSet set);
+[[nodiscard]] ColorSet color_set(std::string_view name);
 
 } // namespace gd

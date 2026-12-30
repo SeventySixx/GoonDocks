@@ -4,7 +4,7 @@
 //
 //   gd_render_state ASSET_PACK
 #include "assets/asset_pack.hpp"
-#include "render/nes_palette.hpp"
+#include "core/colors.hpp"
 #include "render/play_image.hpp"
 
 #include <algorithm>

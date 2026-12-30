@@ -18,7 +18,7 @@
                of it (libarchive, `cmake/archive.cmake`) -> asset pack
 
 `render` draws a room as NES colour indices (`room_image`, no SDL, testable) and presents it
-through the RGB table in `nes_palette.hpp`; `play_image` adds scrolling and the player's sprite.
+through the RGB table in `core/colors.hpp` (the chosen palette); `play_image` adds scrolling and the player's sprite.
 `app/play_session` runs a `game::GameState` from a chosen screen and draws it; `app/room_viewer` browses the rooms
 (`--view`).
 

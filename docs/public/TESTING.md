@@ -314,6 +314,10 @@ screenshot without filters is 426x240:
 
 Enemies that appear in place need a few hundred frames to do so (`--frames 420`).
 
+## Palettes
+`--palette standard|composite|vivid|soft|pirate|pocket|noir|neon` overrides the saved choice (Video tab, `palette=` in
+`settings.ini`); it applies to screenshots too.
+
 ## The F1 menu
 `goondocks --menu N --frames 3 --screenshot FILE` draws the game with the menu open on tab N (0-4);
 like every frame-limited run it neither reads nor writes `settings.ini` (test `smoke_menu`).

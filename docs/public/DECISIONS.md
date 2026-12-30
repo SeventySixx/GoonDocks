@@ -113,4 +113,9 @@
     Platforms move as soon as they are in sight (the user's choice, so two can be in step where the
     original has them out of step); shuttles turn where they do in the original. A fourth platform
     can be in sight (slot 0, unused by the original).
-    So a wide game is not the original's: one hits, and is shot at, from further away.
+    So a wide game is not the original's: one hits, and is shot at, from further away.
+29. **Palettes (approved):** the table used so far stays the default ("Standard"); Composite, Vivid
+    and Soft are worked out at run time from the console's composite signal (`core/colors.cpp`),
+    with the tint turned to the standard hues. No third-party tables and no `.pal` files (the user
+    chose the computed ones only). Then, at the user's request, four made-up ones (Pirate, Pocket,
+    Noir, Neon): the standard table's brightnesses in four shades each.

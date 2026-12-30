@@ -20,7 +20,7 @@ int Menu::rows() const {
     case Tab::Controls:
         return kResetRow + 1;
     case Tab::Video:
-        return 4; // Window size, fullscreen, picture shape, widescreen.
+        return 5; // Window size, fullscreen, picture shape, widescreen, palette.
     case Tab::Sound:
         return 2; // Volume, mute.
     case Tab::Mods:
@@ -61,6 +61,9 @@ Menu::Action Menu::change(int by, Settings &settings) const {
                                                                              : PixelAspect::Square;
     } else if (tab_ == Tab::Video && row_ == 3) {
         settings.widescreen = !settings.widescreen;
+    } else if (tab_ == Tab::Video && row_ == 4) { // Round and round.
+        settings.colors = static_cast<ColorSet>(
+            (static_cast<int>(settings.colors) + by + kColorSets) % kColorSets);
     } else if (tab_ == Tab::Sound && row_ == 0) {
         settings.volume = std::clamp(settings.volume + by * kVolumeStep, 0, 100);
     } else if (tab_ == Tab::Sound && row_ == 1) {

@@ -391,6 +391,9 @@ int main(int argc, char *argv[]) {
     if (options.widescreen || !live_input) {
         settings.widescreen = options.widescreen;
     }
+    if (!options.palette.empty()) {
+        settings.colors = gd::color_set(options.palette);
+    }
     if (!options.filters.empty()) {
         settings.filters = retrofx::Chain::parse(options.filters);
     }
@@ -399,6 +402,8 @@ int main(int argc, char *argv[]) {
         std::fprintf(stderr, "Renderer creation failed: %s\n", SDL_GetError());
         return 1;
     }
+
+    renderer.set_colors(settings.colors);
 
     const gd::LoadedAssets assets = gd::load_assets(options.assets_directory);
     // A player without (usable) assets is taken to the setup window, which starts the game again.
@@ -590,6 +595,7 @@ int main(int argc, char *argv[]) {
                                             settings.fullscreen, settings.widescreen);
                     }
                     renderer.set_filters(settings.filters);
+                    renderer.set_colors(settings.colors);
                     if (audio) {
                         audio->set_volume(settings.muted ? 0 : settings.volume);
                     }

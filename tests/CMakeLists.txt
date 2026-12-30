@@ -12,7 +12,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 add_executable(gd_tests
     unit/test_main.cpp
     unit/fixed_timestep_test.cpp
-    unit/viewport_test.cpp
+    unit/viewport_test.cpp unit/colors_test.cpp
     unit/command_line_test.cpp
     unit/input_mapping_test.cpp
     unit/asset_pack_test.cpp

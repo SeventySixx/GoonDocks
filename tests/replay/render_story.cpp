@@ -8,7 +8,7 @@
 #include "game/typewriter.hpp"
 #include "render/ending_image.hpp"
 #include "render/interior_image.hpp"
-#include "render/nes_palette.hpp"
+#include "core/colors.hpp"
 #include "render/picture_image.hpp"
 
 #include <cstdio>

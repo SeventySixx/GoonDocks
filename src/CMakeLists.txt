@@ -1,6 +1,6 @@
 # Dependencies point one way only: app -> {render, input, config} -> game -> {assets, core}.
 
-add_library(gd_core STATIC core/fixed_timestep.cpp core/viewport.cpp)
+add_library(gd_core STATIC core/fixed_timestep.cpp core/viewport.cpp core/colors.cpp)
 target_link_libraries(gd_core PUBLIC gd_options)
 
 add_library(gd_assets STATIC assets/asset_pack.cpp)

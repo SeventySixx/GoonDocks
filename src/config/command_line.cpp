@@ -76,7 +76,7 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
         }
         if (name != "--scale" && name != "--frames" && name != "--screenshot" &&
             name != "--assets" && name != "--area" && name != "--screen" &&
-            name != "--press" && name != "--menu" && name != "--filters") {
+            name != "--press" && name != "--menu" && name != "--filters" && name != "--palette") {
             return fail("unknown option: " + std::string(name));
         }
         if (++i == arguments.size()) {
@@ -85,6 +85,10 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
         const std::string_view value = arguments[i];
         if (name == "--filters") {
             options.filters = value;
+            continue;
+        }
+        if (name == "--palette") {
+            options.palette = value;
             continue;
         }
         if (name == "--screenshot") {

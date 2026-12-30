@@ -367,6 +367,11 @@ std::array<std::string, 2> line(Menu::Tab tab, int row, const Settings &settings
         if (row == 3) {
             return {"Widescreen", settings.widescreen ? "On" : "Off"};
         }
+        if (row == 4) {
+            return {"Palette", std::array<const char *, kColorSets>{
+                                   "Standard", "Composite", "Vivid", "Soft", "Pirate",
+                                   "Pocket", "Noir", "Neon"}[static_cast<std::size_t>(settings.colors)]};
+        }
         return {"Pixel shape", settings.pixel_aspect == PixelAspect::Ntsc ? "NTSC TV" : "Square"};
     case Menu::Tab::Sound:
         if (row == 0) {

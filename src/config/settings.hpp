@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/colors.hpp"
 #include "core/input_frame.hpp"
 #include "core/viewport.hpp"
 #include "retrofx/chain.hpp"
@@ -33,6 +34,7 @@ struct Settings {
     bool fullscreen = false;
     PixelAspect pixel_aspect = PixelAspect::Square;
     bool widescreen = false; // The playfield takes the width of the window.
+    ColorSet colors = ColorSet::Standard;
     int volume = 100; // Percent.
     bool muted = false;
     retrofx::Chain filters;

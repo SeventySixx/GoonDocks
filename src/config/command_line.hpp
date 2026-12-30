@@ -27,6 +27,7 @@ struct LaunchOptions {
     bool aspect_given = false;
     bool widescreen = false; // --widescreen: on, whatever was saved.
     std::string filters;          // A chain of screen filters, over the saved one.
+    std::string palette;          // The name of a palette, over the saved one.
     std::optional<int> menu_tab; // Open the menu on this tab at the start, for tests.
     std::optional<int> frame_limit; // Run exactly this many simulation steps, then exit.
     std::string screenshot_path;    // BMP of the last logical frame; needs frame_limit.

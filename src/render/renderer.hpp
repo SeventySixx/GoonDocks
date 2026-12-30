@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/colors.hpp"
 #include "core/viewport.hpp"
 #include "platform/sdl_handles.hpp"
 #include "render/room_image.hpp"
@@ -28,6 +29,8 @@ public:
     void fill_rect(int x, int y, int width, int height, Color color);
     // The width of the frame being drawn: the screen's, or in widescreen what fills the window.
     [[nodiscard]] int width() const { return width_; }
+    // The colours the NES ones are shown in, from the next image on.
+    void set_colors(ColorSet set) { colors_ = palette_of(set); }
     // Covers the whole logical screen; an image narrower than the frame is centred on black.
     void draw_image(const IndexedImage &image);
     // A texture of a logical screen, to be drawn smaller than it is.
@@ -55,6 +58,7 @@ public:
 private:
     void resize(int width); // The canvas the frames are drawn into.
 
+    Palette64 colors_ = kNesPalette;
     PixelAspect aspect_;
     bool wide_ = false;
     int width_ = 0;
