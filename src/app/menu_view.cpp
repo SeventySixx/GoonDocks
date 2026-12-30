@@ -364,6 +364,9 @@ std::array<std::string, 2> line(Menu::Tab tab, int row, const Settings &settings
         if (row == 1) {
             return {"Fullscreen (Alt+Enter)", settings.fullscreen ? "On" : "Off"};
         }
+        if (row == 3) {
+            return {"Widescreen", settings.widescreen ? "On" : "Off"};
+        }
         return {"Pixel shape", settings.pixel_aspect == PixelAspect::Ntsc ? "NTSC TV" : "Square"};
     case Menu::Tab::Sound:
         if (row == 0) {

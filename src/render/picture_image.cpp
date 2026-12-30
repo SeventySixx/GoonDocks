@@ -80,6 +80,46 @@ IndexedImage draw_written(const assets::AssetPack &pack, std::uint8_t id,
     return draw_picture(pack, written);
 }
 
+void draw_caption(const assets::AssetPack &pack, const assets::Picture &picture,
+                  std::string_view words, int x, int y, IndexedImage &image) {
+    constexpr std::uint8_t kWhite = 0x30;
+    constexpr int kFirstLetter = 0x0B; // Of the background tiles of a picture with text.
+    const auto tiles = load_tiles(pack, picture);
+    const int width = static_cast<int>(words.size()) * game::kTileSize;
+    const auto ink = [&](int across, int down) {
+        if (across < 0 || across >= width || down < 0 || down >= game::kTileSize) {
+            return false;
+        }
+        const char letter = words[static_cast<std::size_t>(across / game::kTileSize)];
+        if (letter < 'A' || letter > 'Z') {
+            return false;
+        }
+        const assets::Tile &tile = tiles[static_cast<std::size_t>(kBackgroundTileBase +
+                                                                  kFirstLetter + (letter - 'A'))];
+        return tile[static_cast<std::size_t>(down * game::kTileSize + across % game::kTileSize)] !=
+               0;
+    };
+    for (int down = -1; down <= game::kTileSize; ++down) {
+        for (int across = -1; across <= width; ++across) {
+            const int column = x + across;
+            const int row = y + down;
+            if (column < 0 || column >= kScreenWidth || row < 0 || row >= kScreenHeight) {
+                continue;
+            }
+            bool edge = false;
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    edge = edge || ink(across + dx, down + dy);
+                }
+            }
+            if (edge) {
+                image[static_cast<std::size_t>(row * kScreenWidth + column)] =
+                    ink(across, down) ? kWhite : kBlack;
+            }
+        }
+    }
+}
+
 void draw_menu_pointer(const assets::AssetPack &pack, const assets::Picture &picture, int x, int y,
                        IndexedImage &image) {
     if (picture.colors.size() != assets::kPictureColors) {

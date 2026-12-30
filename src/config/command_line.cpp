@@ -66,6 +66,10 @@ ParseResult parse_command_line(std::span<const std::string_view> arguments) {
             options.aspect_given = true;
             continue;
         }
+        if (name == "--widescreen") {
+            options.widescreen = true;
+            continue;
+        }
         if (name == "--view") {
             options.view_only = true;
             continue;

@@ -113,3 +113,65 @@ TEST_CASE("an enemy enters as the screen scrolls towards it") {
     }
     CHECK(appeared == 0x80); // Its column at the right edge of the screen.
 }
+
+TEST_CASE("the view of a wide image stays within the area") {
+    const Sky sky({.x = 0x180, .y = 100, .type = 0x38}); // Three screens.
+    CHECK_FALSE(view_of(sky.area, 100, 256).wide());
+    CHECK(view_of(sky.area, 0, 426).before == 0); // At the first screen all of it is on the right.
+    CHECK(view_of(sky.area, 0, 426).after == 170);
+    CHECK(view_of(sky.area, 200, 426).before == 85);
+    CHECK(view_of(sky.area, 512, 426).before == 170); // At the last one, on the left.
+}
+
+TEST_CASE("in a wide view a platform is there further out, and moves at once") {
+    const Sky sky({.x = 0x130, .y = 100, .type = 0x3A}); // Right of the original's screen.
+    const View view{0, 170};
+    Objects objects = load_objects(sky.area, 0, {}, {}, view);
+    const auto run = [&](int frames) {
+        for (int i = 0; i < frames; ++i) {
+            step_objects(objects, sky.pack, sky.area, {.view = view}, {.frame = 1}, {},
+                         sky.progress);
+        }
+        return objects.slots[kSlot].x;
+    };
+    const int start = run(1);
+    CHECK(objects.slots[kSlot].type == ObjectType::Timed);
+    CHECK(run(32) > start);
+}
+
+TEST_CASE("a shuttle that appears past where it turns round does not leave for good") {
+    const Sky sky({.x = 0x160, .y = 100, .type = 0x39});
+    const View view{0, 170};
+    Objects objects = load_objects(sky.area, 0, {}, {}, view);
+    for (int i = 0; i < 100; ++i) {
+        step_objects(objects, sky.pack, sky.area, {.view = view}, {.frame = 1}, {}, sky.progress);
+    }
+    CHECK(objects.slots[kSlot].type == ObjectType::Shuttle);
+    CHECK((objects.slots[kSlot].x >> 8) < 0x160);
+}
+
+TEST_CASE("a view widened on the way brings in the platforms now in sight") {
+    const Sky sky({.x = 0x120, .y = 100, .type = 0x38});
+    Objects objects = load_objects(sky.area, 0);
+    CHECK(objects.slots[kSlot].type == ObjectType::None);
+    refit_platforms(objects, sky.area, 0, {0, 170});
+    CHECK(objects.slots[kSlot].type == ObjectType::Bobbing);
+    CHECK((objects.slots[kSlot].x >> 8) == 0x120);
+}
+
+TEST_CASE("enemies that appear in place do so as far as is in sight") {
+    Sky sky({.x = 0x40, .y = 100, .type = 0x38});
+    sky.pack.enemies.resize(2);
+    sky.pack.enemies[1].animations = {0};
+    sky.area.dwellers = {{.x = 0x128, .y = 40, .type = 1, .slot = 0}};
+    for (const View view : {View{}, View{85, 85}}) {
+        Objects objects = load_objects(sky.area, 0, {}, {}, view);
+        objects.slots[kFirstDwellerSlot].delay = 0;
+        step_objects(objects, sky.pack, sky.area, {.view = view}, {.frame = 0}, {}, sky.progress);
+        const Object &dweller = objects.slots[kFirstDwellerSlot];
+        CHECK((dweller.type != ObjectType::None) == view.wide());
+        if (view.wide()) {
+            CHECK((dweller.x >> 8) == 0x128);
+        }
+    }
+}

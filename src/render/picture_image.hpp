@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace gd {
 
@@ -22,6 +23,11 @@ namespace gd {
 // Draws a sprite with a picture's tiles and colours.
 void draw_picture_sprite(const assets::AssetPack &pack, const assets::Picture &picture,
                          const assets::Sprite &sprite, int x, int y, IndexedImage &image);
+
+// Writes capital letters over a picture in its own lettering, white with a black edge, with their
+// top left corner at a screen position.
+void draw_caption(const assets::AssetPack &pack, const assets::Picture &picture,
+                  std::string_view words, int x, int y, IndexedImage &image);
 
 // Puts the menu's pointer (the heart) with its top left corner at a screen position.
 void draw_menu_pointer(const assets::AssetPack &pack, const assets::Picture &picture, int x, int y,

@@ -18,3 +18,13 @@ TEST_CASE("viewport widens pixels for the NTSC aspect") {
 TEST_CASE("viewport shrinks when the output is smaller than the screen") {
     CHECK(compute_viewport(128, 240, PixelAspect::Square) == Viewport{0, 60, 128, 120});
 }
+
+TEST_CASE("widescreen fills the window at the scale of its height, within limits") {
+    using gd::widescreen_width;
+    CHECK(widescreen_width(1280, 720, PixelAspect::Square) == 426);
+    CHECK(widescreen_width(1920, 1080, PixelAspect::Square) == 480);
+    CHECK(widescreen_width(1920, 1080, PixelAspect::Ntsc) == 420);
+    CHECK(widescreen_width(768, 720, PixelAspect::Square) == 256);  // Never under the original.
+    CHECK(widescreen_width(5000, 720, PixelAspect::Square) == 560); // Nor over 21:9.
+    CHECK(compute_viewport(1280, 720, PixelAspect::Square, 426) == Viewport{1, 0, 1278, 720});
+}

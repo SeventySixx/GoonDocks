@@ -4,6 +4,7 @@
 #include "game/collision.hpp"
 
 #include <cstdint>
+#include <algorithm>
 #include <cstdlib>
 #include <optional>
 
@@ -225,18 +226,40 @@ enum Cell : int { kEmpty, kLadder, kSolid, kAlternate };
     return enemy.x >> 8;
 }
 
-// The column as the original keeps it, in a byte.
+// The column as the original keeps it, in a byte, where it says on which side of the screen
+// something off it is. The original drops what goes 64 pixels beyond; in a wide view things are
+// further out than that, and are taken as at that distance.
 [[nodiscard]] int byte_column(const Object &enemy) {
-    return column_of(enemy) & 0xFF;
+    constexpr int kFarthest = 64;
+    return std::clamp(column_of(enemy), -kFarthest, kScreenWidth + kFarthest - 1) & 0xFF;
 }
 
 [[nodiscard]] int player_column(const Surroundings &world) {
     return world.player_x & 0xFF;
 }
 
-// The original keeps one byte of flags for being off the screen, or at its edge.
-[[nodiscard]] bool outside(const Object &enemy) {
-    return column_of(enemy) < 0 || column_of(enemy) >= kScreenWidth || enemy.hidden;
+// The original keeps one byte of flags for being off the screen, or at its edge. In a wide view
+// the screen is all that is in sight.
+[[nodiscard]] bool outside(const Object &enemy, View view) {
+    return column_of(enemy) < -view.before || column_of(enemy) >= kScreenWidth + view.after ||
+           enemy.hidden;
+}
+[[nodiscard]] bool outside(const Object &enemy, const Surroundings &world) {
+    return outside(enemy, world.view);
+}
+
+// The column to reckon with: the original's byte, or in a wide view the column itself, which may
+// be left of the screen or beyond its 256.
+[[nodiscard]] int seen_column(const Object &enemy, View view) {
+    return view.wide() ? column_of(enemy) : byte_column(enemy);
+}
+[[nodiscard]] int seen_column(const Object &enemy, const Surroundings &world) {
+    return seen_column(enemy, world.view);
+}
+
+// Which half of the screen it is in; off it, as the original's byte says.
+[[nodiscard]] bool right_half(const Object &enemy, const Surroundings &world) {
+    return outside(enemy, world) ? byte_column(enemy) >= 0x80 : seen_column(enemy, world) >= 0x80;
 }
 
 void animate(Object &enemy, const Surroundings &world, std::size_t index) {
@@ -285,12 +308,12 @@ void go(Object &enemy, const Surroundings &world, bool rightwards) {
 // 989C: towards the player; off the screen, towards the right half.
 void go_towards_player(Object &enemy, const Surroundings &world) {
     go(enemy, world,
-       outside(enemy) ? byte_column(enemy) >= 0x80 : player_column(world) >= byte_column(enemy));
+       outside(enemy, world) ? byte_column(enemy) >= 0x80 : player_column(world) >= seen_column(enemy, world));
 }
 
 // 98DA.
 void go_to_far_side(Object &enemy, const Surroundings &world) {
-    go(enemy, world, byte_column(enemy) >= 0x80);
+    go(enemy, world, right_half(enemy, world));
 }
 
 // 98E1.
@@ -425,7 +448,7 @@ void jumper(Object &enemy, const Surroundings &world) {
         }
         animate(enemy, world, 0);
         enemy.state = 3;
-        if (outside(enemy)) {
+        if (outside(enemy, world)) {
             go_to_far_side(enemy, world);
         } else {
             switch (world.clock.random & 3) {
@@ -459,14 +482,17 @@ void set_walk_timer(Object &enemy, const Surroundings &world, bool charger) {
 // 92D2: a charge, which makes it fast, and its end.
 void charge(Object &enemy, const Surroundings &world) {
     const int player = player_column(world);
-    const int here = byte_column(enemy);
+    const int here = seen_column(enemy, world);
     if (enemy.timer != 0) {
         if (enemy.animation.delay != 0) {
             --enemy.animation.delay;
         }
         bool over = true;
-        if (!outside(enemy)) {
-            if (enemy.direction != 0) {
+        if (!outside(enemy, world)) {
+            if (world.view.wide()) {
+                over = enemy.direction != 0 ? here <= player - kChargeStop
+                                            : here > player + kChargeStop;
+            } else if (enemy.direction != 0) {
                 const int first = (player - kChargeStop) & 0xFF;
                 over = first - here - (player >= kChargeStop ? 0 : 1) >= 0;
             } else {
@@ -480,15 +506,17 @@ void charge(Object &enemy, const Surroundings &world) {
         }
         return;
     }
-    if (outside(enemy) || (world.slot & 7) != static_cast<std::size_t>(world.clock.frame & 7)) {
+    if (outside(enemy, world) || (world.slot & 7) != static_cast<std::size_t>(world.clock.frame & 7)) {
         return;
     }
     if (std::abs(world.player_y - enemy.y) >= kChargeRows) {
         return;
     }
-    const int left_of = (here - player - 1) & 0xFF;
+    const int left_of = world.view.wide() ? here - player - 1 : (here - player - 1) & 0xFF;
     const bool player_is_left = here > player;
-    const int distance = player_is_left ? left_of : (-left_of) & 0xFF;
+    const int distance = player_is_left        ? left_of
+                         : world.view.wide() ? -left_of
+                                             : (-left_of) & 0xFF;
     if (distance >= kChargeColumns || enemy.direction != (player_is_left ? 1 : 0)) {
         return;
     }
@@ -613,15 +641,15 @@ void bat_hover(Object &enemy, const Surroundings &world) {
     if (enemy.aux == turned_at) {
         return;
     }
-    const int distance = std::abs(player_column(world) - byte_column(enemy));
+    const int distance = std::abs(player_column(world) - seen_column(enemy, world));
     if (distance >= kDiveNear && distance < kDiveFar) {
         enemy.aux = kDiveWait;
         next_state(enemy);
-    } else if (outside(enemy)) {
+    } else if (outside(enemy, world)) {
         go_to_far_side(enemy, world);
-    } else if (byte_column(enemy) < kLeftThird) {
+    } else if (seen_column(enemy, world) < kLeftThird) {
         go(enemy, world, true);
-    } else if (byte_column(enemy) >= kRightThird) {
+    } else if (seen_column(enemy, world) >= kRightThird) {
         go(enemy, world, false);
     }
 }
@@ -679,7 +707,7 @@ void bat(Object &enemy, const Surroundings &world) {
 }
 
 [[nodiscard]] int columns_from_player(const Object &enemy, const Surroundings &world) {
-    return std::abs(player_column(world) - byte_column(enemy));
+    return std::abs(player_column(world) - seen_column(enemy, world));
 }
 
 // 0:866F and 0:963F: a shot, which flies in the way the enemy looks.
@@ -701,7 +729,7 @@ void bat(Object &enemy, const Surroundings &world) {
 
 // 9626: a shot flies and goes out.
 void shot_flight(Object &shot, const Surroundings &world) {
-    if (outside(shot)) {
+    if (outside(shot, world)) {
         shot.type = ObjectType::Removed;
         return;
     }
@@ -728,7 +756,7 @@ void patrol(Object &enemy, const Surroundings &world) {
         look_and_turn(enemy, world, before, false, false);
     }
     // Type 6 only: lines up a shot.
-    if (enemy.state != 3 || outside(enemy) || rows_from_player(enemy, world) >= kShotRows) {
+    if (enemy.state != 3 || outside(enemy, world) || rows_from_player(enemy, world) >= kShotRows) {
         return;
     }
     const int columns = columns_from_player(enemy, world);
@@ -750,7 +778,7 @@ std::optional<Made> shoot(Object &enemy, const Surroundings &world) {
         animate(enemy, world, 0);
         return std::nullopt;
     }
-    if (enemy.shot == kShotFire && !outside(enemy)) {
+    if (enemy.shot == kShotFire && !outside(enemy, world)) {
         return Made{make_shot(enemy, world), kAnySlot};
     }
     return std::nullopt;
@@ -839,12 +867,15 @@ void chaser(Object &enemy, const Surroundings &world) {
 // 0:A55E: where an enemy is in the area, in steps of eight pixels, in a byte.
 [[nodiscard]] int area_column(const Object &enemy, const Surroundings &world) {
     int camera = (world.camera >> 3) & 0xFF;
-    if (outside(enemy)) {
+    if (world.view.wide()) {
+        return std::clamp(camera + (column_of(enemy) >> 3), 0, 0xFF);
+    }
+    if (outside(enemy, world)) {
         // On the other page, a screen away.
         camera =
             byte_column(enemy) < 0x80 ? std::min(camera + 0x20, 0xFF) : std::max(camera - 0x20, 0);
     }
-    return std::min(camera + (byte_column(enemy) >> 3), 0xFF);
+    return std::min(camera + (seen_column(enemy, world) >> 3), 0xFF);
 }
 
 // A594: it looks where it goes,
@@ -854,23 +885,23 @@ void face_movement(Object &enemy) {
 
 // A5A3: or at the player.
 void face_player(Object &enemy, const Surroundings &world) {
-    if (outside(enemy)) {
+    if (outside(enemy, world)) {
         enemy.direction = byte_column(enemy) < 0x80 ? 1 : 0;
     } else {
-        enemy.direction = player_column(world) < byte_column(enemy) ? 1 : 0;
+        enemy.direction = player_column(world) < seen_column(enemy, world) ? 1 : 0;
     }
 }
 
 // A3F3: after a wait, it picks a way: back towards its home, or as it feels.
 void homebody_choose(Object &enemy, const Surroundings &world) {
-    if (outside(enemy)) {
-        go(enemy, world, byte_column(enemy) >= 0x80);
+    if (outside(enemy, world)) {
+        go(enemy, world, right_half(enemy, world));
     } else {
         const int offset = area_column(enemy, world) - enemy.phase;
         const bool left_of_home = offset < 0;
         if (std::abs(offset) >= kHomeRange) {
             go(enemy, world, left_of_home);
-        } else if (byte_column(enemy) < player_column(world)) {
+        } else if (seen_column(enemy, world) < player_column(world)) {
             go(enemy, world, true);
         } else {
             switch (world.clock.random & 3) {
@@ -970,14 +1001,23 @@ void set_column(Object &enemy, int column, bool beyond) {
 }
 
 // 9697: a ghost goes where it waits, out of sight.
-void ghost_hide(Object &enemy) {
-    set_column(enemy, kGhostStartColumn, true);
+void ghost_hide(Object &enemy, View view) {
+    if (view.wide()) {
+        // A page away could still be in sight: just past the side it would be on.
+        constexpr int kPast = 0x10;
+        const int column = kGhostStartColumn >= 0x80 ? -view.before - kPast
+                                                     : kScreenWidth + view.after + kPast;
+        enemy.x = column * 256 + (enemy.x & 0xFF);
+        enemy.hidden = true;
+    } else {
+        set_column(enemy, kGhostStartColumn, true);
+    }
     enemy.y = kGhostStartRow;
 }
 
 // 9716: it faces the player's side.
 void ghost_face(Object &enemy, const Surroundings &world) {
-    enemy.direction = byte_column(enemy) > player_column(world) ? 0 : 1;
+    enemy.direction = seen_column(enemy, world) > player_column(world) ? 0 : 1;
 }
 
 // 9738: it shows at the place it picked.
@@ -989,7 +1029,11 @@ void ghost_show(Object &enemy, const Surroundings &world) {
 
 // 96CA: it shows around the place, closer and closer.
 void ghost_close_in(Object &enemy, const Surroundings &world) {
-    set_column(enemy, byte_column(enemy), false);
+    if (!world.view.wide()) {
+        set_column(enemy, byte_column(enemy), false);
+    } else if (outside(enemy, world)) {
+        set_column(enemy, kGhostStartColumn, false);
+    }
     if (count_down(enemy.fall_limit)) {
         start_chaser_flags(enemy, world);
         enemy.fall_limit = kGhostStay;
@@ -999,13 +1043,13 @@ void ghost_close_in(Object &enemy, const Surroundings &world) {
     const int ring = enemy.fall_limit;
     const int across = (world.clock.frame & 1) != 0 ? ring + enemy.timer : enemy.timer - ring - 1;
     if (across < 0 || across > 0xFF) {
-        ghost_hide(enemy);
+        ghost_hide(enemy, world.view);
         return;
     }
     set_column(enemy, across, false);
     const int down = (world.clock.frame & 2) != 0 ? ring + enemy.shot : enemy.shot - ring;
     if (down < 0 || down > 0xFF || down >= kGhostBottom || down < kGhostTop) {
-        ghost_hide(enemy);
+        ghost_hide(enemy, world.view);
         return;
     }
     enemy.y = down;
@@ -1021,7 +1065,7 @@ void ghost(Object &enemy, const Surroundings &world) {
         animate(enemy, world, 0);
         enemy.flags = 0;
         enemy.phase = kGhostTimes;
-        ghost_hide(enemy);
+        ghost_hide(enemy, world.view);
         break;
     case 1:
         enemy.flags = 0;
@@ -1051,7 +1095,7 @@ void ghost(Object &enemy, const Surroundings &world) {
         } else if (enemy.fall_limit >= kGhostFlicker && (world.clock.frame & 1) == 0) {
             ghost_show(enemy, world);
         } else {
-            ghost_hide(enemy);
+            ghost_hide(enemy, world.view);
         }
         break;
     }
@@ -1063,9 +1107,16 @@ void swooper(Object &enemy, const Surroundings &world) {
     case 0: {
         start_chaser_flags(enemy, world);
         animate(enemy, world, 0);
-        const int column = byte_column(enemy);
-        const int mirrored = column == 0 ? 0xFF : column == 0xFF ? 0 : (0x100 - column) & 0xFF;
-        set_column(enemy, mirrored, column_of(enemy) < 0 || column_of(enemy) >= kScreenWidth);
+        if (world.view.wide()) {
+            // To the other side of what is in sight, as far from it.
+            const int across =
+                kScreenWidth + world.view.after - world.view.before - column_of(enemy);
+            enemy.x = across * 256 + (enemy.x & 0xFF);
+        } else {
+            const int column = byte_column(enemy);
+            const int mirrored = column == 0 ? 0xFF : column == 0xFF ? 0 : (0x100 - column) & 0xFF;
+            set_column(enemy, mirrored, column_of(enemy) < 0 || column_of(enemy) >= kScreenWidth);
+        }
         go_towards_player(enemy, world);
         enemy.y = world.player_y >= kSwooperLowerHalf ? kSwooperLow : kSwooperHigh;
         enemy.gravity = kSwooperGravity;
@@ -1110,7 +1161,7 @@ void brute_choose(Object &enemy, const Surroundings &world) {
 
 // A68C: it keeps a distance from the player.
 void brute_keep_distance(Object &enemy, const Surroundings &world) {
-    if (outside(enemy)) {
+    if (outside(enemy, world)) {
         go_towards_player(enemy, world);
         face_player(enemy, world);
         return;
@@ -1119,7 +1170,7 @@ void brute_keep_distance(Object &enemy, const Surroundings &world) {
         enemy.mark = (enemy.mark - 1) & 0xFF;
         return;
     }
-    const int offset = player_column(world) - byte_column(enemy);
+    const int offset = player_column(world) - seen_column(enemy, world);
     const bool player_is_left = offset < 0;
     const int distance = std::abs(offset);
     if (distance >= kBruteFar) {
@@ -1143,7 +1194,7 @@ void brute_walk(Object &enemy, const Surroundings &world) {
     const Probe probe = look_ahead(enemy, world);
     face_player(enemy, world);
     if (probe.wall) {
-        enemy.mark = ((world.camera & 0xFF) + byte_column(enemy)) & 0xFF;
+        enemy.mark = ((world.camera & 0xFF) + seen_column(enemy, world)) & 0xFF;
         enemy.x = before;
         enemy.state = 4;
         enemy.gravity = kWalkerFallGravity;
@@ -1228,7 +1279,7 @@ void brute(Object &enemy, const Surroundings &world) {
         face_player(enemy, world);
         break;
     case 5:
-        if (std::abs((((world.camera & 0xFF) + byte_column(enemy)) & 0xFF) - enemy.mark) <
+        if (std::abs((((world.camera & 0xFF) + seen_column(enemy, world)) & 0xFF) - enemy.mark) <
             kBruteSame) {
             turn_and_face(enemy, world);
             enemy.state = 2;
@@ -1332,7 +1383,7 @@ std::optional<Made> make_faller(const Object &parent, const Surroundings &world,
     throw_up(child, world);
     roll_gravity(child, world);
     const int across = parent.phase * 8 - world.camera;
-    if (across < 0 || across > 0xFF) {
+    if (across < -world.view.before || across > 0xFF + world.view.after) {
         // 0:AB7F: it is given up only now, and the slot keeps the rest: its hit points go to
         // whoever takes it next without setting them.
         child.type = ObjectType::None;
@@ -1457,7 +1508,7 @@ std::optional<Made> lobber(Object &enemy, const Surroundings &world) {
         start_lobber(enemy, world);
         break;
     case 1:
-        if (!outside(enemy)) {
+        if (!outside(enemy, world)) {
             enemy.shot = 1;
             next_state(enemy);
         }
@@ -1554,7 +1605,7 @@ void trap(Object &enemy, const Surroundings &world) {
         break;
     case 1:
         enemy.concealed = true;
-        if (!outside(enemy) && columns_from_player(enemy, world) < kTrapNear) {
+        if (!outside(enemy, world) && columns_from_player(enemy, world) < kTrapNear) {
             enemy.concealed = false;
             next_state(enemy);
         }
@@ -1630,14 +1681,14 @@ void thief_follow(Object &enemy, const Surroundings &world) {
         --enemy.shot;
     }
     if ((world.clock.frame & 3) == 0 && count_down(enemy.aux)) {
-        send_off(enemy, world.pack, player_column(world));
+        send_off(enemy, world.pack, player_column(world), world.view);
         enemy.fall_limit = 0; // It gives up: it goes upwards.
         return;
     }
     enemy.speed_y = pull(enemy.speed_y, world.player_y >= enemy.y);
     enemy.speed_x =
-        pull(enemy.speed_x, outside(enemy) ? byte_column(enemy) >= 0x80
-                                           : player_column(world) >= byte_column(enemy));
+        pull(enemy.speed_x, outside(enemy, world) ? byte_column(enemy) >= 0x80
+                                           : player_column(world) >= seen_column(enemy, world));
     move_y(enemy);
     move_x(enemy);
 }
@@ -1668,11 +1719,11 @@ void thief(Object &enemy, const Surroundings &world) {
         }
         enemy.gravity = (enemy.gravity - 1) & 0xFF;
         if (enemy.gravity == 0) {
-            send_off(enemy, world.pack, player_column(world));
+            send_off(enemy, world.pack, player_column(world), world.view);
         }
         break;
     default:
-        if (outside(enemy)) {
+        if (outside(enemy, world)) {
             enemy.type = ObjectType::Removed;
             break;
         }
@@ -1748,8 +1799,8 @@ std::optional<Made> licker(Object &enemy, const Surroundings &world) {
         next_state(enemy);
         break;
     case 3:
-        if (!outside(enemy) &&
-            enemy.direction == (player_column(world) < byte_column(enemy) ? 1 : 0) &&
+        if (!outside(enemy, world) &&
+            enemy.direction == (player_column(world) < seen_column(enemy, world) ? 1 : 0) &&
             (world.clock.random & 0x7F) == 0) {
             return make_tongue(enemy, world);
         }
@@ -1869,7 +1920,7 @@ void pickup(Object &object, const Surroundings &world) {
 } // namespace
 
 // AF46: it falls or, if it gave up, goes upwards.
-void send_off(Object &thief, const assets::AssetPack &pack, int player_column) {
+void send_off(Object &thief, const assets::AssetPack &pack, int player_column, View view) {
     const assets::EnemyKind &kind = pack.enemies[kThiefType];
     thief.shot = kThiefFlees;
     if (!kind.animations.empty()) {
@@ -1879,8 +1930,9 @@ void send_off(Object &thief, const assets::AssetPack &pack, int player_column) {
     thief.speed_y = 0;
     thief.gravity = kThiefGravity;
     thief.fall_limit = kThiefGravity;
-    const bool rightwards =
-        outside(thief) ? byte_column(thief) >= 0x80 : (player_column & 0xFF) >= byte_column(thief);
+    const bool rightwards = outside(thief, view)
+                                ? byte_column(thief) >= 0x80
+                                : (player_column & 0xFF) >= seen_column(thief, view);
     thief.direction = rightwards ? 0 : 1;
     thief.speed_x = rightwards ? kind.speed : wrap16(-kind.speed);
     thief.state = 5;
@@ -1926,7 +1978,7 @@ void gunman_set_off(Object &enemy, const Surroundings &world) {
 }
 
 [[nodiscard]] int scrolled_column(const Object &enemy, const Surroundings &world) {
-    return (world.camera + byte_column(enemy)) & 0xFF;
+    return (world.camera + seen_column(enemy, world)) & 0xFF;
 }
 
 // 9EE2: up and forward.
@@ -1944,7 +1996,7 @@ void gunman_step(Object &enemy, const Surroundings &world) {
     const int before = enemy.x;
     move_x(enemy);
     const Probe probe = look_ahead(enemy, world);
-    const bool towards = (player_column(world) >= byte_column(enemy)) == (enemy.direction == 0);
+    const bool towards = (player_column(world) >= seen_column(enemy, world)) == (enemy.direction == 0);
     const auto jump = [&] {
         enemy.x = before;
         enemy.state = 2;
@@ -1957,7 +2009,7 @@ void gunman_step(Object &enemy, const Surroundings &world) {
             enemy.state = 2;
             return;
         }
-        if (!outside(enemy) && towards) {
+        if (!outside(enemy, world) && towards) {
             jump();
             return;
         }
@@ -1975,7 +2027,7 @@ void gunman_step(Object &enemy, const Surroundings &world) {
             go(enemy, world, left_open);
         }
     } else if (probe.wall) {
-        if (!outside(enemy) && towards) {
+        if (!outside(enemy, world) && towards) {
             jump();
         } else {
             enemy.x = before;
@@ -2155,7 +2207,7 @@ void gunman_down(Object &enemy, const Surroundings &world) {
             thrown.speed_y = kBouncerThrow;
         } else {
             // It splits sooner the nearer the player is.
-            const int away = std::abs(player_column(world) - byte_column(parent));
+            const int away = std::abs(player_column(world) - seen_column(parent, world));
             const int wait = away < kSplitterNear ? 0 : (away - kSplitterNear) >> 2;
             thrown.timer = wait != 0 ? wait : kSplitterShortest;
         }
@@ -2176,7 +2228,7 @@ std::optional<Made> climber_throw(Object &enemy, const Surroundings &world) {
         enemy.phase = 1;
         break;
     case 1:
-        if (count_down(enemy.aux) && !outside(enemy)) {
+        if (count_down(enemy.aux) && !outside(enemy, world)) {
             enemy.phase = 2;
             return make_thrown(enemy, world, kBouncerType);
         }
@@ -2265,7 +2317,7 @@ std::optional<Made> gunman_shoot(Object &enemy, const Surroundings &world) {
     case 1:
         if (--enemy.timer == 0) {
             enemy.phase = 2;
-        } else if (enemy.timer == kGunmanFire && !outside(enemy)) {
+        } else if (enemy.timer == kGunmanFire && !outside(enemy, world)) {
             return static_cast<int>(enemy.type) == kGunmanType
                        ? make_bullet(enemy, world)
                        : make_thrown(enemy, world, kSplitterType);
@@ -2403,10 +2455,10 @@ void swoop_start(Object &enemy, const Surroundings &world) {
 // 9C8F: it flies in until it is well on the screen, then takes off after the player.
 void swoop_enter(Object &enemy, const Surroundings &world) {
     move_x(enemy);
-    if (outside(enemy)) {
+    if (outside(enemy, world)) {
         return;
     }
-    const int column = byte_column(enemy);
+    const int column = seen_column(enemy, world);
     if (enemy.direction == 0 ? column < kSwoopRight : column >= kSwoopLeft) {
         return;
     }
@@ -2567,7 +2619,7 @@ void stalker_resume(Object &enemy, const Surroundings &world) {
 
 // A6C4 to A709: it keeps to a distance of the player.
 void stalker_keep_distance(Object &enemy, const Surroundings &world) {
-    const int offset = player_column(world) - byte_column(enemy);
+    const int offset = player_column(world) - seen_column(enemy, world);
     const int distance = std::abs(offset);
     if (distance >= kStalkerFar) {
         go(enemy, world, offset >= 0);
@@ -2590,7 +2642,7 @@ void stalker_at_edge(Object &enemy, const Surroundings &world) {
         next_state(enemy); // Nothing on either side: it falls.
         return;
     }
-    const int distance = std::abs(player_column(world) - byte_column(enemy));
+    const int distance = std::abs(player_column(world) - seen_column(enemy, world));
     if (distance >= kStalkerEdgeFar) {
         go_towards_player(enemy, world);
     } else if (distance < kStalkerEdgeNear) {
@@ -2622,7 +2674,7 @@ void stalker_walk(Object &enemy, const Surroundings &world) {
     } else if (count_down(enemy.timer)) {
         enemy.state = 6;
         enemy.phase = 0;
-    } else if (outside(enemy)) {
+    } else if (outside(enemy, world)) {
         go_towards_player(enemy, world);
         face_player(enemy, world);
     } else if (enemy.mark != 0) {

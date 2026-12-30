@@ -207,7 +207,7 @@ private:
 
     // Lands on a platform or stays on one. True if that settles what holds the player up.
     bool stand_on_platform() {
-        for (std::size_t i = kFirstPlatformSlot; i < kFirstPlatformSlot + kPlatformSlots; ++i) {
+        for (const std::size_t i : kPlatformSlotsWide) {
             Object &platform = objects_.slots[i];
             if (platform.type == ObjectType::None || platform.type == ObjectType::Removed ||
                 platform.hidden) {

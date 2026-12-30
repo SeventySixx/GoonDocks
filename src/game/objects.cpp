@@ -84,16 +84,24 @@ void bob(Object &object) {
 }
 
 // Off screen, a shuttle also turns a little beyond the side it is leaving.
-[[nodiscard]] bool gone_too_far(const Object &object) {
-    const int column = column_of(object) & 0xFF;
-    if (!object.hidden) {
+[[nodiscard]] bool gone_too_far(const Object &object, View view) {
+    const int at = column_of(object);
+    const int column = at & 0xFF;
+    // By the original's screen whatever is in sight, so that its way is the original's.
+    if (at >= kEdge && at < kScreenWidth - kEdge) {
         return false;
+    }
+    // In a wide view it can appear beyond where the original turns it round: there it does at
+    // once, instead of going off for good.
+    if (view.wide()) {
+        return object.direction == 0 ? at >= kScreenWidth + 0x38 : at < -0x38;
     }
     return object.direction == 0 ? column >= 0x38 && column < 0x41
                                  : column >= 0xC0 && column < 0xC8;
 }
 
-void shuttle(Object &object, const assets::AssetPack &pack, const assets::Area &area, int camera) {
+void shuttle(Object &object, const assets::AssetPack &pack, const assets::Area &area, int camera,
+             View view) {
     switch (object.state) {
     case 0:
         prepare(object);
@@ -101,7 +109,7 @@ void shuttle(Object &object, const assets::AssetPack &pack, const assets::Area &
         break;
     case 1:
         object.x += object.speed_x;
-        if (gone_too_far(object) || wall_ahead(object, pack, area, camera)) {
+        if (gone_too_far(object, view) || wall_ahead(object, pack, area, camera)) {
             object.speed_x = 0;
             object.timer = kTurnFrames;
             object.state = 2;
@@ -158,13 +166,14 @@ void free_slot(Object &object, int delay) {
 }
 
 // Follows the camera, which moved `shift` pixels to the left, and drops what went too far.
-void scroll(Object &object, int shift) {
+void scroll(Object &object, int shift, View view) {
     bool gone = object.y < kTopRow || object.y >= kBottomRow;
     if (!gone) {
         object.x += shift * kSubpixels;
         const int column = column_of(object);
-        object.hidden = column < kEdge || column >= kScreenWidth - kEdge;
-        gone = column < -kMargin || column >= kScreenWidth + kMargin;
+        object.hidden = column < kEdge - view.before || column >= kScreenWidth - kEdge + view.after;
+        gone = column < -kMargin - view.before ||
+               column >= kScreenWidth + kMargin + view.after;
     }
     // A shuttle waiting to turn back stays.
     if (gone && !(object.type == ObjectType::Shuttle && object.state == 2)) {
@@ -200,6 +209,7 @@ struct Holdings {
 std::optional<Made> update(Object &object, std::size_t slot, const assets::AssetPack &pack,
                            const assets::Area &area, int camera, int shift, Clock clock,
                            Viewer player, std::span<const Object> everyone, Holdings holdings) {
+    const View view = player.view;
     std::optional<Made> made;
     if (object.cooldown > 0) {
         --object.cooldown;
@@ -209,7 +219,7 @@ std::optional<Made> update(Object &object, std::size_t slot, const assets::Asset
         bob(object);
         break;
     case ObjectType::Shuttle:
-        shuttle(object, pack, area, camera);
+        shuttle(object, pack, area, camera, view);
         break;
     case ObjectType::Timed:
         timed(object);
@@ -239,12 +249,12 @@ std::optional<Made> update(Object &object, std::size_t slot, const assets::Asset
             made = step_enemy(object,
                               {slot, everyone, pack, area, camera / kSubpixels, player.x, player.y,
                                clock, holdings.inventory, holdings.progress, player.water, holdings.sounds,
-                               holdings.blast});
+                               holdings.blast, view});
         }
         break;
     }
     const bool burster = object.type == ObjectType::Burster && slot == kFirstDwellerSlot;
-    scroll(object, shift);
+    scroll(object, shift, view);
     if (burster && object.type == ObjectType::Removed) {
         free_slot(object, 4 + (clock.random & 7));
         return made;
@@ -257,10 +267,13 @@ std::optional<Made> update(Object &object, std::size_t slot, const assets::Asset
 }
 
 // Puts a record of the list in a free slot, unless it is in one already.
-void appear(Objects &objects, const assets::Area &area, int index, int camera_column) {
+void appear(Objects &objects, const assets::Area &area, int index, int camera_column, View view) {
     const assets::PlatformSpawn &spawn = area.platforms[static_cast<std::size_t>(index)];
     Object *free = nullptr;
-    for (std::size_t i = kFirstPlatformSlot; i < kFirstPlatformSlot + kPlatformSlots; ++i) {
+    for (const std::size_t i : kPlatformSlotsWide) {
+        if (i == 0 && !view.wide()) {
+            continue;
+        }
         Object &object = objects.slots[i];
         if (object.type == ObjectType::None) {
             free = free == nullptr ? &object : free;
@@ -274,7 +287,8 @@ void appear(Objects &objects, const assets::Area &area, int index, int camera_co
     // The fractions and the cooldown of whatever was in the slot stay, as in the original.
     free->type = static_cast<ObjectType>(spawn.type);
     free->entry = static_cast<std::uint8_t>(index + 1);
-    free->x = ((spawn.x - camera_column) & 0xFF) * kSubpixels + (free->x & 0xFF);
+    const int column = view.wide() ? spawn.x - camera_column : (spawn.x - camera_column) & 0xFF;
+    free->x = column * kSubpixels + (free->x & 0xFF);
     free->y = spawn.y;
     free->state = 0;
     free->hidden = false;
@@ -282,28 +296,28 @@ void appear(Objects &objects, const assets::Area &area, int index, int camera_co
 }
 
 // Moves the window over the list along with the camera, one record a frame.
-void follow_camera(Objects &objects, const assets::Area &area, int camera) {
+void follow_camera(Objects &objects, const assets::Area &area, int camera, View view) {
     const int camera_column = camera / kSubpixels;
     const int count = static_cast<int>(area.platforms.size());
     const auto column = [&area](int index) {
         return static_cast<int>(area.platforms[static_cast<std::size_t>(index)].x);
     };
-    const int left = camera_column + kWindowLeft;
-    const int right = camera_column + kWindowRight;
+    const int left = camera_column + kWindowLeft - view.before;
+    const int right = camera_column + kWindowRight + view.after;
     // Any movement counts, even one within a pixel.
     if (camera > objects.scroll) {
         if (objects.first < count && column(objects.first) < left) {
             ++objects.first;
         }
         if (objects.last < count && column(objects.last) <= right) {
-            appear(objects, area, objects.last++, camera_column);
+            appear(objects, area, objects.last++, camera_column, view);
         }
     } else if (camera < objects.scroll) {
         if (objects.last > 0 && column(objects.last - 1) > right) {
             --objects.last;
         }
         if (objects.first > 0 && column(objects.first - 1) >= left) {
-            appear(objects, area, --objects.first, camera_column);
+            appear(objects, area, --objects.first, camera_column, view);
         }
     }
 }
@@ -343,21 +357,31 @@ void look_for_dwellers(Objects &objects, const assets::AssetPack &pack, const as
     const int base = camera / kListColumn * kListColumn;
     // The lists are not quite in order: everything after the first record right of the camera
     // is looked at, up to one out of reach.
+    // In a wide view, as far as is in sight on either side.
+    const View view = viewer.view;
+    const int from = base - view.before;
+    const int reach = base + kDwellerReach + view.after;
     const auto first = std::find_if(area.dwellers.begin(), area.dwellers.end(),
-                                    [base](const auto &spawn) { return spawn.x > base; });
-    for (auto spawn = first; spawn != area.dwellers.end() && spawn->x <= base + kDwellerReach;
-         ++spawn) {
+                                    [from](const auto &spawn) { return spawn.x > from; });
+    for (auto spawn = first; spawn != area.dwellers.end() && spawn->x <= reach; ++spawn) {
         Object &object = objects.slots[kFirstDwellerSlot + spawn->slot];
         if (object.type != ObjectType::None) {
             continue;
         }
         if (--object.delay < 0) {
-            const int column = ((spawn->x & 0xFF) - (camera & 0xFF)) & 0xFF;
-            place_enemy(object, pack, *spawn, column, viewer.camera);
-            object.x &= 0xFFFF; // Never left of the screen: it wraps to the other side.
+            if (view.wide()) {
+                place_enemy(object, pack, *spawn, spawn->x - camera, viewer.camera);
+                object.hidden = column_of(object) < -view.before ||
+                                column_of(object) >= kScreenWidth + view.after;
+            } else {
+                const int column = ((spawn->x & 0xFF) - (camera & 0xFF)) & 0xFF;
+                place_enemy(object, pack, *spawn, column, viewer.camera);
+                object.x &= 0xFFFF; // Never left of the screen: it wraps to the other side.
+            }
         }
         // The original also checks a slot still waiting, where its last enemy was.
-        if (std::abs(viewer.x / kSubpixels - (column_of(object) & 0xFF)) < kPersonalSpace &&
+        const int column = view.wide() ? column_of(object) : column_of(object) & 0xFF;
+        if (std::abs(viewer.x / kSubpixels - column) < kPersonalSpace &&
             std::abs(viewer.y / kSubpixels - object.y) < kPersonalSpace) {
             free_slot(object, kRetryDelay);
         }
@@ -376,7 +400,7 @@ void look_for_dwellers(Objects &objects, const assets::AssetPack &pack, const as
 }
 
 // Turns the cursor round when the camera changes direction.
-void turn_cursor(Objects &objects, const assets::Area &area, bool rightwards) {
+void turn_cursor(Objects &objects, const assets::Area &area, bool rightwards, View view) {
     if (objects.rightwards == rightwards) {
         return;
     }
@@ -384,7 +408,8 @@ void turn_cursor(Objects &objects, const assets::Area &area, bool rightwards) {
     const bool aligned = objects.checked_camera % kListColumn == 0;
     int index = objects.cursor;
     if (rightwards) {
-        const int target = at + 0x26 > 0xFF ? 0xFE : at + 0x26;
+        const int reach = 0x26 + view.after / kListColumn;
+        const int target = at + reach > 0xFF ? 0xFE : at + reach;
         while (column_at(area, index) < target && index < 0x3F) {
             ++index;
         }
@@ -392,7 +417,8 @@ void turn_cursor(Objects &objects, const assets::Area &area, bool rightwards) {
             ++index;
         }
     } else {
-        const int target = std::max(at - 6, at >= 6 ? 0 : 1);
+        const int reach = 6 + view.before / kListColumn;
+        const int target = std::max(at - reach, at >= reach ? 0 : 1);
         while (index >= 0 && column_at(area, index) > target) {
             --index;
         }
@@ -408,7 +434,7 @@ void turn_cursor(Objects &objects, const assets::Area &area, bool rightwards) {
 }
 
 void look_for_intruders(Objects &objects, const assets::AssetPack &pack, const assets::Area &area,
-                        int camera_position, int shift) {
+                        int camera_position, int shift, View view) {
     const int camera = camera_position / kSubpixels;
     objects.scrolled += shift;
     // Leftwards it takes a pixel more than rightwards.
@@ -416,7 +442,7 @@ void look_for_intruders(Objects &objects, const assets::AssetPack &pack, const a
         return;
     }
     objects.scrolled = objects.scrolled > 0 ? kScrollStep : -kScrollStep;
-    turn_cursor(objects, area, objects.scrolled < 0);
+    turn_cursor(objects, area, objects.scrolled < 0, view);
     objects.checked_camera = camera;
     const int index = objects.cursor;
     const int column = column_at(area, index);
@@ -424,13 +450,15 @@ void look_for_intruders(Objects &objects, const assets::AssetPack &pack, const a
         return;
     }
     if (objects.rightwards) {
-        const int reach = list_column(camera) + 0x20;
-        if (reach > 0xFF || reach < column) {
+        // Up to the right edge of what is in sight.
+        const int original = list_column(camera) + 0x20;
+        const int reach = std::min(original + view.after / kListColumn, 0xFE);
+        if (original > 0xFF || reach < column) {
             return;
         }
         ++objects.cursor;
     } else {
-        if (list_column(camera) >= column) {
+        if (list_column(std::max(camera - view.before, 0)) >= column) {
             return;
         }
         --objects.cursor;
@@ -442,7 +470,8 @@ void look_for_intruders(Objects &objects, const assets::AssetPack &pack, const a
     Object &object = objects.slots[kFirstIntruderSlot + spawn.slot];
     if (object.type == ObjectType::None) {
         place_enemy(object, pack, spawn, spawn.x - camera, camera_position);
-        object.hidden = object.x < 0 || column_of(object) >= kScreenWidth;
+        object.hidden = column_of(object) < -view.before ||
+                        column_of(object) >= kScreenWidth + view.after;
     }
 }
 
@@ -465,7 +494,40 @@ void place_made(Objects &objects, const Made &made) {
 
 } // namespace
 
-Objects load_objects(const assets::Area &area, int camera, Clock clock, const Objects &before) {
+View view_of(const assets::Area &area, int camera_column, int width) {
+    if (width <= kScreenWidth) {
+        return {};
+    }
+    const int first = area.first_screen * kScreenWidth;
+    const int length = static_cast<int>(area.screens.size()) * kScreenWidth;
+    const int left = length <= width
+                         ? first - (width - length) / 2
+                         : std::clamp(camera_column - (width - kScreenWidth) / 2, first,
+                                      first + length - width);
+    const int before = std::clamp(camera_column - left, 0, width - kScreenWidth);
+    return {before, width - kScreenWidth - before};
+}
+
+void refit_platforms(Objects &objects, const assets::Area &area, int camera, View view) {
+    const int column = camera / kSubpixels;
+    const int left = column + kWindowLeft - view.before;
+    const int right = column + kWindowRight + view.after;
+    const int count = static_cast<int>(area.platforms.size());
+    const auto left_of = [&](int index, int limit) {
+        return index < count && area.platforms[static_cast<std::size_t>(index)].x < limit;
+    };
+    objects.first = 0;
+    while (left_of(objects.first, left)) {
+        ++objects.first;
+    }
+    objects.last = objects.first;
+    while (left_of(objects.last, right)) {
+        appear(objects, area, objects.last++, column, view);
+    }
+}
+
+Objects load_objects(const assets::Area &area, int camera, Clock clock, const Objects &before,
+                     View view) {
     Objects objects;
     objects.camera = camera / kSubpixels;
     objects.scroll = camera;
@@ -479,7 +541,7 @@ Objects load_objects(const assets::Area &area, int camera, Clock clock, const Ob
             arm.removed = false;
         }
     }
-    for (std::size_t i = kFirstPlatformSlot; i < kFirstPlatformSlot + kPlatformSlots; ++i) {
+    for (const std::size_t i : kPlatformSlotsWide) {
         objects.slots[i].x = before.slots[i].x & 0xFF;
         // So does the fraction of the row a bobbing platform was taking.
         objects.slots[i].base_y = before.slots[i].base_y;
@@ -496,17 +558,7 @@ Objects load_objects(const assets::Area &area, int camera, Clock clock, const Ob
         ++objects.cursor;
     }
     objects.cursor = std::max(objects.cursor - 1, 0);
-    const int count = static_cast<int>(area.platforms.size());
-    const auto left_of = [&](int index, int column) {
-        return index < count && area.platforms[static_cast<std::size_t>(index)].x < column;
-    };
-    while (left_of(objects.first, objects.camera + kWindowLeft)) {
-        ++objects.first;
-    }
-    objects.last = objects.first;
-    while (left_of(objects.last, objects.camera + kWindowRight)) {
-        appear(objects, area, objects.last++, objects.camera);
-    }
+    refit_platforms(objects, area, camera, view);
     return objects;
 }
 
@@ -514,14 +566,14 @@ void step_objects(Objects &objects, const assets::AssetPack &pack, const assets:
                   Viewer viewer, Clock clock, const Inventory &inventory, Progress &progress) {
     const int camera = viewer.camera;
     const int column = camera / kSubpixels;
-    follow_camera(objects, area, camera);
+    follow_camera(objects, area, camera, viewer.view);
     // Like the original, what has just appeared is scrolled with the rest, though it was placed
     // by the camera of this frame.
     const int shift = objects.camera - column;
     if (clock.frame % kDwellerPeriod == 0) {
         look_for_dwellers(objects, pack, area, viewer);
     }
-    look_for_intruders(objects, pack, area, camera, shift);
+    look_for_intruders(objects, pack, area, camera, shift, viewer.view);
     // Read before any enemy acts: they do not move the weapons.
     const bool blast = std::ranges::any_of(objects.arms, [](const Arm &arm) {
         return arm.type == Arm::kBomb && arm.state == 2;
@@ -529,7 +581,8 @@ void step_objects(Objects &objects, const assets::AssetPack &pack, const assets:
     for (std::size_t slot = 0; slot < objects.slots.size(); ++slot) {
         if (const auto made =
                 update(objects.slots[slot], slot, pack, area, camera, shift, clock,
-                       {camera, viewer.x / kSubpixels, viewer.y / kSubpixels, viewer.water},
+                       {camera, viewer.x / kSubpixels, viewer.y / kSubpixels, viewer.water,
+                        viewer.view},
                        objects.slots,
                        {inventory, progress, objects.drop_countdown, objects.sounds, blast})) {
             place_made(objects, *made);

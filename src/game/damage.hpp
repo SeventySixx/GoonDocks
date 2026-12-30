@@ -13,7 +13,7 @@ namespace gd::game {
 // yo-yo on it takes a hit point. Call after step_objects: each enemy slot is checked every fourth
 // frame. A player left with no energy is dead, which is for the caller to deal with.
 void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
-                      const assets::AssetPack &pack, Clock clock);
+                      const assets::AssetPack &pack, Clock clock, View view = {});
 
 // An explosion or a flame hurts the player (a flat damage, knockback and safety as for an enemy).
 void hurt_by_weapon(Player &player, Inventory &inventory, Objects &objects, int damage);

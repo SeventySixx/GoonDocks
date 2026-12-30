@@ -400,7 +400,8 @@ template <typename Archive>
 void fields(Archive &a, const std::string &p, game::GameState &object) {
     auto &[player, objects, inventory, progress, clock, area, visit, door, death, ending, pause,
            previous, up_used, frozen, loading, demo, theme, music, intro_played, area_entered,
-           sounds] = object;
+           sounds, view_width] = object; // The width in sight is the window's: not saved.
+    static_cast<void>(view_width);
     field(a, p + "player", player);
     field(a, p + "objects", objects);
     field(a, p + "inventory", inventory);

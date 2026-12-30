@@ -172,11 +172,27 @@ void step_visit(GameState &state, const assets::AssetPack &pack, InputFrame held
 
 } // namespace
 
+Viewer viewer_of(const GameState &state, const assets::AssetPack &pack) {
+    const Player &player = state.player;
+    return {player.camera, player.x, player.y, player.medium == Medium::Water,
+            view_of(pack.areas[state.area], player.camera / kSubpixels, state.view_width)};
+}
+
+void set_view_width(GameState &state, const assets::AssetPack &pack, int width) {
+    if (state.view_width == width) {
+        return;
+    }
+    state.view_width = width;
+    const Viewer viewer = viewer_of(state, pack);
+    refit_platforms(state.objects, pack.areas[state.area], viewer.camera, viewer.view);
+}
+
 void enter_area(GameState &state, const assets::AssetPack &pack) {
     const assets::Area &area = pack.areas[state.area];
     Player &player = state.player;
     const Objects before = state.objects;
-    state.objects = load_objects(area, player.camera, state.clock);
+    state.objects = load_objects(area, player.camera, state.clock, {},
+                                 viewer_of(state, pack).view);
     state.objects.shots = before.shots;
     state.objects.arms = before.arms;
     state.objects.sounds = before.sounds;
@@ -189,9 +205,8 @@ void enter_area(GameState &state, const assets::AssetPack &pack) {
     }
     // Standing still, the player cannot leave the area.
     static_cast<void>(step_player(player, pack, area, state.objects, {}, {}));
-    step_objects(state.objects, pack, area,
-                 {player.camera, player.x, player.y, player.medium == Medium::Water}, state.clock,
-                 state.inventory, state.progress);
+    step_objects(state.objects, pack, area, viewer_of(state, pack), state.clock, state.inventory,
+                 state.progress);
 }
 
 bool restricts_sounds(const GameState &state) {
@@ -270,9 +285,7 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
     if (!state.visit && !state.door && state.player.state < PlayerState::Diving &&
         state.player.y / kSubpixels >= kOutOfScreenRow) {
         start_death(state, true);
-        step_objects(state.objects, pack, pack.areas[state.area],
-                     {state.player.camera, state.player.x, state.player.y,
-                      state.player.medium == Medium::Water},
+        step_objects(state.objects, pack, pack.areas[state.area], viewer_of(state, pack),
                      state.clock, state.inventory, state.progress);
         step_falling_columns(state.player, state.inventory, state.objects, pack.areas[state.area], false);
         state.objects.crushing = false;
@@ -307,21 +320,23 @@ void advance(GameState &state, const assets::AssetPack &pack, InputFrame input) 
         return;
     }
     // The original updates the objects even on the frame the player leaves them behind.
-    step_yoyo(player, state.objects, pack);
+    const View view = viewer_of(state, pack).view;
+    step_yoyo(player, state.objects, pack, view);
     step_arms(player, state.objects, state.inventory, pack, pack.areas[state.area],
-              state.objects.camera - player.camera / kSubpixels, state.clock.frame);
+              state.objects.camera - player.camera / kSubpixels, state.clock.frame, view);
     open_doors(state.objects, pack, state.area, player.camera / kSubpixels, state.clock.frame);
-    step_objects(state.objects, pack, pack.areas[state.area],
-                 {player.camera, player.x, player.y, player.medium == Medium::Water}, state.clock,
-                 state.inventory, state.progress);
+    step_objects(state.objects, pack, pack.areas[state.area], viewer_of(state, pack),
+                 state.clock, state.inventory, state.progress);
     if (const auto next = cross_area(pack, state.area, exit, player)) {
         state.area = *next;
         state.objects =
-            load_objects(pack.areas[state.area], player.camera, state.clock, state.objects);
+            load_objects(pack.areas[state.area], player.camera, state.clock, state.objects,
+                         viewer_of(state, pack).view);
         state.area_entered = true;
         state.loading = kLoadFrames;
     } else {
-        resolve_contacts(player, state.inventory, state.objects, pack, state.clock);
+        resolve_contacts(player, state.inventory, state.objects, pack, state.clock,
+                         viewer_of(state, pack).view);
         step_falling_columns(player, state.inventory, state.objects, pack.areas[state.area], true);
         warn(state);
         if (state.inventory.energy == 0) {

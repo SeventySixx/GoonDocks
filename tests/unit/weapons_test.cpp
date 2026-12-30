@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+
 using namespace gd;
 using namespace gd::game;
 
@@ -152,3 +154,33 @@ TEST_CASE("the boomerang flies out and comes back to the player") {
     CHECK(objects.shots[0].type == 0);
 }
 
+
+TEST_CASE("in a wide view a shot flies as far as is in sight, and no further") {
+    const assets::AssetPack pack = floor_pack();
+    for (const View view : {View{}, View{0, 170}, View{170, 0}}) {
+        Objects objects;
+        const bool left = view.before > 0;
+        Player player = standing(left ? 40 : 200, 100);
+        player.facing_left = left;
+        Inventory inventory;
+        inventory.weapon = 1;
+        inventory.slingshot_shots = 5;
+        throw_weapon(player, objects, inventory, {});
+        REQUIRE(objects.shots[0].type == Arm::kShot);
+        int lowest = 128;
+        int highest = 128;
+        for (int i = 0; i < 200 && objects.shots[0].type != 0; ++i) {
+            step_arms(player, objects, inventory, pack, pack.areas[0], 0, 1, view);
+            if (objects.shots[0].type != 0) {
+                lowest = std::min(lowest, objects.shots[0].x >> 8);
+                highest = std::max(highest, objects.shots[0].x >> 8);
+            }
+        }
+        CHECK(objects.shots[0].type == 0);
+        CHECK(lowest >= 8 - view.before);
+        CHECK(highest < 248 + view.after);
+        if (view.wide()) {
+            CHECK((left ? lowest < 0 : highest >= 256));
+        }
+    }
+}

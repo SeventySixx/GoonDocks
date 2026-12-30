@@ -58,6 +58,7 @@ void draw_tiles(const assets::AssetPack &pack, const assets::Area &area, std::si
         return;
     }
     const auto tiles = game::compose_tiles(pack, theme);
+    const int width = width_of(image);
     for (std::size_t i = 0; i < numbers.size(); ++i) {
         const int across = static_cast<int>(i) % assets::kBlockTiles;
         const int down = static_cast<int>(i) / assets::kBlockTiles;
@@ -68,12 +69,12 @@ void draw_tiles(const assets::AssetPack &pack, const assets::Area &area, std::si
             for (int x = 0; x < game::kTileSize; ++x) {
                 const int column = left + across * game::kTileSize + x;
                 const int row = top + down * game::kTileSize + y;
-                if (column < 0 || column >= kScreenWidth || row < 0 || row >= kScreenHeight) {
+                if (column < 0 || column >= width || row < 0 || row >= kScreenHeight) {
                     continue;
                 }
                 const int value = tile[static_cast<std::size_t>(y * game::kTileSize + x)];
                 const int color = value == 0 ? 0 : set * kColorsPerPalette + value;
-                image[static_cast<std::size_t>(row * kScreenWidth + column)] =
+                image[static_cast<std::size_t>(row * width + column)] =
                     palette->colors[static_cast<std::size_t>(color)];
             }
         }

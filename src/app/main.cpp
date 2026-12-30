@@ -388,10 +388,13 @@ int main(int argc, char *argv[]) {
     if (options.aspect_given || !live_input) {
         settings.pixel_aspect = options.pixel_aspect;
     }
+    if (options.widescreen || !live_input) {
+        settings.widescreen = options.widescreen;
+    }
     if (!options.filters.empty()) {
         settings.filters = retrofx::Chain::parse(options.filters);
     }
-    gd::Renderer renderer(settings.window_scale, settings.pixel_aspect);
+    gd::Renderer renderer(settings.window_scale, settings.pixel_aspect, settings.widescreen);
     if (!renderer.ok()) {
         std::fprintf(stderr, "Renderer creation failed: %s\n", SDL_GetError());
         return 1;
@@ -428,7 +431,8 @@ int main(int argc, char *argv[]) {
     }
 
     if (settings.fullscreen) {
-        renderer.set_window(settings.window_scale, settings.pixel_aspect, true);
+        renderer.set_window(settings.window_scale, settings.pixel_aspect, true,
+                            settings.widescreen);
     }
 
     std::optional<gd::AudioOutput> audio;
@@ -534,7 +538,7 @@ int main(int argc, char *argv[]) {
                 if (!event.key.repeat) {
                     settings.fullscreen = !settings.fullscreen;
                     renderer.set_window(settings.window_scale, settings.pixel_aspect,
-                                        settings.fullscreen);
+                                        settings.fullscreen, settings.widescreen);
                     if (live_input) {
                         save_settings(file, settings);
                     }
@@ -580,9 +584,10 @@ int main(int argc, char *argv[]) {
                 if (action == Action::Changed) {
                     if (settings.window_scale != before.window_scale ||
                         settings.fullscreen != before.fullscreen ||
-                        settings.pixel_aspect != before.pixel_aspect) {
+                        settings.pixel_aspect != before.pixel_aspect ||
+                        settings.widescreen != before.widescreen) {
                         renderer.set_window(settings.window_scale, settings.pixel_aspect,
-                                            settings.fullscreen);
+                                            settings.fullscreen, settings.widescreen);
                     }
                     renderer.set_filters(settings.filters);
                     if (audio) {
@@ -669,6 +674,7 @@ int main(int argc, char *argv[]) {
                 }
                 ++wound;
             } else if (session) {
+                session->set_view_width(renderer.width());
                 if (rewound) { // The music starts again from where the game now is.
                     rewound = false;
                     if (audio) {
@@ -712,7 +718,7 @@ int main(int argc, char *argv[]) {
         if (viewer) {
             renderer.draw_image(viewer->image());
         } else if (session) {
-            renderer.draw_image(session->image());
+            renderer.draw_image(session->image(renderer.width()));
         } else {
             draw_test_screen(renderer, input);
         }

@@ -89,6 +89,7 @@ void PlaySession::step(InputFrame input) {
     if (demo_) {
         game::step_demo(state_, *demo_, pack_);
     } else {
+        game::set_view_width(state_, pack_, view_width_);
         game::step(state_, pack_, input);
     }
     if (retune_) {
@@ -153,7 +154,7 @@ void PlaySession::respawn() {
     game::enter_area(state_, pack_);
 }
 
-IndexedImage PlaySession::image() const {
+IndexedImage PlaySession::image(int width) const {
     // The original loads dark.
     if (state_.loading > 0 || (demo_ && demo_->loading > 0)) {
         return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, 0x0F);
@@ -180,12 +181,12 @@ IndexedImage PlaySession::image() const {
         const bool other_foot = state_.visit->frames / kFramesPerStep % 2 != 0;
         const int changing = state_.visit->changing;
         if (changing > game::kViewDarkFrames && leaving_) {
-            return draw_interior(pack_, *leaving_, state_.inventory, other_foot);
+            return draw_interior(pack_, *leaving_, state_.inventory, other_foot, width);
         }
         if (changing > 0) {
             return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
         }
-        return draw_interior(pack_, *state_.visit, state_.inventory, other_foot);
+        return draw_interior(pack_, *state_.visit, state_.inventory, other_foot, width);
     }
     const assets::Theme &theme = pack_.themes[area.screens.front().theme];
     using Stage = game::Death::Stage;
@@ -210,9 +211,9 @@ IndexedImage PlaySession::image() const {
         const DoorShown door{state_.door->x, state_.door->y, view.block, view.player};
         // Coming out, the objects of the area are not there yet.
         image = draw_play(pack_, area, state_.player,
-                          state_.door->out ? game::Objects{} : state_.objects, &door);
+                          state_.door->out ? game::Objects{} : state_.objects, &door, width);
     } else {
-        image = draw_play(pack_, area, state_.player, state_.objects);
+        image = draw_play(pack_, area, state_.player, state_.objects, nullptr, width);
     }
     draw_status_bar(pack_, theme, area.layer, state_.inventory, image);
     return image;

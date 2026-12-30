@@ -114,7 +114,7 @@ void open_doors(Objects &objects, const assets::AssetPack &pack, std::size_t are
             }
             // The original subtracts and flips the bits of what is negative: one short of the
             // distance on that side. Only across does it then add the one back to the reach.
-            const int across = door.x - (camera + ((arm.x >> 8) & 0xFF) - kDoorOffset);
+            const int across = door.x - (camera + (arm.x >> 8) - kDoorOffset);
             const int down = door.y - ((((arm.y >> 8) & 0xFF) - kDoorOffset) & 0xFF);
             if ((across >= 0 ? across : -across - 1) < kBlastAcross &&
                 (down >= 0 ? down : -down - 1) < kBlastDown) {

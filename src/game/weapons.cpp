@@ -59,10 +59,27 @@ int with_whole(int fixed, int pixels) {
     return (pixels & 0xFF) << 8 | (fixed & 0xFF);
 }
 
+// The column is a byte in the original. In a wide view it goes beyond, and left of the screen.
+int column_of(const Arm &arm) {
+    return arm.x >> 8;
+}
+
+void move_across(Arm &arm, View view) {
+    const int speed = static_cast<std::int16_t>(arm.speed_x); // Negative as it turns back.
+    arm.x += arm.left ? -speed : speed;
+    if (!view.wide()) {
+        arm.x &= 0xFFFF;
+    }
+}
+
+void set_column(Arm &arm, int column, View view) {
+    arm.x = view.wide() ? column * 256 + (arm.x & 0xFF) : with_whole(arm.x, column);
+}
+
 // Whether the ground is under it.
 bool grounded(const Arm &arm, const Player &player, const assets::AssetPack &pack,
               const assets::Area &area) {
-    return is_solid(cell_kind(pack, area, player.camera / kSubpixels + whole(arm.x),
+    return is_solid(cell_kind(pack, area, player.camera / kSubpixels + column_of(arm),
                               (whole(arm.y) + kFeet) & 0xFF));
 }
 
@@ -163,18 +180,18 @@ void aim(Arm &arm, const Player &player, InputFrame held) {
 }
 
 // Moves it by its speeds, which are 16-bit and go negative as the boomerang turns.
-void fly(Arm &arm) {
-    arm.x = (arm.x + (arm.left ? -arm.speed_x : arm.speed_x)) & 0xFFFF;
+void fly(Arm &arm, View view) {
+    move_across(arm, view);
     arm.y = (arm.y + (arm.up ? -arm.speed_y : arm.speed_y)) & 0xFFFF;
 }
 
 // The screen moves under it. False when that leaves it out of the screen.
-bool stays_on_screen(Arm &arm, int shift) {
+bool stays_on_screen(Arm &arm, int shift, View view) {
     if (whole(arm.y) < kEdge || whole(arm.y) >= 0x100 - kEdge) {
         return false;
     }
-    arm.x = with_whole(arm.x, whole(arm.x) + shift);
-    return whole(arm.x) >= kEdge && whole(arm.x) < 0x100 - kEdge;
+    set_column(arm, column_of(arm) + shift, view);
+    return column_of(arm) >= kEdge - view.before && column_of(arm) < 0x100 - kEdge + view.after;
 }
 
 // How far apart, and which side, as the original subtracts: one more when it carries a borrow.
@@ -192,7 +209,7 @@ void home(Arm &arm, const Player &player, std::uint8_t frame) {
     // Every sixteenth frame the original plays the boomerang's sound first, which changes what
     // its first subtraction borrows.
     Gap rows = gap(player.y / kSubpixels, whole(arm.y), (frame & 0x0F) != 0);
-    Gap columns = gap(player.x / kSubpixels, whole(arm.x), rows.before);
+    Gap columns = gap(player.x / kSubpixels, column_of(arm), rows.before);
     rows.distance = std::max(rows.distance, 1);
     columns.distance = std::max(columns.distance, 1);
     arm.up = rows.before;
@@ -215,18 +232,18 @@ void home(Arm &arm, const Player &player, std::uint8_t frame) {
     return limit != 0 && (speed >> 8) == (limit >> 8) && (speed & 0xFF) < (limit & 0xFF);
 }
 
-void step_shot(Arm &arm, int shift) {
-    arm.x = (arm.x + (arm.left ? -arm.speed_x : arm.speed_x)) & 0xFFFF;
-    if (!stays_on_screen(arm, shift)) {
+void step_shot(Arm &arm, int shift, View view) {
+    move_across(arm, view);
+    if (!stays_on_screen(arm, shift, view)) {
         remove(arm);
     }
 }
 
-void step_boomerang(Arm &arm, const Player &player, int shift, std::uint8_t frame) {
+void step_boomerang(Arm &arm, const Player &player, int shift, std::uint8_t frame, View view) {
     // Out of the screen it starts back at once.
     const auto move = [&] {
-        fly(arm);
-        if (!stays_on_screen(arm, shift)) {
+        fly(arm, view);
+        if (!stays_on_screen(arm, shift, view)) {
             arm.state = kHoming;
             return false;
         }
@@ -273,7 +290,7 @@ void step_boomerang(Arm &arm, const Player &player, int shift, std::uint8_t fram
             const int difference = of_player - of_arm - (borrow ? 1 : 0);
             return (difference >= 0 ? difference : -difference - 1) < kCatchReach;
         };
-        if (caught(player.x / kSubpixels, whole(arm.x), inside) &&
+        if (caught(player.x / kSubpixels, column_of(arm), inside) &&
             caught(player.y / kSubpixels, whole(arm.y), true)) {
             remove(arm);
         }
@@ -283,14 +300,14 @@ void step_boomerang(Arm &arm, const Player &player, int shift, std::uint8_t fram
 }
 
 void hurt_player(Arm &arm, Player &player, Inventory &inventory, Objects &objects) {
-    if (player.safety == 0 && near(player.x / kSubpixels, whole(arm.x)) &&
+    if (player.safety == 0 && near(player.x / kSubpixels, column_of(arm)) &&
         near(player.y / kSubpixels, whole(arm.y))) {
         hurt_by_weapon(player, inventory, objects, kDamage);
     }
 }
 
 void step_bomb(Arm &arm, Player &player, Inventory &inventory, Objects &objects,
-               const assets::AssetPack &pack, const assets::Area &area) {
+               const assets::AssetPack &pack, const assets::Area &area, View) {
     switch (arm.state) {
     case 0:
         if (--arm.timer == 0) {
@@ -320,10 +337,10 @@ void step_bomb(Arm &arm, Player &player, Inventory &inventory, Objects &objects,
 }
 
 void step_fire(Arm &arm, Player &player, Inventory &inventory, Objects &objects,
-               const assets::AssetPack &pack, const assets::Area &area) {
+               const assets::AssetPack &pack, const assets::Area &area, View view) {
     switch (arm.state) {
     case 0:
-        arm.x = (arm.x + (arm.left ? -arm.speed_x : arm.speed_x)) & 0xFFFF;
+        move_across(arm, view);
         fall(arm);
         if (grounded(arm, player, pack, area)) {
             land(arm);
@@ -453,19 +470,19 @@ void throw_weapon(Player &player, Objects &objects, Inventory &inventory, InputF
 
 void step_arms(Player &player, Objects &objects, Inventory &inventory,
                const assets::AssetPack &pack, const assets::Area &area, int shift,
-               std::uint8_t frame) {
+               std::uint8_t frame, View view) {
     for (Arm &arm : objects.shots) {
         if (arm.removed) {
             arm.removed = false;
             arm.y = with_whole(arm.y, 0xF8);
         } else if (arm.type != 0) {
             if (arm.type == Arm::kShot) {
-                step_shot(arm, shift);
+                step_shot(arm, shift, view);
             } else {
                 if ((frame & 0x0F) == 0) {
                     objects.sounds.play(Sound::Boomerang);
                 }
-                step_boomerang(arm, player, shift, frame);
+                step_boomerang(arm, player, shift, frame, view);
             }
             advance_animation(arm.animation, pack);
         }
@@ -480,8 +497,8 @@ void step_arms(Player &player, Objects &objects, Inventory &inventory,
             continue;
         }
         (arm.type == Arm::kBomb ? step_bomb : step_fire)(arm, player, inventory, objects, pack,
-                                                         area);
-        if (!stays_on_screen(arm, shift)) {
+                                                         area, view);
+        if (!stays_on_screen(arm, shift, view)) {
             remove(arm);
         }
         advance_animation(arm.animation, pack);

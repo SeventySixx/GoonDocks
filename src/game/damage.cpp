@@ -151,14 +151,14 @@ void steal(Object &thief, Inventory &inventory, const assets::AssetPack &pack, S
 
 // A thief on the player takes what it is after, or gives up.
 void rob(const Player &player, Object &thief, Inventory &inventory, const assets::AssetPack &pack,
-         Sounds &sounds) {
+         Sounds &sounds, View view) {
     if (thief.shot != 0 || thief.state >= 3 ||
         std::abs(player.x / kSubpixels - (thief.x >> 8)) >= kTheftReachX ||
         std::abs(player.y / kSubpixels - thief.y) >= kTheftReachY) {
         return;
     }
     if (!inventory.has_boomerang) {
-        send_off(thief, pack, player.x / kSubpixels);
+        send_off(thief, pack, player.x / kSubpixels, view);
         thief.fall_limit = 0;
         return;
     }
@@ -243,7 +243,7 @@ void strike(Object &enemy, Objects &objects, Inventory &inventory, const assets:
                                     : arm.type == Arm::kBomb ? 5U
                                     : arm.state == kBurning  ? 6U
                                                              : 2U;
-            on_it = overlaps(enemy, (arm.x >> 8) & 0xFF, (arm.y >> 8) & 0xFF,
+            on_it = overlaps(enemy, arm.x >> 8, (arm.y >> 8) & 0xFF,
                              pack.weapon_boxes[box], kind);
         }
         if (!lands(enemy, slot, on_it)) {
@@ -412,13 +412,13 @@ void step_falling_columns(Player &player, Inventory &inventory, Objects &objects
 }
 
 void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
-                      const assets::AssetPack &pack, Clock clock) {
+                      const assets::AssetPack &pack, Clock clock, View view) {
     for (std::size_t slot = kFirstDwellerSlot; slot < objects.slots.size(); ++slot) {
         Object &enemy = objects.slots[slot];
         const auto type = static_cast<std::size_t>(enemy.type);
         const int column = enemy.x >> 8;
         if ((slot & 3U) != (clock.frame & 3U) || type == 0 || type >= pack.enemies.size() ||
-            column < 0 || column >= kScreenWidth || enemy.hidden) {
+            column < -view.before || column >= kScreenWidth + view.after || enemy.hidden) {
             continue;
         }
         const assets::EnemyKind &kind = pack.enemies[type];
@@ -435,7 +435,7 @@ void resolve_contacts(Player &player, Inventory &inventory, Objects &objects,
                 // It cannot take a boomerang that is in the air.
                 const Arm &first = objects.shots[0];
                 if (first.type != Arm::kBoomerang || first.removed || !inventory.has_boomerang) {
-                    rob(player, enemy, inventory, pack, objects.sounds);
+                    rob(player, enemy, inventory, pack, objects.sounds, view);
                 }
             } else if (warded(player, enemy, inventory, objects.sounds)) {
                 // As a check that finds no contact: the weapons still have their turn.

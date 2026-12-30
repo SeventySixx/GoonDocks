@@ -49,7 +49,10 @@ public:
     [[nodiscard]] const game::Player &player() const { return state_.player; }
     // The number of the first-person room the player is in, if any.
     [[nodiscard]] std::optional<std::uint8_t> room() const;
-    [[nodiscard]] IndexedImage image() const;
+    // How wide the playfield in sight is: what appears and vanishes goes by it, not in demos.
+    void set_view_width(int width) { view_width_ = width; }
+    // The playfield takes the width given; the screens that do not scroll are always 256.
+    [[nodiscard]] IndexedImage image(int width = kScreenWidth) const;
 
 private:
     void respawn();
@@ -61,6 +64,7 @@ private:
     std::optional<game::DemoRun> demo_;
     std::optional<game::Visit> leaving_; // The view of a room as it was before the last step.
     bool retune_ = false;                // A game just restored has its music to ask for.
+    int view_width_ = kScreenWidth;
 };
 
 // Where to put a player entering a screen: standing near its middle, low rather than high. Not

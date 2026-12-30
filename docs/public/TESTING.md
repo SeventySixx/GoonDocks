@@ -306,6 +306,14 @@ reaches it.
 
 `images/icon.ico` is made from `images/icon.png` (Pillow: save as ICO at 16 to 256).
 
+## Widescreen
+`--widescreen` turns it on whatever was saved. A frame-limited run has a 16:9 window, so the
+screenshot without filters is 426x240:
+
+    goondocks --area 0:2 --screen 2 --frames 90 --widescreen --screenshot wide.bmp
+
+Enemies that appear in place need a few hundred frames to do so (`--frames 420`).
+
 ## The F1 menu
 `goondocks --menu N --frames 3 --screenshot FILE` draws the game with the menu open on tab N (0-4);
 like every frame-limited run it neither reads nor writes `settings.ini` (test `smoke_menu`).

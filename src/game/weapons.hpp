@@ -22,6 +22,6 @@ void throw_weapon(Player &player, Objects &objects, Inventory &inventory, InputF
 // `frame` is the original's frame counter.
 void step_arms(Player &player, Objects &objects, Inventory &inventory,
                const assets::AssetPack &pack, const assets::Area &area, int shift,
-               std::uint8_t frame);
+               std::uint8_t frame, View view = {});
 
 } // namespace gd::game

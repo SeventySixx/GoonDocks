@@ -25,6 +25,8 @@ constexpr int kBlinkBit = 8;        // START is blank while this bit of the coun
 constexpr int kPointerX = 0x58;     // Sprite coordinates of the pointer (7:CE7D).
 constexpr int kStartY = 0x60;
 constexpr int kContinueY = 0x80;
+constexpr int kCaptionX = 88; // The title's "WIDESCREEN": in the middle of the logo's box, between its
+constexpr int kCaptionY = 117; // lettering and its bottom edge.
 constexpr int kSpriteTopOffset = 1; // A sprite shows one line below its y.
 // The password screen (6:8D02, 6:8CB6): where the pointer and each symbol are.
 constexpr std::array<std::uint8_t, game::kPasswordLength + 1> kCursorX{
@@ -198,6 +200,7 @@ void Program::step(InputFrame input) {
         }
         break;
     case Mode::Playing:
+        session_->set_view_width(view_width_);
         session_->step(input);
         sounds_ = session_->sounds();
         if (session_->left()) {
@@ -223,9 +226,9 @@ IndexedImage Program::password_image() const {
     return image;
 }
 
-IndexedImage Program::image() const {
+IndexedImage Program::image(int width) const {
     if (mode_ == Mode::Playing || (mode_ == Mode::Demo && frames_ > kDemoDark)) {
-        return session_->image();
+        return session_->image(width);
     }
     if (mode_ == Mode::Password) {
         return password_image();
@@ -253,6 +256,10 @@ IndexedImage Program::image() const {
         return IndexedImage(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, 0x0F);
     }
     IndexedImage image = draw_picture(pack_, *picture);
+    // In widescreen the title says so, across the bottom edge of its logo.
+    if (width > kScreenWidth && id == assets::kTitlePicture) {
+        draw_caption(pack_, *picture, "WIDESCREEN", kCaptionX, kCaptionY, image);
+    }
     // The title left alone comes in from the left, out of the dark.
     if (const int shift = kTitleScroll - frames_; mode_ == Mode::Title && shift > 0) {
         for (int y = 0; y < kScreenHeight; ++y) {

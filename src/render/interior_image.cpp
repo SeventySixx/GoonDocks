@@ -210,10 +210,22 @@ void draw_figure(const assets::Sprite &figure,
     draw_sprite(lower, tiles, palette, kFigureX, kFigureY, other_foot, image);
 }
 
-} // namespace
+// The room in the middle of a wider image, the colour of its corner filling the sides.
+IndexedImage widened(const IndexedImage &room, int width) {
+    if (width <= kScreenWidth) {
+        return room;
+    }
+    IndexedImage image(static_cast<std::size_t>(width) * kScreenHeight, room.front());
+    for (int y = 0; y < kScreenHeight; ++y) {
+        std::copy_n(room.begin() + static_cast<std::ptrdiff_t>(y) * kScreenWidth, kScreenWidth,
+                    image.begin() + static_cast<std::ptrdiff_t>(y) * width +
+                        (width - kScreenWidth) / 2);
+    }
+    return image;
+}
 
-IndexedImage draw_interior(const assets::AssetPack &pack, const game::Visit &visit,
-                           const game::Inventory &inventory, bool other_foot) {
+IndexedImage draw_screen(const assets::AssetPack &pack, const game::Visit &visit,
+                         const game::Inventory &inventory, bool other_foot) {
     IndexedImage image(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
     const assets::Room &here = pack.interiors.rooms[visit.room];
     const assets::RoomView *found = game::find_view(pack, visit.character);
@@ -307,6 +319,13 @@ IndexedImage draw_interior(const assets::AssetPack &pack, const game::Visit &vis
         draw_figure(*figure, tiles, *lit, other_foot, image);
     }
     return image;
+}
+
+} // namespace
+
+IndexedImage draw_interior(const assets::AssetPack &pack, const game::Visit &visit,
+                           const game::Inventory &inventory, bool other_foot, int width) {
+    return widened(draw_screen(pack, visit, inventory, other_foot), width);
 }
 
 } // namespace gd

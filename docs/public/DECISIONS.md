@@ -100,3 +100,17 @@
     now also runs effects a game starts by itself. The sound is the real one played backwards, not
     a synthesised imitation: it costs a few megabytes. Each part that can be taken to
     another project has its own README (2026-12-26).
+28. **Widescreen (approved), in two steps:** the playfield is as wide as the window, up to 21:9;
+    screens that do not scroll stay 256 wide, centred on black (the first-person rooms on their
+    own background colour), as the status bar stays centred. First only
+    what is drawn changes: the game still runs on its 256 pixels, so things appear and vanish at
+    the old edges. Then, only with widescreen on, enemies and objects are to appear and vanish at
+    the new edges; in 4:3 the game stays as the original.
+    How the second step goes: the width in sight is the window's (`GameState::view_width`, not
+    saved; demos keep 256), and in a wide view the screen of the rules is all that is in sight.
+    Enemies there act as on screen and can be hit; the player's weapons fly as far. The columns of
+    the weapons and of the enemies' reckoning, bytes in the original, are whole numbers there.
+    Platforms move as soon as they are in sight (the user's choice, so two can be in step where the
+    original has them out of step); shuttles turn where they do in the original. A fourth platform
+    can be in sight (slot 0, unused by the original).
+    So a wide game is not the original's: one hits, and is shot at, from further away.

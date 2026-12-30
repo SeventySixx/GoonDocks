@@ -31,6 +31,8 @@ void set(Settings &settings, std::string_view name, std::string_view value) {
         if (const auto on = number(value, 0, 1)) {
             settings.pixel_aspect = *on != 0 ? PixelAspect::Ntsc : PixelAspect::Square;
         }
+    } else if (name == "widescreen") {
+        settings.widescreen = number(value, 0, 1).value_or(settings.widescreen) != 0;
     } else if (name == "volume") {
         settings.volume = number(value, 0, 100).value_or(settings.volume);
     } else if (name == "save_slot") {
@@ -92,6 +94,7 @@ std::string write_settings(const Settings &settings) {
     line("scale", settings.window_scale);
     line("fullscreen", settings.fullscreen ? 1 : 0);
     line("ntsc_aspect", settings.pixel_aspect == PixelAspect::Ntsc ? 1 : 0);
+    line("widescreen", settings.widescreen ? 1 : 0);
     line("volume", settings.volume);
     line("muted", settings.muted ? 1 : 0);
     line("autosave", settings.autosave ? 1 : 0);

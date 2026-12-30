@@ -36,6 +36,8 @@ public:
     // Goes straight into the game, as a development aid does.
     [[nodiscard]] bool play_now();
     void step(InputFrame input);
+    // How wide the playfield in sight is, for the games to come too.
+    void set_view_width(int width) { view_width_ = width; }
     // The game under way, if there is one to keep; and one kept, gone on with from any mode.
     [[nodiscard]] std::optional<save::Snapshot> snapshot() const;
     void restore(const save::Snapshot &snapshot);
@@ -45,7 +47,7 @@ public:
     }
 
     [[nodiscard]] Mode mode() const { return mode_; }
-    [[nodiscard]] IndexedImage image() const;
+    [[nodiscard]] IndexedImage image(int width = kScreenWidth) const;
     // Of the last step, as in PlaySession.
     [[nodiscard]] const game::Sounds &sounds() const { return sounds_; }
     [[nodiscard]] bool frozen() const { return session_ && session_->frozen(); }
@@ -72,6 +74,7 @@ private:
     game::Typewriter story_{.page = assets::kIntroPage};
     std::optional<PlaySession> session_;
     game::Sounds sounds_;
+    int view_width_ = kScreenWidth;
 };
 
 } // namespace gd

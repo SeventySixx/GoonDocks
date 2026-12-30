@@ -12,13 +12,15 @@ constexpr int kHeldPose = 4;    // and waits here.
 constexpr std::uint8_t kAttackSprite = 25;
 
 // Puts it where its path says for a pose.
-void place(Yoyo &yoyo, const Player &player, const assets::AssetPack &pack, bool back, int pose) {
+void place(Yoyo &yoyo, const Player &player, const assets::AssetPack &pack, bool back, int pose,
+           View view) {
     const bool crouching = player.previous == PlayerState::Crouching;
     const auto &path = pack.yoyo_paths[(crouching ? 2U : 0U) + (back ? 1U : 0U)];
     const assets::Offset offset =
         path[static_cast<std::size_t>(std::clamp(pose, 0, static_cast<int>(path.size()) - 1))];
     const int ahead = yoyo.facing_left ? -offset.x : offset.x;
-    yoyo.x = (player.x / kSubpixels + ahead) & 0xFF;
+    const int column = player.x / kSubpixels + ahead;
+    yoyo.x = view.wide() ? column : column & 0xFF;
     yoyo.y = (player.y / kSubpixels + offset.y) & 0xFF;
 }
 
@@ -97,7 +99,7 @@ void throw_yoyo(Player &player, Objects &objects) {
     start_animation(objects.yoyo.animation, AnimationId::YoyoOut);
 }
 
-void step_yoyo(Player &player, Objects &objects, const assets::AssetPack &pack) {
+void step_yoyo(Player &player, Objects &objects, const assets::AssetPack &pack, View view) {
     Yoyo &yoyo = objects.yoyo;
     yoyo.facing_left = player.facing_left;
     switch (yoyo.stage) {
@@ -108,7 +110,7 @@ void step_yoyo(Player &player, Objects &objects, const assets::AssetPack &pack) 
         return;
     case Yoyo::Stage::Out:
         hold_dive(player);
-        place(yoyo, player, pack, false, shown_pose(yoyo.animation));
+        place(yoyo, player, pack, false, shown_pose(yoyo.animation), view);
         if (finished(yoyo.animation)) {
             yoyo.animation.frozen = true;
             yoyo.timer = kHoldFrames;
@@ -121,11 +123,11 @@ void step_yoyo(Player &player, Objects &objects, const assets::AssetPack &pack) 
             yoyo.stage = Yoyo::Stage::Back;
             start_animation(yoyo.animation, AnimationId::YoyoBack);
         }
-        place(yoyo, player, pack, false, kHeldPose);
+        place(yoyo, player, pack, false, kHeldPose, view);
         break;
     case Yoyo::Stage::Back:
         hold_dive(player);
-        place(yoyo, player, pack, true, shown_pose(yoyo.animation));
+        place(yoyo, player, pack, true, shown_pose(yoyo.animation), view);
         if (finished(yoyo.animation)) {
             yoyo.stage = Yoyo::Stage::Removed;
             end_attack(player);

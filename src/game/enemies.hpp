@@ -36,13 +36,14 @@ struct Surroundings {
     bool water; // The player moves in it.
     Sounds &sounds;
     bool blast; // A bomb of the player is going off.
+    View view{}; // What is in sight beyond the screen's sides.
 };
 
 // What a pick-up holds, in the original's numbers; it keeps it where a shooter keeps its own.
 enum class Gift : std::uint8_t { Ammo1, Ammo2, Energy, Keys, Slingshot };
 
 // A thief of type 26 makes off, towards the player's side.
-void send_off(Object &thief, const assets::AssetPack &pack, int player_column);
+void send_off(Object &thief, const assets::AssetPack &pack, int player_column, View view = {});
 
 // Types whose behaviour is done. The others stand where they appear.
 [[nodiscard]] bool has_behaviour(ObjectType type);

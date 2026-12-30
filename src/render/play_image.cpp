@@ -33,26 +33,25 @@ void draw_opened(const assets::AssetPack &pack, const assets::Area &area, std::s
     }
 }
 
-// Copies the two screens under the camera side by side.
-void draw_background(const assets::AssetPack &pack, const assets::Area &area, int camera,
+// Copies side by side the parts of the screens that the image covers, from `left` on.
+void draw_background(const assets::AssetPack &pack, const assets::Area &area, int left,
                      const game::Objects &objects, IndexedImage &image) {
-    const int screens = static_cast<int>(area.screens.size());
-    const int left = camera / kScreenWidth - area.first_screen;
-    const int shift = camera % kScreenWidth;
-    for (int i = 0; i < 2; ++i) {
-        const int screen = left + i;
-        if (screen < 0 || screen >= screens) {
+    const int width = width_of(image);
+    for (std::size_t screen = 0; screen < area.screens.size(); ++screen) {
+        // Where this screen begins in the image.
+        const int at =
+            (area.first_screen + static_cast<int>(screen)) * kScreenWidth - left;
+        const int from = std::max(-at, 0);
+        const int to = std::min(width - at, kScreenWidth);
+        if (from >= to) {
             continue;
         }
-        IndexedImage room = draw_room(pack, area, static_cast<std::size_t>(screen));
-        draw_opened(pack, area, static_cast<std::size_t>(screen), objects, room);
-        const int from = i == 0 ? shift : 0;
-        const int to = i == 0 ? 0 : kScreenWidth - shift;
-        const int width = i == 0 ? kScreenWidth - shift : shift;
+        IndexedImage room = draw_room(pack, area, screen);
+        draw_opened(pack, area, screen, objects, room);
         for (int y = 0; y < kScreenHeight; ++y) {
-            const auto row = static_cast<std::size_t>(y) * kScreenWidth;
-            std::copy_n(room.begin() + static_cast<std::ptrdiff_t>(row) + from, width,
-                        image.begin() + static_cast<std::ptrdiff_t>(row) + to);
+            std::copy_n(room.begin() + static_cast<std::ptrdiff_t>(y) * kScreenWidth + from,
+                        to - from,
+                        image.begin() + static_cast<std::ptrdiff_t>(y) * width + at + from);
         }
     }
 }
@@ -64,7 +63,7 @@ void draw_ceilings(const assets::AssetPack &pack, const assets::Area &area, int 
     for (const game::ColumnView &column : game::falling_columns(objects, area)) {
         const int left = column.x - camera;
         if (column.frames == 0 || left <= -assets::kBlockTiles * game::kTileSize ||
-            left >= kScreenWidth) {
+            left >= width_of(image)) {
             continue;
         }
         const int screen = std::clamp(column.x / kScreenWidth - area.first_screen, 0,
@@ -105,10 +104,10 @@ void draw_thing(const assets::AssetPack &pack, const assets::Area &area, int cam
 void draw_marker(int x, int y, IndexedImage &image) {
     constexpr std::uint8_t kYellow = 0x28;
     constexpr int kHalf = 4;
+    const int width = width_of(image);
     for (int row = std::max(y - kHalf, 0); row < std::min(y + kHalf, kScreenHeight); ++row) {
-        for (int column = std::max(x - kHalf, 0); column < std::min(x + kHalf, kScreenWidth);
-             ++column) {
-            image[static_cast<std::size_t>(row * kScreenWidth + column)] = kYellow;
+        for (int column = std::max(x - kHalf, 0); column < std::min(x + kHalf, width); ++column) {
+            image[static_cast<std::size_t>(row * width + column)] = kYellow;
         }
     }
 }
@@ -117,12 +116,15 @@ void draw_marker(int x, int y, IndexedImage &image) {
 
 IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
                        const game::Player &player, const game::Objects &objects,
-                       const DoorShown *door) {
+                       const DoorShown *door, int width) {
     constexpr std::uint8_t kBlack = 0x0F;
-    IndexedImage image(static_cast<std::size_t>(kScreenWidth) * kScreenHeight, kBlack);
+    IndexedImage image(static_cast<std::size_t>(width) * kScreenHeight, kBlack);
     const int camera = player.camera / game::kSubpixels;
-    draw_background(pack, area, camera, objects, image);
-    draw_ceilings(pack, area, camera, objects, image);
+    const int left = camera - game::view_of(area, camera, width).before;
+    // What the game places on its own screen is this far into the image.
+    const int in = camera - left;
+    draw_background(pack, area, left, objects, image);
+    draw_ceilings(pack, area, left, objects, image);
     if (door != nullptr && door->block >= 0) {
         const int screen = std::clamp(door->x / kScreenWidth - area.first_screen, 0,
                                       static_cast<int>(area.screens.size()) - 1);
@@ -131,36 +133,36 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
         if (static_cast<std::size_t>(door->block) < theme.blocks.size()) {
             const assets::Block &block = theme.blocks[static_cast<std::size_t>(door->block)];
             draw_tiles(pack, area, static_cast<std::size_t>(screen), block.tiles, block.attribute,
-                       door->x - camera, door->y, image);
+                       door->x - left, door->y, image);
         }
     }
     for (const game::Object &object : objects.slots) {
         if (object.type != game::ObjectType::None && object.type != game::ObjectType::Removed &&
             object.unwritten) {
-            draw_marker(object.x >> 8, object.y, image);
+            draw_marker(in + (object.x >> 8), object.y, image);
         } else if (object.type != game::ObjectType::None &&
                    object.type != game::ObjectType::Removed && !object.concealed) {
             // Drawn facing right; looking left, it is mirrored.
-            draw_thing(pack, area, camera, object.animation.sprite, object.x >> 8, object.y,
+            draw_thing(pack, area, left, object.animation.sprite, in + (object.x >> 8), object.y,
                        object.direction != 0, image, object.blink);
         }
     }
     const game::Yoyo &yoyo = objects.yoyo;
     if (yoyo.flying()) {
-        draw_thing(pack, area, camera, yoyo.animation.sprite, yoyo.x, yoyo.y, yoyo.facing_left,
+        draw_thing(pack, area, left, yoyo.animation.sprite, in + yoyo.x, yoyo.y, yoyo.facing_left,
                    image);
     }
     for (const auto *slots : {&objects.shots, &objects.arms}) {
         for (const game::Arm &arm : *slots) {
             if (arm.type != 0) {
-                draw_thing(pack, area, camera, arm.animation.sprite, (arm.x >> 8) & 0xFF,
+                draw_thing(pack, area, left, arm.animation.sprite, in + (arm.x >> 8),
                            (arm.y >> 8) & 0xFF, arm.left, image);
             }
         }
     }
     // The player, in front of the rest.
     if (door == nullptr || door->player) {
-        draw_thing(pack, area, camera, player.animation.sprite, player.x / game::kSubpixels,
+        draw_thing(pack, area, left, player.animation.sprite, in + player.x / game::kSubpixels,
                    player.y / game::kSubpixels, player.facing_left, image, player.blink);
     }
     return image;

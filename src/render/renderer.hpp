@@ -19,14 +19,16 @@ struct Color {
 // Draws into a logical-resolution texture, then scales it to the window.
 class Renderer {
 public:
-    Renderer(int window_scale, PixelAspect aspect);
+    Renderer(int window_scale, PixelAspect aspect, bool wide);
 
     [[nodiscard]] bool ok() const { return canvas_ != nullptr; }
     [[nodiscard]] bool vsync() const { return vsync_; }
 
     void begin_frame(Color clear);
     void fill_rect(int x, int y, int width, int height, Color color);
-    // Covers the whole logical screen.
+    // The width of the frame being drawn: the screen's, or in widescreen what fills the window.
+    [[nodiscard]] int width() const { return width_; }
+    // Covers the whole logical screen; an image narrower than the frame is centred on black.
     void draw_image(const IndexedImage &image);
     // A texture of a logical screen, to be drawn smaller than it is.
     [[nodiscard]] SdlPtr<SDL_Texture> picture(const IndexedImage &image) const;
@@ -38,7 +40,7 @@ public:
                  const std::function<void(SDL_Renderer *)> &overlay = {}, bool dim = true);
     void present();
 
-    void set_window(int scale, PixelAspect aspect, bool fullscreen);
+    void set_window(int scale, PixelAspect aspect, bool fullscreen, bool wide);
     [[nodiscard]] SDL_Renderer *handle() const { return renderer_.get(); }
 
     // The screen filters compose() applies to the game's picture.
@@ -51,7 +53,11 @@ public:
     [[nodiscard]] SDL_FPoint overlay_point(float x, float y, int width, int height) const;
 
 private:
+    void resize(int width); // The canvas the frames are drawn into.
+
     PixelAspect aspect_;
+    bool wide_ = false;
+    int width_ = 0;
     SdlPtr<SDL_Window> window_;
     SdlPtr<SDL_Renderer> renderer_;
     SdlPtr<SDL_Texture> canvas_;

@@ -270,6 +270,7 @@ goondocks [--scale N] [--ntsc-aspect] [--assets DIR] [--area LAYER:AREA] [--scre
 | --- | --- |
 | `--scale N` | Set the window scale |
 | `--ntsc-aspect` | Use the original NTSC display aspect ratio |
+| `--widescreen` | Widescreen playfield (after 0.6.0; also in the Video tab) |
 | `--assets DIR` | Specify a custom asset directory |
 | `--area LAYER:AREA` | Start directly in a specific area |
 | `--screen N` | Specify the starting screen |

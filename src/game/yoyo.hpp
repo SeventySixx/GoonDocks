@@ -13,6 +13,6 @@ void end_attack(Player &player);
 void throw_yoyo(Player &player, Objects &objects);
 
 // Advances one frame, after the player and before the other objects.
-void step_yoyo(Player &player, Objects &objects, const assets::AssetPack &pack);
+void step_yoyo(Player &player, Objects &objects, const assets::AssetPack &pack, View view = {});
 
 } // namespace gd::game

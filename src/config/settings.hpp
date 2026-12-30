@@ -32,6 +32,7 @@ struct Settings {
     int window_scale = 3;
     bool fullscreen = false;
     PixelAspect pixel_aspect = PixelAspect::Square;
+    bool widescreen = false; // The playfield takes the width of the window.
     int volume = 100; // Percent.
     bool muted = false;
     retrofx::Chain filters;

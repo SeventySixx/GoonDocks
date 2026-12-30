@@ -13,6 +13,11 @@ namespace gd {
 // A logical screen of NES master colour indices, row by row. No SDL involved.
 using IndexedImage = std::vector<std::uint8_t>;
 
+// How many columns an image has: a screen's, or more in widescreen.
+[[nodiscard]] inline int width_of(const IndexedImage &image) {
+    return static_cast<int>(image.size() / kScreenHeight);
+}
+
 // The background of one screen of an area. Rows outside the playfield are black.
 [[nodiscard]] IndexedImage draw_room(const assets::AssetPack &pack, const assets::Area &area,
                                      std::size_t screen);

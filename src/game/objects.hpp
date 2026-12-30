@@ -13,9 +13,11 @@
 // (decision 18). The platforms move; the enemies appear, leave, hurt and die, but do not act yet.
 namespace gd::game {
 
-inline constexpr std::size_t kSlots = 16; // Slot 0 stands for the player and stays empty.
+inline constexpr std::size_t kSlots = 16; // Slot 0 stands for the player and stays empty in 4:3.
 inline constexpr std::size_t kFirstPlatformSlot = 5;
 inline constexpr std::size_t kPlatformSlots = 3;
+// A wide view can have a fourth platform in sight, which takes slot 0.
+inline constexpr std::array<std::size_t, kPlatformSlots + 1> kPlatformSlotsWide{5, 6, 7, 0};
 inline constexpr std::size_t kFirstDwellerSlot = 8;
 inline constexpr std::size_t kFirstIntruderSlot = 12;
 
@@ -160,10 +162,25 @@ struct Clock {
     std::uint8_t random = 0;
 };
 
+// What is in sight beyond the sides of the original's screen, in widescreen: columns to the left
+// of it and to the right. Nothing of it in 4:3, where the game goes as the original.
+struct View {
+    int before = 0;
+    int after = 0;
+    [[nodiscard]] bool wide() const { return before != 0 || after != 0; }
+};
+
+// The view of an image of this width, with the camera at this world column: it stays within the
+// area, and an area narrower than the image is in its middle.
+[[nodiscard]] View view_of(const assets::Area &area, int camera_column, int width);
+
 // The objects of an area just loaded, with the camera (8.8) where it is. Coming from another
 // area, the platform slots keep the fractions of their positions, as in the original.
 [[nodiscard]] Objects load_objects(const assets::Area &area, int camera, Clock clock = {},
-                                   const Objects &before = {});
+                                   const Objects &before = {}, View view = {});
+
+// After the width of the view has changed: the platforms now in it are brought in.
+void refit_platforms(Objects &objects, const assets::Area &area, int camera, View view);
 
 // Advances one frame, after the player: camera is 8.8, the player's position on screen too.
 struct Viewer {
@@ -171,6 +188,7 @@ struct Viewer {
     int x = 0;
     int y = 0;
     bool water = false;
+    View view{};
 };
 void step_objects(Objects &objects, const assets::AssetPack &pack, const assets::Area &area,
                   Viewer viewer, Clock clock, const Inventory &inventory, Progress &progress);

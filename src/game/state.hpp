@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/screen.hpp"
 #include "assets/asset_pack.hpp"
 #include "core/input_frame.hpp"
 #include "game/door.hpp"
@@ -64,6 +65,9 @@ struct GameState {
     bool intro_played = false;
     bool area_entered = false;
     Sounds sounds; // Of the last frame.
+    // How wide the playfield in sight is, over 256 in widescreen. The window's, not the game's:
+    // it is not saved.
+    int view_width = kScreenWidth;
 };
 
 // Loads the objects of the area the player has just appeared in, and picks the standing sprite, so
@@ -72,6 +76,12 @@ void enter_area(GameState &state, const assets::AssetPack &pack);
 
 // While the player dies, the sound driver lets in only a few sounds.
 [[nodiscard]] bool restricts_sounds(const GameState &state);
+
+// The player as the objects of the area see them, with what is in sight.
+[[nodiscard]] Viewer viewer_of(const GameState &state, const assets::AssetPack &pack);
+
+// Changes view_width, bringing in what the new view shows.
+void set_view_width(GameState &state, const assets::AssetPack &pack, int width);
 
 // Advances one frame.
 void step(GameState &state, const assets::AssetPack &pack, InputFrame input);

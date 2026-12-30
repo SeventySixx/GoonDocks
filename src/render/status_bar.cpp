@@ -39,6 +39,11 @@ constexpr int kIconColumn = 0x60;
 constexpr int kSubIconColumn = 0x80;
 constexpr int kIconRow = 0x20;
 
+// The bar stays in the middle of a wide image.
+int left(const IndexedImage &image) {
+    return (width_of(image) - kScreenWidth) / 2;
+}
+
 class Writer {
 public:
     Writer(const assets::AssetPack &pack, const assets::Theme &theme, int layer,
@@ -59,8 +64,8 @@ public:
         for (int y = 0; y < game::kTileSize; ++y) {
             for (int x = 0; x < game::kTileSize; ++x) {
                 const int value = tile[static_cast<std::size_t>(y * game::kTileSize + x)];
-                const int at =
-                    (row * game::kTileSize + y) * kScreenWidth + column * game::kTileSize + x;
+                const int at = (row * game::kTileSize + y) * width_of(image_) + left(image_) +
+                               column * game::kTileSize + x;
                 image_[static_cast<std::size_t>(at)] =
                     palette_->colors[static_cast<std::size_t>(value)];
             }
@@ -143,7 +148,8 @@ void draw_status_bar(const assets::AssetPack &pack, const assets::Theme &theme, 
                                        [id](const auto &sprite) { return sprite.id == id; });
         if (id != 0 && icon != pack.sprites.end() && writer.palette() != nullptr &&
             writer.palette()->colors.size() >= kSpriteColors) {
-            draw_sprite(*icon, writer.tiles(), *writer.palette(), column, kIconRow + 1, false,
+            draw_sprite(*icon, writer.tiles(), *writer.palette(), left(image) + column, kIconRow + 1,
+                        false,
                         image);
         }
     };

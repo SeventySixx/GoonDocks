@@ -31,12 +31,12 @@ void draw_piece(const assets::SpritePiece &piece,
                 source_y % game::kTileSize * game::kTileSize + source_x)];
             // The screen wraps around horizontally, as sprite columns are a single byte.
             const int column = left + x;
-            if (column < 0 || column >= kScreenWidth) {
+            if (column < 0 || column >= width_of(image)) {
                 continue;
             }
             const int row = top + y;
             if (value != 0 && row >= 0 && row < kScreenHeight) {
-                image[static_cast<std::size_t>(row * kScreenWidth + column)] =
+                image[static_cast<std::size_t>(row * width_of(image) + column)] =
                     palette.colors[static_cast<std::size_t>(base + value)];
             }
         }
