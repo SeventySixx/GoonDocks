@@ -142,9 +142,12 @@ IndexedImage draw_play(const assets::AssetPack &pack, const assets::Area &area,
             draw_marker(in + (object.x >> 8), object.y, image);
         } else if (object.type != game::ObjectType::None &&
                    object.type != game::ObjectType::Removed && !object.concealed) {
-            // Drawn facing right; looking left, it is mirrored.
+            // Drawn facing right; looking left, it is mirrored. Platforms look no way.
+            const bool platform = object.type == game::ObjectType::Bobbing ||
+                                  object.type == game::ObjectType::Shuttle ||
+                                  object.type == game::ObjectType::Timed;
             draw_thing(pack, area, left, object.animation.sprite, in + (object.x >> 8), object.y,
-                       object.direction != 0, image, object.blink);
+                       !platform && object.direction != 0, image, object.blink);
         }
     }
     const game::Yoyo &yoyo = objects.yoyo;
