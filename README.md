@@ -22,25 +22,20 @@ The game is fully playable from the title screen to the ending.
 - Password compatibility with the NES version, in both directions
 - Keyboard and gamepad support
 - Configurable display and audio settings
-- Retro display filters
-- Quick saves in four slots, usable across builds and systems
+- Retro display filters, with phosphor persistence, CRT masks, chromatic aberration and a curved
+  screen among them
+- Rewind through the last ten seconds, with the look and sound of a video tape
+- Quick saves in four slots, usable across builds and systems, each with a picture, the area, the
+  date and the time
+- An autosave on coming into another area
+- Keys and gamepad buttons of your choice for quick save, quick load and rewind
+- A pause while the window is not the active one
+- A gamepad vibration when you are hit
 - Switching between window and full screen with Alt+Enter
 - The ROM can be given inside an archive (zip, rar, 7z, tar.gz and others)
 - Native Windows and Linux support
 
 Accuracy is checked through frame-by-frame comparisons with the original game and manual playtesting. Minor timing differences remain.
-
-### Incoming in 0.6.0
-
-These are in the source already, and will be in the downloads with the next release:
-
-- Rewind through the last ten seconds, with the look and sound of a video tape
-- An autosave on coming into another area
-- A picture, the area, the date and the time of each save slot
-- Four screen filters: phosphor persistence, CRT masks, chromatic aberration and a curved screen
-- Keys and gamepad buttons of your choice for quick save, quick load and rewind
-- A pause while the window is not the active one
-- A gamepad vibration when you are hit
 
 ## Getting started
 
@@ -93,12 +88,12 @@ itself.
 | Quick save | F5 | L3 + R1 |
 | Quick load | F9 | L3 + L1 |
 | Previous / next save slot | F6 / F7 | (in the menu) |
-| Rewind (hold), *incoming* | Backspace | L2 (left trigger) |
+| Rewind (hold) | Backspace | L2 (left trigger) |
 
 Keyboard and gamepad bindings can be changed in the GoonDocks menu. The menu is driven by the arrow
 keys or the D-pad, by the mouse, and on a gamepad also by the shoulder buttons, which change tab.
 
-*Incoming in 0.6.0:* quick save, quick load and rewind can be bound too. The game pauses while its
+Quick save, quick load and rewind can be bound too. The game pauses while its
 window is not the active one, and a gamepad that can vibrates when the player is hit; the vibration
 can be turned off in the Controls tab.
 
@@ -128,12 +123,12 @@ Saves (`save1.sav` to `save4.sav`) lie next to `settings.ini`, and the one a new
 kept as `.bak`. They do not depend on how GoonDocks was built: a save made on one system or by an
 older version can be loaded on another.
 
-*Incoming in 0.6.0:* besides the four slots there is an autosave, written by the game each time it
+Besides the four slots there is an autosave, written by the game each time it
 comes into another area (`autosave.sav`); it can be turned off in the General tab, and is chosen like
 a slot, to be loaded. For the slot in use the menu shows the screen the game was saved on, the area,
 the date and the time.
 
-### Rewind (incoming in 0.6.0)
+### Rewind
 
 Holding Backspace or the left trigger takes the game back, at twice its speed, through its last ten
 seconds, with the look and sound of a video tape wound back (the look needs the same graphics card
@@ -149,9 +144,10 @@ The **Mods** tab includes a selection of filters inspired by classic display har
 - Scanlines
 - Handheld LCD
 - CRT
-
-*Incoming in 0.6.0:* phosphor persistence, CRT masks (aperture grille, slots, dots), chromatic
-aberration and a curved screen with a frame.
+- Phosphor persistence
+- CRT masks (aperture grille, slots, dots)
+- Chromatic aberration
+- Curved screen with a frame
 
 *Coming after 0.6.0:* a second edge smoothing filter, xBR-mlv4, which also follows long slopes.
 Of the two edge smoothing filters one can be on at a time, and they stay at the top of the list.
